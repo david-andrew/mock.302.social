@@ -36,6 +36,16 @@ import {
   changePassphrase,
 } from './account.js'
 import { feed, topics, compose, thread, removeDialog } from './feed.js'
+import {
+  writer,
+  writerSource,
+  writerReady,
+  openWriter,
+  shareWriter,
+  writerUpdates,
+  takeAuthorLink,
+  publicAuthor,
+} from './authors.js'
 import { network, networkCard, profile, report, cut } from './people.js'
 import { linkUp, transfer } from './link.js'
 import { polls } from './polls.js'
@@ -55,6 +65,12 @@ const nav = [
 ]
 const root = document.getElementById('app')
 const modalViews = {
+  writer,
+  writerSource,
+  writerReady,
+  openWriter,
+  shareWriter,
+  writerUpdates,
   call,
   placeCall,
   live: liveSettings,
@@ -411,11 +427,33 @@ class App {
     )
   }
 }
-let current
+let current, requestedWriter
+async function visitWriter() {
+  try {
+    const page = await takeAuthorLink()
+    if (!page) return
+    if (current && !current.s.closed) current.show('writer', { page })
+    else
+      publicAuthor(page, () => {
+        requestedWriter = page
+        const begin = root.querySelector('#begin')
+        if (begin) begin.click()
+        else root.querySelector('input[type=password]')?.focus()
+      })
+  } catch (e) {
+    toast('Couldn’t open this writer page. ' + errorText(e), true)
+  }
+}
 function open(s, fresh = false) {
   current?.destroy()
   current = new App(s)
-  if (fresh) current.show('backup', { fresh: true })
+  const page = requestedWriter
+  requestedWriter = null
+  const offer = () => {
+    if (page && !s.closed && current?.s === s) current.show('writer', { page })
+  }
+  if (fresh) current.show('backup', { fresh: true, dispose: () => queueMicrotask(offer) })
+  else offer()
 }
 function welcome() {
   const dialog = root.querySelector('dialog')
@@ -491,6 +529,8 @@ async function boot() {
       div('gate', logo(), body, link('guide.html#recovery', 'Help with a lost device')),
     )
   } else welcome()
+  window.addEventListener('hashchange', visitWriter)
+  await visitWriter()
   if ('serviceWorker' in navigator)
     navigator.serviceWorker
       .register('./sw.js')

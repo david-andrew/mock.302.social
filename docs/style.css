@@ -2792,3 +2792,32 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   .callActions .secondary { padding-inline: 9px; }
   .callButtons .hangUp { width: 100%; }
 }
+
+.writerPost {
+  border-top: 1px solid var(--line);
+  padding-block: 16px;
+  display: grid;
+  gap: 8px;
+}
+.writerPost p, .writerExcerpt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.writerPost img {
+  max-width: 100%;
+  border-radius: 14px;
+}
+.writerExcerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.writerActions {
+  justify-content: space-between;
+  margin: 0 4px 14px;
+}
+.consent .stack {
+  gap: 3px;
+  overflow-wrap: anywhere;
+}

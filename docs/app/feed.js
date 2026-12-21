@@ -28,6 +28,7 @@ import {
   link,
 } from './dom.js'
 import { translationLink } from './translations.js'
+import { subscriptions } from './authors.js'
 
 const follow = (a, id) =>
   btn(
@@ -122,7 +123,7 @@ export function feed(a) {
     )
   }
   if (q) {
-    const found = [...s.net.people.keys()].filter(
+    const found = [...new Set([...s.net.people.keys(), ...s.prefs.cards.keys()])].filter(
       (id) => a.v.readable(id) && s.person(id).name.toLowerCase().includes(q.trim().toLowerCase()),
     )
     if (found.length)
@@ -147,6 +148,15 @@ export function feed(a) {
         'footnote',
         icon('Info'),
         'Only the people you follow appear here. People outside your network can’t contact you.',
+      ),
+    )
+  if (tab === 'Following' && !s.demo)
+    result.append(
+      div(
+        'row wrapRow writerActions',
+        btn('Open a writer page', () => a.show('openWriter'), 'text', 'BookOpen'),
+        subscriptions(a).length > 0 &&
+          btn('Check for updates', () => a.show('writerUpdates'), 'text', 'RefreshCw'),
       ),
     )
   if (!items.length) {

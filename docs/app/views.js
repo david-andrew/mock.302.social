@@ -14,12 +14,11 @@ export function view(session) {
   const posts = []
   const replies = new Map(),
     reactions = new Map()
-  const seen = new Set()
   for (const e of net.activeEvents()) {
     if (!visible(e)) continue
     if (e.body.type === 'post') {
+      if (prefs.cards.has(e.author) && !linked(e.author)) continue
       posts.push(e)
-      seen.add(e.id)
     } else if (e.body.type === 'reply' && linked(e.author)) {
       const children = replies.get(e.body.parent) ?? []
       children.push(e)
@@ -32,8 +31,17 @@ export function view(session) {
     }
   }
   for (const [id, card] of prefs.cards) {
-    if (linked(id)) continue
-    for (const e of card.posts) if (!seen.has(e.id) && e.author === id && visible(e)) posts.push(e)
+    if (!following.has(id) || !available(id) || linked(id)) continue
+    for (const item of card.posts) {
+      const original = net.events.get(item.source)
+      if (
+        original?.author === id &&
+        (!visible(original) || net.archived.has(item.source) || net.withdrawn.has(item.source))
+      )
+        continue
+      const e = { ...item, author: id }
+      if (visible(e)) posts.push(e)
+    }
   }
   posts.sort((a, b) => b.time - a.time || a.id.localeCompare(b.id))
   const score = (id) => Array.from(reactions.get(id)?.values() ?? []).reduce((sum, v) => sum + v, 0)

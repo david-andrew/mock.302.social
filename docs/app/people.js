@@ -29,6 +29,7 @@ import {
 } from './dom.js'
 import { personalWords } from './compare.js'
 import { post } from './feed.js'
+import { writerControls } from './authors.js'
 
 function orbit(a) {
   const { s, v, me } = a,
@@ -175,6 +176,8 @@ export function network(a) {
         s.person(id).code?.toLowerCase() === q.replaceAll(' ', ''),
     )
     list.replaceChildren()
+    if ((tab === 'Discover' || tab === 'Following') && !s.demo)
+      list.append(btn('Open a writer page', () => a.show('openWriter'), 'secondary', 'BookOpen'))
     if (tab === 'Discover')
       list.append(
         note(
@@ -203,7 +206,7 @@ export function network(a) {
             : tab === 'Blocked'
               ? 'People you block are listed here.'
               : tab === 'Discover'
-                ? 'You can find outside authors after exchanging updates.'
+                ? 'Open a writer page or exchange updates to find people.'
                 : tab === 'Following'
                   ? 'Open a profile and choose Follow.'
                   : 'Link up with someone you know to get started.',
@@ -411,6 +414,9 @@ export function profile(a, m, signal) {
       s.primary
         ? btn('Edit profile', () => a.show('edit'), 'secondary', 'Pencil')
         : fine('You can edit this profile on your original device.'),
+      s.primary &&
+        !s.demo &&
+        btn('Share my posts', () => a.show('shareWriter'), 'secondary', 'Share2'),
       btn('Account settings', () => a.show('settings'), 'text', 'Settings'),
     )
   } else {
@@ -419,6 +425,7 @@ export function profile(a, m, signal) {
         note(
           'You have no path to this person. Anyone can choose this name. You can follow their posts for reading only.',
         ),
+        writerControls(a, id) ?? '',
       )
     else {
       summary.append(
@@ -450,7 +457,11 @@ export function profile(a, m, signal) {
         'row wrapRow',
         btn(
           s.following.has(id) ? 'Following' : 'Follow',
-          () => s.toggle('following', id),
+          async () => {
+            const forget = s.prefs.cards.has(id) && s.following.has(id)
+            await s.toggle('following', id)
+            if (forget && !a.s.person(id)) a.dismiss()
+          },
           'secondary',
           s.following.has(id) ? 'Check' : 'Plus',
           { 'aria-pressed': String(s.following.has(id)) },

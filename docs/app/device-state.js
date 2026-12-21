@@ -3,11 +3,12 @@
 // too, so reopening an old update cannot bring a removed bookmark back.
 import { id, instant, matches, literal, string } from '../protocol/fields.js'
 import { maxBundleBytes, parseJson } from '../protocol/codec.js'
+import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
 
 const lists = ['saved', 'following', 'muted', 'hidden']
-const synced = [...lists, 'labels', 'options', 'drafts', 'read']
-const maps = [...synced.slice(lists.length), 'cards', 'versions', 'historyKeys', 'transport']
+const synced = [...lists, 'labels', 'options', 'drafts', 'read', 'cards']
+const maps = [...synced.slice(lists.length), 'versions', 'historyKeys', 'transport', 'sources']
 export function personal(state = {}) {
   const prefs = { live: state.live === true }
   for (const name of lists)
@@ -31,6 +32,8 @@ const known = (net, owner, who) => who === owner || net.devices.get(who)?.owner 
 function valid(field, key, value, net, owner) {
   if (!synced.includes(field) || !string(352, true)(key)) return false
   if (lists.includes(field)) return id(key) && (value === true || value === null)
+  if (field === 'cards')
+    return id(key) && key !== owner && (value === null || value?.author === key)
   if (field === 'labels')
     return (
       known(net, owner, key) &&
@@ -128,13 +131,30 @@ export async function importPrivate(net, me, prefs, raw) {
     if (seen.has(name)) invalid()
     seen.add(name)
     const prev = prefs.versions.get(name) ?? (prefs[field].has(key) ? [0, me.id] : null)
-    if (prev && (prev[0] > n || (prev[0] === n && prev[1] >= who))) continue
+    const stale = prev && (prev[0] > n || (prev[0] === n && prev[1] >= who))
+    if (field === 'cards' && value !== null) {
+      const current = prefs.cards.get(key)
+      // A newer signed edition can arrive through a device with a lower
+      // counter. A deletion still competes by version like any other setting.
+      if (stale && (!current || current.issued >= value.issued)) continue
+      const checked = await verifyAuthor(value, key)
+      if (current?.issued === checked.issued && current.sig !== checked.sig) invalid()
+      if (!current || current.issued < checked.issued) updated.cards.set(key, checked)
+      if (!stale) updated.versions.set(name, [n, who])
+      changes++
+      continue
+    }
+    if (stale) continue
     updated.versions.set(name, [n, who])
     if (value === null) updated[field].delete(key)
     else if (lists.includes(field)) updated[field].add(key)
     else updated[field].set(key, value)
     changes++
   }
+  for (const key of updated.cards.keys())
+    if (!updated.following.has(key) || net.blocked(me.id, key)) updated.cards.delete(key)
+  for (const key of updated.sources.keys())
+    if (!updated.cards.has(key) || !updated.following.has(key)) updated.sources.delete(key)
   for (const row of data.keys) {
     if (!Array.isArray(row) || row.length !== 2 || !row.every(id)) invalid()
     const [eventId, key] = row

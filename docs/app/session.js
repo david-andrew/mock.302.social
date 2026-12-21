@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { verify, identity, decrypt } from '../protocol/events.js'
+import { updateAuthor } from '../protocol/author.js'
 import { prepareMail, openMail, roster } from '../protocol/mail.js'
 import { permitted } from '../protocol/live.js'
 import { reconcile } from '../protocol/channel.js'
@@ -132,8 +133,13 @@ export class Session {
   toggle(key, id) {
     return this.changePreferences((prefs) => {
       const set = prefs[key]
-      if (set.has(id)) set.delete(id)
-      else {
+      if (set.has(id)) {
+        set.delete(id)
+        if (key === 'following') {
+          prefs.cards.delete(id)
+          prefs.sources.delete(id)
+        }
+      } else {
         if (
           key === 'following' &&
           (id === this.user || !this.person(id) || this.net.blocked(this.user, id))
@@ -141,6 +147,20 @@ export class Session {
           throw Error('Choose an available person to follow.')
         set.add(id)
       }
+    })
+  }
+  saveAuthor(page, source, refresh = false) {
+    return this.changePreferences(async (prefs) => {
+      const id = page.author
+      if (this.user === id || this.net.blocked(this.user, id))
+        throw Error('Choose another available writer.')
+      if (refresh && (!prefs.following.has(id) || prefs.sources.get(id) !== source))
+        throw Error('Your subscription changed. The update was cancelled.')
+      const checked = await updateAuthor(prefs.cards.get(id), page)
+      if (checked.author !== id) throw Error('This writer changed while you were reading.')
+      prefs.following.add(id)
+      prefs.cards.set(id, checked)
+      if (source) prefs.sources.set(id, source)
     })
   }
   async readDevice() {
@@ -249,6 +269,7 @@ export class Session {
       if (body.type === 'cut' && body.block) {
         prefs.following.delete(body.to)
         prefs.cards.delete(body.to)
+        prefs.sources.delete(body.to)
         versionChanges(this.prefs, prefs, this.me)
       }
       await this.persist(next, prefs)

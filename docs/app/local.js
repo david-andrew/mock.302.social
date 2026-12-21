@@ -3,6 +3,7 @@ import { decode, encode, utf } from '../protocol/events.js'
 import { parseJson, maxBundleBytes } from '../protocol/codec.js'
 import { Network, wireOf } from '../protocol/network.js'
 import { ownsKeys } from '../protocol/devices.js'
+import { verifyAuthor } from '../protocol/author.js'
 
 const random = (n) => crypto.getRandomValues(new Uint8Array(n))
 
@@ -54,5 +55,10 @@ export async function openSnapshot(me, file) {
   if (!ownsKeys(net, me) || net.tip !== file.tip)
     throw Error('This copy doesn’t match the signed history.')
   const { events, ...state } = data
+  for (const row of state.cards ?? []) {
+    if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' || row[0] === me.id)
+      throw Error('This copy has an invalid writer page.')
+    row[1] = await verifyAuthor(row[1], row[0])
+  }
   return { net, state }
 }
