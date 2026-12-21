@@ -75,7 +75,9 @@ export function linkChoice(a, m, signal) {
   }
   return stack(
     title('Link up in person'),
-    pendingButton(a, signal, { id: m.id }),
+    m.replacing
+      ? note('Meet their new profile in person. The old profile stays blocked.')
+      : pendingButton(a, signal, { id: m.id }),
     online
       ? [
           p(

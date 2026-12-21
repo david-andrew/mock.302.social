@@ -29,6 +29,7 @@ import {
 import { conversationId, roster, maxMembers, maxLetter } from '../protocol/mail.js'
 import { conversationStatus } from './live-view.js'
 import { callActions } from './call-view.js'
+import { chatDevices } from './audience.js'
 import {
   activeThreads,
   threadOf,
@@ -418,7 +419,7 @@ function bubble(a, m, signal, body, e) {
         )
     })
 }
-function composer(a, m, id) {
+function composer(a, m, id, access) {
   const { s } = a
   const draft = m.draft
   const letter = draft.mode === 'letter'
@@ -455,7 +456,10 @@ function composer(a, m, id) {
     },
   })
   const remaining = fine('')
-  const send = submit(letter ? 'Send letter' : 'Send message', 'Send')
+  const send = submit(
+    access.changed ? 'Review devices first' : letter ? 'Send letter' : 'Send message',
+    access.changed ? 'ShieldCheck' : 'Send',
+  )
   const update = () => {
     const long = !letter && text.value.length > 2000
     remaining.textContent = long
@@ -494,6 +498,7 @@ function composer(a, m, id) {
   const write = form(
     async (d) => {
       if (m.sending) return
+      if (access.changed) return access.review()
       const data = { mode: draft.mode, text: d.get('text').trim() }
       if (!data.text) throw Error('Write something before sending.')
       if (letter) data.subject = d.get('subject').trim()
@@ -503,7 +508,8 @@ function composer(a, m, id) {
       m.sending = true
       text.readOnly = subject.readOnly = true
       try {
-        await s.mail(m.members, data)
+        await s.mail(m.members, data, access.slots)
+        m.reviewed = access.slots
         m.draft = blankDraft(draft.group)
         m.replyHint = ''
         m.dirty = false
@@ -553,6 +559,7 @@ export function chat(a, m, signal) {
   const group = members.length > 2
   const thread = threadOf(s, members)
   const events = thread?.items ?? []
+  const access = chatDevices(a, m, events)
   m.last = events.at(-1)
   if (!m.draft) initDraft(a, m, id)
   const tip = s.net.tip
@@ -582,11 +589,20 @@ export function chat(a, m, signal) {
         ),
       ),
     fine('Text and subjects are encrypted. Participants and times are public.'),
+    access.info,
     conversationStatus(a, m, signal),
     s.browser &&
       !s.demo &&
-      btn('Send via another app', () => a.show('delivery', { members }), 'text', 'Share2'),
-    callActions(a, m),
+      btn(
+        'Send via another app',
+        () =>
+          access.changed
+            ? access.review()
+            : a.show('delivery', { members, expected: access.slots }),
+        'text',
+        'Share2',
+      ),
+    callActions(a, m, access),
     events.length > limit &&
       btn(
         'Earlier messages',
@@ -600,7 +616,7 @@ export function chat(a, m, signal) {
     events.length
       ? body
       : fine('Start with a quick note or write a longer letter. Switch as you write.'),
-    composer(a, m, id),
+    composer(a, m, id, access),
   )
 }
 

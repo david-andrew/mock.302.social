@@ -228,7 +228,10 @@ export function network(a) {
       const info = direct && due(a, id) ? 'Direct link · Check in again' : v.distance(id)
       const button =
         tab === 'Blocked'
-          ? btn('Unblock', () => a.show('cut', { id }), 'secondary compact')
+          ? stack(
+              btn('Unblock', () => a.show('cut', { id }), 'secondary compact'),
+              btn('Meet again', () => a.show('replacement', { id }), 'text'),
+            )
           : tab === 'Network'
             ? tool('View connection', 'ChevronRight', () => a.show('profile', { id }))
             : btn(
@@ -503,6 +506,9 @@ export function profile(a, m, signal) {
         help = advice(a, id)
       if (risk) summary.append(risk)
       if (help) summary.append(help)
+      summary.append(
+        btn('Receiving devices', () => a.show('audience', { id }), 'text', 'MonitorSmartphone'),
+      )
     }
     summary.append(
       div(
@@ -647,6 +653,10 @@ export function cut(a, m) {
     })
     if (block && s.following.has(id)) await s.toggle('following', id)
     a.dismiss()
+    if (m.replacement && block) {
+      a.show('replacement', { id })
+      return
+    }
     toast(
       block
         ? 'Blocked.'
@@ -655,6 +665,23 @@ export function cut(a, m) {
           : 'Direct link removed.',
     )
   }
+  if (m.replacement)
+    return stack(
+      title('Block the old profile for ' + s.person(id).name + '?'),
+      blocked
+        ? note('This profile is already blocked.')
+        : [
+            p(
+              'This ends your link, hides this profile’s posts and closes messages. Other people decide for themselves.',
+            ),
+            impact(a, id, true, groups),
+            warn(
+              'The block is public. The reason stays private. Older copies and delivered messages can remain.',
+            ),
+            btn('Block old profile', () => send(true), 'secondary danger', 'Ban'),
+          ],
+      btn('Back', () => a.back(), 'text', 'ArrowLeft'),
+    )
   return stack(
     title(s.person(id).name),
     blocked

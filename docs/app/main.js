@@ -63,6 +63,7 @@ import { debate, idea, related, withdrawPoint } from './consensus.js'
 import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from './translations.js'
 import { inbox, chat, newGroup, letterView } from './talk.js'
 import { devices, addDevice, sendDevice, receiveDevice, removeDevice } from './devices.js'
+import { audience, deviceWords, lostDevice, replacement } from './audience.js'
 
 const nav = [
   ['Home', 'House'],
@@ -90,6 +91,10 @@ const modalViews = {
   start,
   settings,
   devices,
+  audience,
+  deviceWords,
+  lostDevice,
+  replacement,
   storage,
   addDevice,
   sendDevice,
@@ -247,6 +252,10 @@ class App {
           'settings',
           'storage',
           'devices',
+          'audience',
+          'deviceWords',
+          'lostDevice',
+          'replacement',
           'debate',
           'related',
           'translate',

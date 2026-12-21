@@ -323,6 +323,15 @@ function oneDevice(a, d) {
     ),
     div(
       'row wrapRow',
+      live &&
+        here &&
+        !s.frozen &&
+        btn(
+          'Compare this device',
+          () => a.show('deviceWords', { owner: s.user, slot }),
+          'text',
+          'ShieldCheck',
+        ),
       canShare &&
         btn('Send update', () => a.show('sendDevice', { slot }), 'secondary compact', 'Send'),
       s.primary &&
@@ -340,6 +349,7 @@ export function devices(a) {
   const removed = rows.filter((d) => d.state === 'revoked')
   return stack(
     title('Devices'),
+    btn('Lost a device?', () => a.show('lostDevice', { id: s.user }), 'text', 'Smartphone'),
     s.restoring
       ? btn('Finish restoring', () => a.show('recovery'), 'secondary', 'History')
       : s.frozen

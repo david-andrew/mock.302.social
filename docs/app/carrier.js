@@ -29,6 +29,7 @@ import {
   person,
 } from './dom.js'
 import { camera, qr } from './qr.js'
+import { checkAudience } from '../protocol/audience.js'
 
 // Check support while rendering. Only call the system picker directly from
 // a separate user gesture, after preparation and recipient review.
@@ -69,13 +70,22 @@ export function delivery(a, m) {
       title('Delivery unavailable'),
       warn('Everyone in the conversation needs a current path.'),
     )
+  try {
+    checkAudience(s.net, members, m.expected)
+  } catch {
+    return stack(
+      title('Devices changed'),
+      warn('Go back to the conversation to check who can receive your update.'),
+      btn('Back to conversation', () => a.back(), 'text'),
+    )
+  }
   const others = members.filter((k) => k !== a.me)
   const recipients = others.map((k) => person(a, k))
   const prepared = m.prepared
   const tip = s.net.tip
   m.keep = () => s.canChat(members) && s.net.tip === tip
   async function prepare(compact) {
-    const result = await s.delivery(members, compact)
+    const result = await s.delivery(members, compact, m.expected)
     if (a.modal === m) {
       m.prepared = result
       a.renderModal()

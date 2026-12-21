@@ -2,6 +2,7 @@
 import { verify, identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
 import { prepareMail, openMail, roster } from '../protocol/mail.js'
+import { audienceSlots, checkAudience } from '../protocol/audience.js'
 import {
   prepareDelivery,
   openDelivery,
@@ -333,11 +334,12 @@ export class Session {
   async message(to, text) {
     return this.mail([this.user, to], { mode: 'message', text })
   }
-  async mail(members, data) {
+  async mail(members, data, expected = audienceSlots(this.net, members)) {
     const group = roster(members)
+    const slots = [...expected]
     const draft = structuredClone(data)
     if (!this.canChat(group)) throw Error('Everyone needs a current link or path to talk.')
-    return this.send(() => prepareMail(this.net, this.me, group, draft))
+    return this.send(() => prepareMail(this.net, this.me, group, draft, slots))
   }
   async openMessage(e) {
     if (e.body.type === 'mail') {
@@ -450,16 +452,19 @@ export class Session {
       prefs.recovery.clear()
     })
   }
-  delivery(members, compact = false) {
+  delivery(members, compact = false, expected = audienceSlots(this.net, members)) {
     const group = roster(members)
+    const slots = [...expected]
     return this.serialize(async () => {
       await this.readDevice()
       if (!this.browser || !this.canChat(group)) throw Error('Check your conversation links first.')
+      checkAudience(this.net, group, slots)
       const tip = this.net.tip
       const code = compact
         ? await prepareChanges(this.net, this.me, group, this.prefs.exchangeHints)
         : await prepareDelivery(this.net, this.me, group)
       if (!this.canChat(group) || this.net.tip !== tip) throw Error('Prepare a fresh update.')
+      checkAudience(this.net, group, slots)
       return { tip, code, compact }
     })
   }

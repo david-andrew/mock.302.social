@@ -3,6 +3,7 @@ import { h, div, stack, btn, fine, p, title, note, warn, strong, face } from './
 import { status } from './live-view.js'
 import { displayNames } from './conversations.js'
 import { endpoint } from '../protocol/live.js'
+import { checkAudience } from '../protocol/audience.js'
 
 function end(a) {
   return btn(
@@ -33,11 +34,12 @@ export function callBar(a) {
     end(a),
   )
 }
-export function callActions(a, m) {
+export function callActions(a, m, access) {
   if (a.s.demo) return null
   const open = (video) => {
     if (a.calls.current) return a.show('call', { id: a.calls.current.data.id })
-    a.show('placeCall', { members: m.members, video })
+    if (access.changed) return access.review()
+    a.show('placeCall', { members: m.members, video, expected: access.slots })
   }
   return div(
     'row callActions',
@@ -54,6 +56,15 @@ export function placeCall(a, m, signal) {
   const heading = m.video ? 'Video call' : 'Voice call'
   if (!s.canChat(m.members))
     return stack(title(heading), warn('Everyone needs a current path to everyone else.'))
+  try {
+    checkAudience(s.net, m.members, m.expected)
+  } catch {
+    return stack(
+      title(heading),
+      warn('The devices changed. Return to the conversation to check them.'),
+      btn('Back to messages', () => a.back(), 'text'),
+    )
+  }
   if (!s.prefs.live)
     return stack(
       title(heading),
@@ -71,6 +82,7 @@ export function placeCall(a, m, signal) {
     async () => {
       if (calls.current) return
       if (a.modal !== m) return
+      checkAudience(s.net, m.members, m.expected)
       // The original user gesture is preserved while starting the call.
       const job = calls.start(m.members, m.video)
       try {

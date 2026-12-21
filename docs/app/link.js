@@ -279,6 +279,9 @@ export function linkUp(a, m, signal) {
                   ? 'Check in again'
                   : 'Is this who you met?',
     ),
+    m.replacing &&
+      !done &&
+      note('Check the new profile with the person in front of you. The old profile stays blocked.'),
   )
   if (id) {
     content.append(row(face(s, id, 44), strong(peer.name)))

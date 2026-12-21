@@ -82,8 +82,13 @@ export async function findProfile(people, text, language = preferred) {
 }
 
 // Keep the reader's place across unrelated updates. A different comparison or language starts fresh.
-export function comparison(print, state, signal, { personal = false, ready = () => {} } = {}) {
-  const label = personal ? 'Personal words' : 'Compare together'
+export function comparison(
+  print,
+  state,
+  signal,
+  { personal = false, device = false, ready = () => {} } = {},
+) {
+  const label = device ? 'Device words' : personal ? 'Personal words' : 'Compare together'
   const select = h(
     'select',
     { 'aria-label': label + ' language' },
