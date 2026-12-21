@@ -2784,6 +2784,12 @@ nav button[data-unread]::after, .unreadCount {
 .chatToolbar .callActions { flex: 1; }
 .chatToolbar .secondary { min-height: 38px; }
 .chatToolbar .secondary svg { width: 16px; height: 16px; }
+.chatToolbar .chatBell { padding-inline: 9px; min-width: 38px; flex-shrink: 0; }
+.chatToolbar .chatBell[aria-pressed=true] { background: var(--green); color: white; border-color: var(--green); }
+.alertChoice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.alertChoice div { min-width: 0; overflow-wrap: anywhere; }
+.alertChoice small { display: block; margin-top: 4px; }
+.alertChoice button { flex-shrink: 0; }
 .unreadJump { min-height: 38px; border-radius: 22px; color: var(--green); background: var(--mint); padding: 6px 12px; font-size: 13px; }
 .chatPages, .findFilters, .findMore { flex-wrap: wrap; }
 .chatPages, .findMore { justify-content: space-between; }

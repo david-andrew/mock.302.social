@@ -31,6 +31,7 @@ import { conversationStatus, copyStatus } from './live-view.js'
 import { callActions } from './call-view.js'
 import { draftRows, draftStamp, draftChoices } from './drafts.js'
 import { chatDevices } from './audience.js'
+import { alertButton } from './alerts.js'
 import { attachmentLine, messageSummary } from './attachments.js'
 import { webText } from './web-links.js'
 import { jumpTo, stamp } from './chat-find.js'
@@ -1075,6 +1076,7 @@ export function chat(a, m, signal) {
             'aria-label': 'Find in chat',
           }),
         events.length > 0 && unreadJump(a, m, id, signal),
+        alertButton(a, thread),
         callActions(a, m, access),
       ),
   )

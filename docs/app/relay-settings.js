@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { leaveAlerts } from './alerts.js'
 
 import {
   h,
@@ -64,6 +65,10 @@ export function relaySettings(a, m, signal) {
         'Leaving can’t erase earlier copies. To reach people who stay here, you’ll need to exchange updates another way.',
       ),
       otherTabs(),
+      s.restricted &&
+        fine(
+          'Leaving also stops chat alerts on this browser. If you’re offline, check notification permissions too.',
+        ),
       btn(
         'Check for updates',
         async () => {
@@ -75,6 +80,7 @@ export function relaySettings(a, m, signal) {
       ),
       form(
         async () => {
+          if (s.restricted) await leaveAlerts(s)
           const next = await s.moveRelay(tip, null, signal)
           a.open(next)
         },

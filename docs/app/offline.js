@@ -63,6 +63,17 @@ function ask(worker, repair, signal) {
     }
   })
 }
+// An older active worker may still be serving this tab.
+export async function alertRegistration(signal) {
+  const reg = await register()
+  if (!reg?.pushManager || !reg.active || signal.aborted) return
+  const status = await ask(reg.active, false, signal)
+  if (!status?.alerts || !status.complete)
+    throw Error(
+      'Close other 302.social tabs and reopen this one to finish updating. Check Use offline if this continues.',
+    )
+  return reg
+}
 function appInstall() {
   if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone)
     return fine('Opened from your home screen.')

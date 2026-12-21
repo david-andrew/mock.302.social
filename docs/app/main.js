@@ -19,6 +19,7 @@ import {
   errorText,
 } from './dom.js'
 import { Session } from './session.js'
+import { chatAlerts, stopFilteredAlerts } from './alerts.js'
 import { activeThreads, unreadThreads, unreadLabel } from './conversations.js'
 import { recovery, checkBackup } from './recovery.js'
 import { delivery, inboxFile } from './carrier.js'
@@ -105,6 +106,7 @@ const modalViews = {
   lostDevice,
   replacement,
   storage,
+  chatAlerts,
   offline,
   addDevice,
   sendDevice,
@@ -288,6 +290,7 @@ class App {
           'listAction',
           'settings',
           'storage',
+          'chatAlerts',
           'devices',
           'audience',
           'deviceWords',
@@ -441,6 +444,7 @@ class App {
     const s = this.s
     this.v = view(s)
     this.threads = activeThreads(s)
+    stopFilteredAlerts(this)
     this.unread = unreadThreads(s, this.v, this.threads)
     const count = this.unread.reduce((n, t) => n + t.unread.length, 0)
     this.top.replaceChildren(
@@ -582,7 +586,9 @@ class App {
     )
   }
 }
-let current, requestedWriter
+let current,
+  requestedWriter,
+  requestedInbox = false
 let pendingMeeting,
   pendingService,
   meetingTimer,
@@ -728,6 +734,8 @@ function open(s, fresh = false) {
     if (s.closed || current?.s !== s) return
     if (guest) current.show('link', { guest })
     else if (page) current.show('writer', { page })
+    else if (requestedInbox && !fresh && !s.frozen && !s.demo) current.go('Messages')
+    requestedInbox = false
   }
   if (s.restoring) current.show('recovery', { dispose: () => queueMicrotask(offer) })
   else if (invitation) current.show('joinService', { invitation, fresh })
@@ -803,6 +811,21 @@ async function boot() {
     open(await Session.sample())
     return
   }
+  if (location.hash === '#messages') {
+    requestedInbox = true
+    history.replaceState(history.state, '', location.pathname + location.search)
+  }
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    if (
+      event.data !== '302.inbox' ||
+      !event.source ||
+      event.source !== navigator.serviceWorker.controller
+    )
+      return
+    if (!current || current.s.closed) requestedInbox = true
+    else if (current.modal) toast('New activity in Messages. Your current screen is still open.')
+    else if (!current.s.frozen) current.go('Messages')
+  })
   const v = await stored()
   if (v) {
     const body = gate(v, open)

@@ -3,6 +3,7 @@ import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
 import { forget, lockAll } from './store.js'
+import { leaveAlerts } from './alerts.js'
 import { backupNote } from './storage.js'
 import { readBackup, maxBackupBytes, passphraseIssue, minPassphrase } from './vault.js'
 import { parseJson } from '../protocol/codec.js'
@@ -238,51 +239,56 @@ export function settings(a) {
   if (s.demo) links.append(a.startButton())
   else
     links.append(
-      ...(s.restoring
-        ? [
-            btn(
-              s.moving ? 'Review changes' : 'Finish restoring',
-              () => a.show('recovery'),
+      ...[
+        ...(s.restoring
+          ? [
+              btn(
+                s.moving ? 'Review changes' : 'Finish restoring',
+                () => a.show('recovery'),
+                '',
+                'History',
+              ),
+            ]
+          : []),
+        btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
+        btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
+        s.restricted &&
+          s.primary &&
+          !s.offline &&
+          !s.frozen &&
+          s.access?.canInvite &&
+          btn('Invite a friend', () => a.show('invitePerson'), '', 'UserRoundPlus'),
+        (!s.frozen || !s.browser) &&
+          btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
+        ...(!s.frozen ? [btn('Live sharing', () => a.show('live'), '', 'Radio')] : []),
+        btn('Back up profile', () => a.show('backup'), '', 'Download'),
+        btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
+        s.restricted &&
+          (s.serviceAccess?.alerts || globalThis.Notification?.permission === 'granted') &&
+          btn('Chat alerts', () => a.show('chatAlerts'), '', 'Bell'),
+        btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
+        !s.vault.passkey
+          ? btn(
+              'Set up passkey',
+              async () => {
+                await s.usePasskey()
+                toast('Passkey ready on this device. Keep your backup too.')
+              },
               '',
-              'History',
+              'Fingerprint',
+            )
+          : note('Passkey unlock is set up.'),
+        ...(!s.browser
+          ? [fine((s.restricted ? 'Invitation-only relay · ' : 'Relay · ') + s.base)]
+          : s.frozen
+            ? []
+            : [btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw')]),
+        s.primary
+          ? btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck')
+          : fine(
+              'Use the original device for profile changes, blocking and verification for other apps.',
             ),
-          ]
-        : []),
-      btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
-      btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
-      s.restricted &&
-        s.primary &&
-        !s.offline &&
-        !s.frozen &&
-        s.access?.canInvite &&
-        btn('Invite a friend', () => a.show('invitePerson'), '', 'UserRoundPlus'),
-      (!s.frozen || !s.browser) &&
-        btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
-      ...(!s.frozen ? [btn('Live sharing', () => a.show('live'), '', 'Radio')] : []),
-      btn('Back up profile', () => a.show('backup'), '', 'Download'),
-      btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
-      btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
-      !s.vault.passkey
-        ? btn(
-            'Set up passkey',
-            async () => {
-              await s.usePasskey()
-              toast('Passkey ready on this device. Keep your backup too.')
-            },
-            '',
-            'Fingerprint',
-          )
-        : note('Passkey unlock is set up.'),
-      ...(!s.browser
-        ? [fine((s.restricted ? 'Invitation-only relay · ' : 'Relay · ') + s.base)]
-        : s.frozen
-          ? []
-          : [btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw')]),
-      s.primary
-        ? btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck')
-        : fine(
-            'Use the original device for profile changes, blocking and verification for other apps.',
-          ),
+      ].filter(Boolean),
     )
   if (s.primary) links.append(btn('Edit profile', () => a.show('edit'), '', 'Pencil'))
   links.append(
@@ -422,14 +428,21 @@ export function backupDialog(a, m) {
     link('guide.html#recovery', 'How recovery works'),
   )
 }
-function erase(v) {
+function erase(v, s) {
   return stack(
     title('Remove this profile?'),
     warn(
       'This permanently deletes your keys and history from this browser. It cannot remove copies held by others. You’ll need a current backup and its passphrase to return.',
     ),
+    v.relay &&
+      fine(
+        'This device will also try to stop its chat alerts. If you’re offline, check your browser’s notification settings too.',
+      ),
     form(
-      () => forget(v),
+      async () => {
+        if (v.relay) await leaveAlerts(s)
+        await forget(v)
+      },
       check('accept', 'I have a backup or accept losing access.', { required: true }),
       submit('Remove from this browser', 'Trash2', 'secondary danger'),
     ),
@@ -437,7 +450,7 @@ function erase(v) {
   )
 }
 export function forgetDialog(a) {
-  return stack(erase(a.s.vault))
+  return stack(erase(a.s.vault, a.s))
 }
 export function verify(a, m) {
   if (m.response)
