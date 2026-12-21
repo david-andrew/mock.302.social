@@ -1990,6 +1990,18 @@ button:disabled {
 .welcomeHero .notice {
   margin: 22px 0;
 }
+.incomingMeeting {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.incomingMeeting .text {
+  justify-self: start;
+}
+@media (max-width: 720px) {
+  .welcomeHero:has(.incomingMeeting) img { display: none; }
+  .welcomeHero .incomingMeeting .text { justify-self: center; }
+}
 .welcomeHero .trySample {
   display: inline-flex;
   align-items: center;

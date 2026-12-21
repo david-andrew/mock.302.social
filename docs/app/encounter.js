@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
   invitation,
-  invitationPrefix,
+  invitationLink,
   invitationText,
   readInvitation,
   ceremony,
@@ -11,7 +11,7 @@ import { freshNonce } from '../protocol/live.js'
 import { frames } from '../protocol/channel.js'
 import { service, stun } from './live.js'
 import { comparison } from './compare.js'
-import { pendingButton } from './pending.js'
+import { pendingButton, refreshAt } from './pending.js'
 import { qr, camera } from './qr.js'
 import {
   h,
@@ -31,6 +31,7 @@ import {
   label,
   errorText,
   copyText,
+  link,
   icon,
   strong,
 } from './dom.js'
@@ -48,6 +49,7 @@ const descriptions = {
 function reset(a, m, offline = false) {
   m.dispose?.()
   m.keep = m.dispose = m.encounter = undefined
+  delete m.guest
   m.offline = offline
   a.renderModal()
 }
@@ -59,30 +61,54 @@ const offlineWarning =
 export function linkChoice(a, m, signal) {
   if (m.encounter) return m.encounter.render(signal)
   const { s } = a
+  const guest = m.guest
   const online =
     s.primary && navigator.onLine !== false && window.RTCPeerConnection && window.WebSocket
   async function start(data) {
+    if (signal.aborted || a.modal !== m || m.encounter) return
+    if (guest) ensureGuest(s, guest)
     const meeting = new Meeting(a, m, !!data.get('stun'))
     m.keep = () => true
     m.dispose = () => meeting.close()
     m.encounter = meeting
     meeting.draw()
     try {
-      await meeting.start()
+      await meeting.start(guest)
     } catch (e) {
       meeting.fail(e)
     }
   }
+  if (guest) {
+    try {
+      ensureGuest(s, guest)
+    } catch (e) {
+      return stack(
+        title('Meeting unavailable'),
+        warn(errorText(e)),
+        btn('Start a new meeting', () => reset(a, m), 'secondary', 'QrCode'),
+        btn('Close', () => a.dismiss(), 'text'),
+      )
+    }
+    refreshAt(signal, guest.expires, () => a.renderModal())
+  }
   return stack(
-    title('Link up in person'),
-    m.replacing
-      ? note('Meet their new profile in person. The old profile stays blocked.')
-      : pendingButton(a, signal, { id: m.id }),
-    online
+    title(guest ? 'Meet ' + guest.name + '?' : 'Link up in person'),
+    guest
       ? [
           p(
-            'Open Link up on both original devices. One scan connects the screens. Compare eight words together, then each of you decides whether to link.',
+            'Only continue if this person is with you. Anyone can choose this name. You’ll compare eight words together before deciding to link.',
           ),
+          fine('Invitation expires at ' + new Date(guest.expires).toLocaleTimeString() + '.'),
+        ]
+      : m.replacing
+        ? note('Meet their new profile in person. The old profile stays blocked.')
+        : pendingButton(a, signal, { id: m.id }),
+    online
+      ? [
+          !guest &&
+            p(
+              'Show the code to someone with you. They can scan it with their phone camera or from Link up. Compare eight words together, then each of you decides whether to link.',
+            ),
           form(
             start,
             note(
@@ -93,8 +119,12 @@ export function linkChoice(a, m, signal) {
               'Use Google’s STUN service to help across networks. It sees my network address.',
               { checked: s.prefs.transport.get('ice') ?? true },
             ),
-            submit('Start one-scan meeting', 'QrCode'),
+            submit(
+              guest ? 'Connect screens' : 'Start one-scan meeting',
+              guest ? 'Link2' : 'QrCode',
+            ),
           ),
+          guest && btn('Decline invitation', () => a.dismiss(), 'text'),
         ]
       : p(
           s.primary
@@ -112,7 +142,17 @@ export function linkChoice(a, m, signal) {
     fine(
       'Only confirm someone you’ve actually met. A link can’t prove a person is honest or has only one profile.',
     ),
+    link('guide.html#links', 'How to link up'),
   )
+}
+
+function ensureGuest(s, guest) {
+  if (guest.expires <= Date.now())
+    throw Error('This invitation expired. Ask for a new code and scan again together.')
+  if (guest.slot === s.user) throw Error('That’s your own profile. Scan the other screen.')
+  const known = s.net.people.get(guest.slot)
+  if (s.net.blocked(s.user, guest.slot) || (known && known.box !== guest.box))
+    throw Error('This profile is blocked or unavailable.')
 }
 
 class Meeting {
@@ -133,21 +173,25 @@ class Meeting {
   draw(refresh = false) {
     if (!this.closed && this.a.modal === this.m) this.a.renderModal(refresh)
   }
-  async start() {
+  async start(guest) {
     const { s } = this
     if (!s.browser || !s.primary || s.frozen) throw Error('Use your original device.')
-    if (!s.prefs.transport.has('meeting'))
+    if (!guest && !s.prefs.transport.has('meeting'))
       await s.changePreferences((p) => {
         if (!p.transport.has('meeting')) p.transport.set('meeting', freshNonce())
       })
     if (this.closed) return
-    const key = s.prefs.transport.get('meeting')
+    const key = guest ? freshNonce() : s.prefs.transport.get('meeting')
     const ticket = (this.ticket = await invitation(s.net, s.me, key))
     if (this.closed) return
     this.timer = setTimeout(
       () => this.fail('Invitation expired. Start a new meeting together.'),
-      Math.max(0, ticket.expires - Date.now()),
+      Math.max(0, Math.min(ticket.expires, guest?.expires ?? Infinity) - Date.now()),
     )
+    if (guest) {
+      this.state = 'scan'
+      return this.scan(invitationText(guest))
+    }
     await hostMeeting(s.net, s.me, ticket, key, {
       ...this.options,
       allow: (peer) => this.allow(peer, false),
@@ -181,14 +225,11 @@ class Meeting {
   }
   async scan(raw) {
     if (this.closed || this.state !== 'scan' || this.scanning) return
-    if (!raw.startsWith(invitationPrefix))
-      throw Error('Use the other person’s one-scan invitation.')
     this.scanning = true
     try {
       const peer = await readInvitation(raw)
       if (this.state !== 'scan' || this.closed) return
-      if (peer.slot === this.s.user) throw Error('That’s your own profile. Scan the other screen.')
-      if (this.s.net.blocked(this.s.user, peer.slot)) throw Error('That person is unavailable.')
+      ensureGuest(this.s, peer)
       if (this.m.id && this.m.id !== peer.slot) throw Error('You’re checking a different person.')
       this.target = peer
       this.dialing = true
@@ -332,13 +373,28 @@ class Meeting {
     if (this.state === 'starting')
       return stack(title('Opening a meeting…'), fine('Waiting for the meeting service.'), cancel)
     if (this.state === 'scan') {
+      if (this.ticket.expires <= Date.now())
+        return stack(
+          title('Invitation expired'),
+          btn('Start again', () => reset(this.a, this.m), 'secondary', 'RefreshCw'),
+        )
       const code = invitationText(this.ticket)
+      let cameraCode
+      try {
+        cameraCode = invitationLink(this.ticket, new URL('./', location.href).href)
+      } catch {
+        // A very long site path can still use the raw code with an in-app scanner.
+      }
       return stack(
         title('One scan to connect'),
-        p('Show this code or scan theirs. You only need one working camera between you.'),
+        p(
+          cameraCode
+            ? 'They can use their phone camera or Link up to scan this. You can also scan theirs.'
+            : 'Show this code or scan theirs inside Link up.',
+        ),
         div(
           'exchange stack meetingCodes',
-          qr(code, 'Your five-minute invitation'),
+          qr(cameraCode ?? code, 'Your five-minute invitation'),
           camera(signal, (data) => this.scan(data)),
           fine(
             'Expires at ' + new Date(this.ticket.expires).toLocaleTimeString() + '. No link yet.',
@@ -353,6 +409,8 @@ class Meeting {
                 area('invitation', '', { value: code, readonly: true, rows: 2 }),
               ),
               btn('Copy invitation', () => copyText(code), 'secondary', 'Copy'),
+              cameraCode &&
+                btn('Copy link for a browser', () => copyText(cameraCode), 'text', 'Link2'),
               form(
                 (d) => this.scan(d.get('invite').trim()),
                 label(

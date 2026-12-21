@@ -64,6 +64,7 @@ import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from '
 import { inbox, chat, newGroup, letterView } from './talk.js'
 import { devices, addDevice, sendDevice, receiveDevice, removeDevice } from './devices.js'
 import { audience, deviceWords, lostDevice, replacement } from './audience.js'
+import { readInvitation } from '../protocol/encounter.js'
 
 const nav = [
   ['Home', 'House'],
@@ -517,6 +518,75 @@ class App {
   }
 }
 let current, requestedWriter
+let pendingMeeting,
+  meetingTimer,
+  requestNumber = 0
+function dismissMeeting() {
+  clearTimeout(meetingTimer)
+  pendingMeeting = null
+  root.querySelector('.incomingMeeting')?.remove()
+}
+function captureMeeting() {
+  if (!location.hash.startsWith('#llap:meet:')) return null
+  const text = location.hash.slice(1)
+  history.replaceState(history.state, '', location.origin + location.pathname + location.search)
+  return text
+}
+async function visitLink(text = captureMeeting()) {
+  const request = ++requestNumber
+  if (text === null) return visitWriter()
+  dismissMeeting()
+  requestedWriter = null
+  let guest
+  try {
+    guest = await readInvitation(text)
+  } catch {
+    if (request === requestNumber)
+      toast('This meeting invitation is incomplete or expired. Ask to scan a new one.', true)
+    return
+  }
+  if (request !== requestNumber) return
+  if (current && !current.s.closed) {
+    if (current.modal) {
+      toast('Finish what you’re doing, then scan the invitation again.')
+      return
+    }
+    current.show('link', { guest })
+    return
+  }
+  const gate = root.querySelector('.gate')
+  const intro = div(
+    'notice incomingMeeting',
+    strong(['Invitation from ', h('bdi', null, guest.name)]),
+    h(
+      'span',
+      null,
+      gate
+        ? 'Unlock to review this invitation.'
+        : 'Start or open a profile to review this invitation.',
+    ),
+    h(
+      'small',
+      null,
+      'No link yet. Expires at ' + new Date(guest.expires).toLocaleTimeString() + '.',
+    ),
+    btn('Dismiss invitation', dismissMeeting, 'text'),
+  )
+  if (gate) gate.firstElementChild.after(intro)
+  else root.querySelector('.entry')?.before(intro)
+  pendingMeeting = guest
+  meetingTimer = setTimeout(
+    () => {
+      if (pendingMeeting !== guest) return
+      pendingMeeting = null
+      intro.replaceChildren(
+        strong('This invitation expired.'),
+        h('span', null, 'Finish setting up, then ask to scan a new code.'),
+      )
+    },
+    Math.max(0, guest.expires - Date.now()),
+  )
+}
 async function visitWriter() {
   try {
     const page = await takeAuthorLink()
@@ -525,6 +595,7 @@ async function visitWriter() {
     else
       publicAuthor(page, () => {
         requestedWriter = page
+        dismissMeeting()
         const begin = root.querySelector('#begin')
         if (begin) begin.click()
         else root.querySelector('input[type=password]')?.focus()
@@ -535,11 +606,15 @@ async function visitWriter() {
 }
 function open(s, fresh = false) {
   current?.destroy()
+  const guest = pendingMeeting
+  dismissMeeting()
   current = new App(s)
   const page = requestedWriter
   requestedWriter = null
   const offer = () => {
-    if (page && !s.closed && current?.s === s) current.show('writer', { page })
+    if (s.closed || current?.s !== s) return
+    if (guest) current.show('link', { guest })
+    else if (page) current.show('writer', { page })
   }
   if (s.restoring) current.show('recovery', { dispose: () => queueMicrotask(offer) })
   else if (fresh) current.show('backup', { fresh: true, dispose: () => queueMicrotask(offer) })
@@ -604,6 +679,7 @@ function welcome() {
 async function boot() {
   const sample = document.documentElement.dataset.sample === 'true'
   if (sample && location.hash) return
+  const meeting = captureMeeting()
   if (!isSecureContext || !crypto.subtle)
     throw Error('Use HTTPS or localhost to unlock profiles. You can keep reading here.')
   if (window.top !== window.self) throw Error('Open 302.social in its own tab to sign in.')
@@ -619,8 +695,8 @@ async function boot() {
       div('gate', logo(), body, link('guide.html#recovery', 'Help with a lost device')),
     )
   } else welcome()
-  window.addEventListener('hashchange', visitWriter)
-  await visitWriter()
+  window.addEventListener('hashchange', () => void visitLink())
+  await visitLink(meeting)
   if ('serviceWorker' in navigator)
     navigator.serviceWorker
       .register('./sw.js')

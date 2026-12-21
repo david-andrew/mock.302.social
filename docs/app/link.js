@@ -242,6 +242,22 @@ function relayCode(a, m, signal) {
 }
 export function linkUp(a, m, signal) {
   const { s, me } = a
+  if (m.guest && !s.browser)
+    return stack(
+      title('Meet on your shared relay'),
+      note(
+        'One-scan invitations need an original browser-only profile. On a shared relay, use Link up on both devices.',
+      ),
+      btn(
+        'Link up',
+        () => {
+          delete m.guest
+          a.renderModal()
+        },
+        'primary',
+        'QrCode',
+      ),
+    )
   if (s.browser && !m.offline) return linkChoice(a, m, signal)
   const id = m.id
   if (id && !a.v.available(id)) return warn('That profile isn’t available to link.')
