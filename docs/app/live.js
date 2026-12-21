@@ -4,6 +4,7 @@ import { dial, listen } from '../protocol/rendezvous.js'
 import { permitted, endpoint, freshNonce } from '../protocol/live.js'
 import { devicesFor } from '../protocol/devices.js'
 import { frames, inventory, knownIds, missing } from '../protocol/channel.js'
+import { receipts } from '../protocol/receipts.js'
 import { matches, literal } from '../protocol/fields.js'
 import { parseJson } from '../protocol/codec.js'
 
@@ -22,12 +23,17 @@ export function endpoints(s, id) {
   ]
   return slots.filter((slot) => permitted(s.net, s.me, slot))
 }
-export function enableLive(s, active, { devices = false, ice = false, calls = 'network' } = {}) {
+export function enableLive(
+  s,
+  active,
+  { devices = false, ice = false, calls = 'network', confirmSaves = false } = {},
+) {
   if (s.demo || (!s.vault && active)) throw Error('Use your own profile for live sharing.')
   if (active && (!globalThis.RTCPeerConnection || !globalThis.WebSocket || s.frozen))
     throw Error('Live connections are unavailable on this device.')
   return s.changePreferences((p) => {
     p.live = active
+    p.transport.set('confirmSaves', active && s.browser && confirmSaves === true)
     if (!active) return
     if (!p.transport.has('room')) p.transport.set('room', freshNonce())
     p.transport.set('devices', devices)
@@ -53,16 +59,28 @@ class Peer {
     this.pc.onconnectionstatechange = () => {
       if (['closed', 'failed', 'disconnected'].includes(this.pc.connectionState)) this.close()
     }
-    this.pc.ondatachannel = (event) => event.channel.close()
+    this.receipts = receipts(this.pc, {
+      local: this.s.slot,
+      remote: this.slot,
+      network: () => (this.canRelay && !this.same && this.valid() ? this.s.net : null),
+      share: () => this.s.prefs.transport.get('confirmSaves') === true,
+      confirmed: (key, owner) => live.confirmed(key, owner),
+    })
+    this.pc.ondatachannel = (event) => this.receipts.accept(event.channel)
     this.lastSeen = Date.now()
     this.send('hello', JSON.stringify({ v: 1, browser: this.s.browser, devices: this.privateSync }))
   }
   valid() {
     return !this.closed && this.live.allowed(this.peer)
   }
-  send(type, value, compress = false) {
+  send(type, value, compress = false, onSent) {
     if (!this.valid()) return this.close()
-    void this.stream.send(type, value, compress).catch(() => this.close('unavailable'))
+    void this.stream
+      .send(type, value, compress)
+      .then(() => {
+        if (this.valid()) onSent?.()
+      })
+      .catch(() => this.close('unavailable'))
   }
   async receive(type, value) {
     if (!this.valid()) return this.close()
@@ -91,6 +109,7 @@ class Peer {
         const ids = await this.s.acceptChanges(this.slot, value)
         for (const id of ids) this.known.add(id)
         this.live.stats.received += ids.length
+        this.receipts.saved(ids)
       } finally {
         this.receiving = false
       }
@@ -116,8 +135,15 @@ class Peer {
     if (this.known && this.tip !== this.s.net.tip) {
       const diff = missing(this.s.net, this.known)
       if (diff) {
-        this.send('events', diff, true)
-        for (const id of this.s.net.events.keys()) this.known.add(id)
+        const mail = []
+        for (const [id, e] of this.s.net.events) {
+          if (this.known.has(id)) continue
+          this.known.add(id)
+          if (!this.same && e.body.type === 'mail' && e.author === this.s.user) mail.push(e)
+        }
+        this.send('events', diff, true, () => {
+          for (const event of mail) this.receipts.offer(event)
+        })
       }
       this.tip = this.s.net.tip
     }
@@ -144,6 +170,7 @@ class Peer {
     this.closed = true
     clearTimeout(this.timer)
     this.live.disconnected(this, reason)
+    this.receipts.close()
     this.stream.close()
     this.pc.close()
   }
@@ -151,6 +178,7 @@ class Peer {
 
 export class Live {
   state = 'off'
+  copies = new Map()
   listeners = new Set()
   peers = new Map()
   pending = new Map()
@@ -176,6 +204,15 @@ export class Live {
   }
   changed() {
     for (const fn of this.listeners) fn()
+  }
+  confirmed(key, owner) {
+    const copies = this.copies.get(key) ?? new Set()
+    if (copies.has(owner)) return
+    copies.add(owner)
+    this.copies.delete(key)
+    this.copies.set(key, copies)
+    while (this.copies.size > 256) this.copies.delete(this.copies.keys().next().value)
+    this.changed()
   }
   set(state) {
     this.state = state
@@ -359,6 +396,7 @@ export class Live {
     }
   }
   suspend(state) {
+    if (state === 'off') this.copies.clear()
     if (this.state === state && !this.controller && !this.retry) return
     clearInterval(this.timer)
     clearTimeout(this.retry)

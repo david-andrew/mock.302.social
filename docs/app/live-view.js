@@ -70,6 +70,31 @@ export function liveSettings(a, m, signal) {
       ' interruptions'
   })
   const settings = s.prefs.transport
+  const saves =
+    s.browser &&
+    check(
+      'confirmSaves',
+      'Let senders know when this device saves a message directly from them. Opening it stays private.',
+      {
+        checked: s.prefs.live && settings.get('confirmSaves') === true,
+        onchange:
+          s.prefs.live &&
+          (async (event) => {
+            const input = event.currentTarget
+            const choice = input.checked
+            input.disabled = true
+            try {
+              await s.changePreferences((p) => p.transport.set('confirmSaves', p.live && choice))
+              toast(choice ? 'Save confirmations on for this device.' : 'Save confirmations off.')
+            } catch {
+              input.checked = s.prefs.transport.get('confirmSaves') === true
+              toast('Couldn’t save that choice.', true)
+            } finally {
+              input.disabled = false
+            }
+          }),
+      },
+    )
   const calls = h(
     'select',
     { name: 'calls' },
@@ -123,6 +148,7 @@ export function liveSettings(a, m, signal) {
               : 'Private sync with your devices is off.',
           ),
           label('Who can call this device?', calls),
+          saves,
           btn(
             'Turn off live sharing',
             async () => {
@@ -155,10 +181,12 @@ export function liveSettings(a, m, signal) {
                 devices: !!d.get('devices'),
                 ice: !!d.get('ice'),
                 calls: d.get('calls'),
+                confirmSaves: !!d.get('confirmSaves'),
               })
               if (a.modal === m) a.renderModal()
             },
             label('Who can call this device?', calls),
+            saves,
             check(
               'devices',
               'Also sync saved posts, follows, drafts and preferences privately with my other linked devices.',
@@ -187,6 +215,53 @@ export function liveSettings(a, m, signal) {
     ),
     link('guide.html#live', 'How live sharing works'),
   )
+}
+export function copyStatus(a, event, signal) {
+  const { s, live } = a
+  if (
+    s.demo ||
+    !s.browser ||
+    !s.prefs.live ||
+    event.body.type !== 'mail' ||
+    (event.grant ?? event.author) !== s.slot
+  )
+    return null
+  const others = event.body.members.filter((id) => id !== s.user)
+  const label = h('summary')
+  const info = fine()
+  const panel = h('details', { class: 'copyStatus' }, label, info)
+  let previous
+  status(live, signal, () => {
+    panel.hidden = !s.prefs.live || !s.canChat(event.body.members)
+    if (panel.hidden) return
+    const confirmed = others.filter((id) => live.copies.get(event.id)?.has(id))
+    const names = confirmed.map((id) => s.person(id).name)
+    const current = JSON.stringify(names)
+    if (current === previous) return
+    previous = current
+    label.textContent =
+      confirmed.length === 0
+        ? 'Saved here'
+        : others.length === 1
+          ? 'Copy confirmed'
+          : confirmed.length + ' of ' + others.length + ' confirmed'
+    panel.classList.toggle('confirmed', confirmed.length > 0)
+    info.textContent = [
+      names.length
+        ? (names.length === 1
+            ? 'A device confirmed saving a copy for '
+            : 'Devices confirmed saving copies for ') +
+          new Intl.ListFormat('en').format(names) +
+          '. This doesn’t tell you if anyone read it.'
+        : '',
+      confirmed.length < others.length
+        ? 'Confirmations are optional. A message can arrive without one.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+  })
+  return panel
 }
 export function conversationStatus(a, m, signal) {
   if (a.s.demo) return null

@@ -27,7 +27,7 @@ import {
   download,
 } from './dom.js'
 import { conversationId, roster, maxMembers, maxLetter } from '../protocol/mail.js'
-import { conversationStatus } from './live-view.js'
+import { conversationStatus, copyStatus } from './live-view.js'
 import { callActions } from './call-view.js'
 import { draftRows, draftStamp, draftChoices } from './drafts.js'
 import { chatDevices } from './audience.js'
@@ -524,10 +524,12 @@ function bubble(a, m, signal, body, e) {
           ? p(data.text)
           : attachmentLine(data, signal)
       const action = btn('Reply', () => replyTo(a, m, e, data), 'replyAction', 'Reply')
+      const saved = mine && copyStatus(a, e, signal)
       line.replaceChildren(
         div('messageHead', fine(name + ' · ' + stamp(e)), action),
         ...(reply ? [fine('In reply to ' + replyName)] : []),
         content,
+        ...(saved ? [saved] : []),
       )
       if (m.scrollToEnd) body.scrollTop = body.scrollHeight
     })

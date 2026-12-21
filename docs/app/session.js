@@ -645,6 +645,7 @@ export class Session {
         s.prefs.exchangeHints.clear()
         s.prefs.live = false
         s.prefs.transport.delete('devices')
+        s.prefs.transport.delete('confirmSaves')
         s.prefs.recovery.clear()
         s.prefs.recovery.set('restoring', s.signingHead)
         s.fresh = true
