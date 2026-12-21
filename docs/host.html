@@ -1,0 +1,161 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#f8f9f6">
+  <meta name="description" content="One volunteer with a Linux computer can keep friends in touch. Choose an address, try it privately and check delivery from a phone.">
+  <title>Host a group · 302.social</title>
+  <link rel="icon" href="art/icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <!-- HTTP 302 Found. A temporary redirect. We're still finding out whether we can make it stick. -->
+  <script type="module" src="app/hosting.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div id="app" class="reader hosting" data-sample="true">
+  <header>
+    <div class="wrap top">
+      <a class="logo" href="./" aria-label="302.social home">
+        <svg width="39" height="36" viewBox="0 0 42 38" fill="none" aria-hidden="true"><path d="M4 28V22Q4 10 16 10H36M27 2L36 10L27 18M14 19V22Q14 29 21 29H36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        302<span>.social</span>
+      </a>
+      <span class="motto">Redirecting the internet back to people.</span>
+      <div class="topActions"><a href="https://302.social/" class="secondary linkButton">Open app <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a></div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="hostIntro">
+      <div>
+        <a class="hostBack" href="guide.html#group"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowLeft"></use></svg> Group chat guide</a>
+        <h1>Keep your group in touch.</h1>
+        <p>One volunteer with a computer can hold encrypted messages for friends who come and go. Everybody else just opens an invitation.</p>
+      </div>
+      <svg viewBox="0 0 215 152" class="hostDrawing" aria-hidden="true" fill="none">
+        <path d="M35 60C39 25 76 9 114 21C153 32 193 38 188 83C183 128 139 140 91 134C42 128 23 102 35 60Z" fill="#e2f0e7"/>
+        <g stroke="#4b8271" stroke-width="1.8" stroke-dasharray="3 6" stroke-linecap="round">
+          <path d="M55 43Q88 10 133 38M163 73Q224 77 176 115M35 76Q9 94 46 122"/>
+        </g>
+        <g stroke="#174d3d" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M62 112V58Q62 52 68 52H146Q152 52 152 58V112" fill="#fff"/>
+          <path d="M70 61H144V104H70Z" stroke="none" fill="#e2f0e7"/>
+          <path d="M48 112H166L161 119Q159 121 156 121H58Q55 121 53 119Z" fill="#fff"/>
+          <path d="M96 79V73A11 11 0 0 1 118 73V79"/>
+          <rect x="91" y="78" width="32" height="22" rx="6" fill="#237359"/>
+          <path d="M107 87V91" stroke="#fff"/>
+          <path d="M14 36Q14 30 21 30H51Q58 30 58 36V52Q58 58 51 58H42L33 66V58H21Q14 58 14 52Z" fill="#fff"/>
+          <path d="M24 42H47M24 48H37" stroke-width="2.5"/>
+          <path d="M147 27Q147 21 154 21H181Q188 21 188 27V44Q188 50 181 50H165L156 57V50H154Q147 50 147 44Z" fill="#ff7649"/>
+          <path d="M161 35L166 40L175 31"/>
+        </g>
+      </svg>
+    </div>
+    <div class="hostAside prose">
+      <details id="ask">
+        <summary><svg class="i" aria-hidden="true"><use href="art/icons.svg#UsersRound"></use></svg> Ask a friend to host <svg class="i" aria-hidden="true"><use href="art/icons.svg#ChevronDown"></use></svg></summary>
+        <p id="volunteer">Could you help keep our group chat online? We can try it with three people. We’ll need a Linux computer that stays awake, someone to keep a private backup and a way to reach you if delivery stops. Here’s what’s involved. https://302.social/host.html</p>
+        <button type="button" class="secondary" data-copy="volunteer" hidden><svg class="i" aria-hidden="true"><use href="art/icons.svg#Copy"></use></svg> Copy request</button>
+      </details>
+      <details id="privacy">
+        <summary><svg class="i" aria-hidden="true"><use href="art/icons.svg#ShieldCheck"></use></svg> What can the host see? <svg class="i" aria-hidden="true"><use href="art/icons.svg#ChevronDown"></use></svg></summary>
+        <p>The host and everyone admitted can see profiles, public posts, links, reports, blocks, who exchanged messages and when. The host can see connection information. Only participants’ devices can open chat contents. Recipients can keep copies.</p>
+        <p>Pick someone you trust. Agree on a way to reach them if the computer goes offline. Start with everyday conversation and keep another chat available during this trial.</p>
+      </details>
+    </div>
+    <section class="panel prose" id="choose">
+      <h2><span class="step">1</span>Choose a setup</h2>
+      <p>For a real group, use a Linux computer that stays awake and an HTTPS address you can keep. An older laptop can work. A rented server is optional.</p>
+      <div class="hostPaths">
+        <details id="practice" name="path">
+          <summary><svg class="i" aria-hidden="true"><use href="art/icons.svg#MonitorSmartphone"></use></svg><span>Try it on this computer<small>No internet address or router changes</small></span><svg class="i" aria-hidden="true"><use href="art/icons.svg#ChevronDown"></use></svg></summary>
+          <p>Use two browser profiles on one computer. Practice is separate from a real group. These links won’t work on another device.</p>
+          <ol>
+            <li>Get <a href="https://nodejs.org/en/download" rel="noreferrer">Node.js</a> (24.12 or newer). Download <a href="https://github.com/david-andrew/302.social/archive/refs/heads/main.zip">302.social</a> and <a href="https://github.com/david-andrew/llap/archive/refs/heads/main.zip">LLAP</a>. Extract both folders.</li>
+            <li>Open a terminal in the 302.social folder. Start the site.</li>
+          </ol>
+          <pre><code id="siteCommand">node server.mjs</code></pre>
+          <p>In the LLAP folder, open a second terminal and run this.</p>
+          <pre><code id="practiceCommand">node examples/host.mjs start --local</code></pre>
+          <p>Keep both open. <a href="#invite">Go to step 3</a> on this computer. Use made-up names and a separate browser profile for each person. Stop both with Ctrl+C.</p>
+        </details>
+        <details id="home" name="path">
+          <summary><svg class="i" aria-hidden="true"><use href="art/icons.svg#House"></use></svg><span>Host from home<small>Use an internet address without changing the router</small></span><svg class="i" aria-hidden="true"><use href="art/icons.svg#ChevronDown"></use></svg></summary>
+          <p>One option is <a href="https://tailscale.com/docs/features/tailscale-funnel">Tailscale Funnel</a>. Only the volunteer needs Tailscale. Check its availability and bandwidth limits.</p>
+          <p><b>This publishes a service to the internet.</b> The computer and network names can appear in public certificate records. Enabling it can change network permissions. Use your own machine and get the network owner’s agreement.</p>
+          <p>On a dedicated Linux computer, <a href="https://github.com/david-andrew/llap/blob/main/docs/hosting.md#at-home-without-router-changes">check for existing services first</a>. Use this only when the public HTTPS port and local port 3021 are free. Otherwise you might publish something private.</p>
+          <pre><code id="homeCommand">tailscale funnel 3021</code></pre>
+          <p>Review any approval request. Keep this window open. Use the HTTPS address it prints in step 2. To stop hosting, stop the tunnel with Ctrl+C before stopping the group.</p>
+        </details>
+        <details id="domain" name="path">
+          <summary><svg class="i" aria-hidden="true"><use href="art/icons.svg#Globe"></use></svg><span>Use a domain I control<small>Keep the same address if you move computers</small></span><svg class="i" aria-hidden="true"><use href="art/icons.svg#ChevronDown"></use></svg></summary>
+          <p>Use a dedicated hostname such as <b>group.example.org</b>. Anyone with an existing web server can follow the <a href="https://github.com/david-andrew/llap/blob/main/docs/hosting.md#with-a-domain-and-a-reachable-machine">Caddy instructions</a>. For a machine behind a router, consider a <a href="https://github.com/david-andrew/llap/blob/main/docs/hosting.md#at-home-without-router-changes">named tunnel</a>. A company handling HTTPS can see service credentials and requests.</p>
+          <p>Send requests from that hostname to <code>127.0.0.1:3021</code> on the same computer. Reserve this port for the group. Keep the port and files private. Turn off caching and response buffering for the service. Use the HTTPS address in step 2.</p>
+        </details>
+      </div>
+    </section>
+    <section class="panel prose" id="start">
+      <h2><span class="step">2</span>Start the service</h2>
+      <p>On your Linux computer, install a current <a href="https://nodejs.org/en/download" rel="noreferrer">Node.js</a> release (24.12 or newer). <a href="https://github.com/david-andrew/llap/archive/refs/heads/main.zip">Download LLAP</a> and extract the folder. Open a terminal there as your regular user. No npm or build step.</p>
+      <div id="builder" hidden>
+        <label for="address">Your service address</label>
+        <input type="url" id="address" inputmode="url" autocomplete="off" placeholder="https://group.example.org" spellcheck="false" autocapitalize="off" aria-describedby="addressHint problem">
+        <p id="addressHint" class="fine">Use the address from step 1. Leave out invitations and private codes. Typing here stays on this device.</p>
+        <p class="hostProblem" id="problem" role="alert"></p>
+      </div>
+      <p id="commandHelp">Run this command. It will ask for the address from step 1.</p>
+      <pre><code id="runCommand">node examples/host.mjs start</code></pre>
+      <p>Leave that window open. If the address check fails it tries again in a minute. You can stop with Ctrl+C to correct a typo before the first link is issued. <b>Keep the same address after that.</b></p>
+      <div id="tryAddress" hidden>
+        <h3>Can a phone reach it?</h3>
+        <p>Try this from a phone on mobile data. The check contacts the address above and reveals your internet address. It sends no invitation, profile or sign-in details.</p>
+        <button type="button" class="secondary" id="probe"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Radio"></use></svg> Check address</button>
+        <p id="result" role="status" tabindex="-1"></p>
+      </div>
+    </section>
+    <section class="panel prose" id="invite">
+      <h2><span class="step">3</span>Bring two friends along</h2>
+      <p>Wait for <b>Invitation and browser checks passed</b>. The terminal tells you where to find a private file named <code>start.txt</code>. Open its link in the browser the organizer will keep using.</p>
+      <p class="hostCaution"><b>Keep the first link private.</b> The first person to open it and join becomes the organizer. It expires after 24 hours. Never paste it into this page or a group chat.</p>
+      <ol>
+        <li>Confirm the service address. Create a personal profile and save a backup. On this first device, go to <b>Settings → Invite a friend</b>. Send each person their own invitation privately.</li>
+        <li>Meet each friend and choose <b>Link up</b>. Compare the words together and both confirm. Service access alone doesn’t let people message each other.</li>
+        <li>Choose <b>Messages → New group</b>. Try a photo with a caption. Close the app and ask your friends to reply while you’re away. Check for both replies when you return.</li>
+      </ol>
+      <p><a href="guide.html#group">See the group chat guide</a></p>
+    </section>
+    <section class="panel prose" id="care">
+      <h2>Look after the group</h2>
+      <p>The organizer can choose <b>Settings → Service status → Be the service contact</b>. Everyone on the service can then see their name and public profile key. If somebody else runs the computer, agree on how to reach them.</p>
+      <details id="slow">
+        <summary>When things slow down <svg class="i" aria-hidden="true"><use href="art/icons.svg#ChevronDown"></use></svg></summary>
+        <p>Older updates slow first. During heavier use, hold off on photos and try short messages. If even those pause, keep drafts and check who’s looking into it. <a href="guide.html#status">What the notices mean</a></p>
+        <p>Check the host terminal for what needs attention. Once the strain passes, the service speeds up in stages. A computer that’s asleep can’t send a warning.</p>
+        <p>Another person can offer a home for a new group, or help move this one. There’s no automatic sharing of the workload. More powerful hardware can help with traffic, but can’t increase the app’s history limit.</p>
+      </details>
+      <details id="restart">
+        <summary>Check or restart delivery <svg class="i" aria-hidden="true"><use href="art/icons.svg#ChevronDown"></use></svg></summary>
+        <p>Open a second terminal in the LLAP folder while the service runs. Add <code>--local</code> to these commands for practice.</p>
+        <pre><code>node examples/host.mjs check</code></pre>
+        <p>Lost or expired first invitation? If nobody has joined, replace the old link with this command.</p>
+        <pre><code>node examples/host.mjs renew</code></pre>
+        <p>Stop delivery with Ctrl+C in the original terminal. Use the same Linux account and folder to start again. This keeps your service address and history.</p>
+        <pre><code>node examples/host.mjs start</code></pre>
+      </details>
+      <details id="backup">
+        <summary>Back up or move the group <svg class="i" aria-hidden="true"><use href="art/icons.svg#ChevronDown"></use></svg></summary>
+        <p>From the LLAP folder, save a copy to a new private location and check it. Change <code>group-copy-01</code> each time. Keep a recent copy on a separate encrypted drive. Add <code>--local</code> to each command for practice.</p>
+        <pre><code>node examples/host.mjs backup "$HOME/group-copy-01"
+node examples/host.mjs verify "$HOME/group-copy-01"</code></pre>
+        <p><b>The group backup itself is unencrypted.</b> It includes public activity and private service settings. Everyone needs their own profile backup too.</p>
+        <p>To change computers, agree to pause writes, keep the original service address and <a href="https://github.com/david-andrew/llap/blob/main/docs/hosting.md#protect-a-backup-and-move-the-group">follow the recovery steps</a>. Compare the history words on a current device. Confirm removals and check for more recent updates before allowing people back.</p>
+      </details>
+    </section>
+    <p class="end"><a href="https://github.com/david-andrew/llap/blob/main/docs/hosting.md">Read the full hosting guide</a> · <a href="https://github.com/david-andrew/llap/blob/main/docs/hosting.md#size-and-settings">Hardware tests and settings</a></p>
+  </main>
+</div>
+</body>
+</html>

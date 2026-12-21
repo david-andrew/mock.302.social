@@ -3305,3 +3305,106 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .serviceMeter b { text-align: right; font-variant-numeric: tabular-nums; }
 .serviceMeter meter { width: 100%; min-width: 0; }
 .serviceUsage { display: grid; gap: 8px; }
+
+/* A public guide that a volunteer can use before creating a profile. */
+.hosting main {
+  width: min(740px, 92%);
+  margin: 38px auto 68px;
+  line-height: 1.55;
+}
+.hosting :is(section, details) { scroll-margin-block-start: 92px; }
+.hosting .panel { padding: clamp(18px, 4vw, 32px); margin-block-end: 22px; }
+.hosting .hostIntro { display: grid; grid-template-columns: 1fr 29%; align-items: center; gap: 18px; }
+.hosting .hostBack { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 650; color: var(--green); }
+.hostBack .i { width: 17px; }
+.hostIntro h1 { margin: 15px 0 10px; font-size: clamp(31px, 4.5vw, 39px); }
+.hostIntro p { color: #41544a; font-size: 18px; line-height: 1.55; max-width: 31em; }
+.hostDrawing { width: 100%; height: auto; }
+.hostAside { margin: 20px 0 28px; }
+.hosting details { border-block-end: 1px solid var(--line); }
+.hosting details[open] { padding-bottom: 18px; }
+.hosting summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.hosting summary::-webkit-details-marker { display: none; }
+.hosting summary:hover { color: #0f503d; }
+.hosting summary:focus-visible { outline: 3px solid #179d83; outline-offset: 3px; }
+.hosting summary .i:last-child { margin-inline-start: auto; width: 18px; }
+.hosting details[open] summary .i:last-child { transform: rotate(180deg); }
+.hosting details summary + p { margin-top: 0; }
+.hosting #volunteer { margin-bottom: 12px; }
+.hosting h2 { display: flex; gap: 12px; align-items: center; }
+.hosting .step {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-weight: 700;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mint);
+  color: #116046;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.hostPaths { margin-top: 20px; }
+.hostPaths details {
+  margin-top: 10px;
+  padding-inline: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.hostPaths details[open] { border-color: #80af9b; background: #fafdfa; }
+.hostPaths summary > .i:first-child { width: 26px; height: 26px; }
+.hostPaths summary > span { display: grid; font-size: 17px; font-weight: 680; color: var(--ink); }
+.hostPaths summary small { font-weight: 460; font-size: 14px; color: #53635a; }
+.hosting pre, .hostCommand {
+  margin: 14px 0;
+  padding: 14px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: #eef3ef;
+  color: #18372c;
+  font: 14px/1.55 ui-monospace, monospace;
+}
+.hostCommand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hostCommand pre { padding: 0; margin: 0; flex: 1 1 26ch; min-width: 0; }
+.hostCommand .secondary { font-family: 'DM Sans Variable',sans-serif; font-size: 14px; min-height: 38px; }
+.hosting code { font-size: .95em; font-family: ui-monospace, monospace; }
+.hosting pre code { font-size: inherit; }
+.hosting #builder { margin: 20px 0; }
+.hosting #builder label { display: block; margin-bottom: 7px; font-weight: 650; }
+.hosting #addressHint { font-size: 14px; margin-top: 6px; }
+.hostProblem, .hosting input[aria-invalid=true] { color: #a63317; border-color: #a63317; }
+.hosting #tryAddress button { margin-top: 12px; }
+.hosting :is(#problem,#result):empty { margin: 0; }
+.hosting :is(.hostCaution,#result:not(:empty)) { padding: 13px 16px; border-radius: 14px; background: var(--mint); color: #164f40; }
+.hosting .hostCaution { background: #fff3ed; color: #7c381e; }
+.hosting #care > p { margin-bottom: 8px; }
+@media (max-width: 620px) {
+  .hosting main { margin-block: 22px 48px; }
+  .hosting .hostIntro { display: block; position: relative; }
+  .hostDrawing { position: absolute; inset-inline-end: 0; top: 34px; width: 25%; max-width: 102px; }
+  .hostIntro h1 { width: 73%; max-width: 11em; margin-block: 13px 18px; }
+  .hostIntro p { font-size: 16px; }
+  .hosting .hostAside { margin-block: 10px 20px; }
+  .hosting h2 { font-size: 22px; }
+  .hosting .hostPaths details { padding-inline: 12px; }
+  .hostPaths summary { gap: 8px; }
+  .hostPaths summary > span { font-size: 16px; }
+  .hostPaths summary small { font-size: 13px; }
+  .hostPaths summary > .i:first-child { width: 21px; height: 21px; }
+  .hostCommand { padding: 12px; }
+}
+@media print {
+  .hosting main { width: 100%; }
+  .hosting button, .hosting #tryAddress, .hosting .hostBack { display: none; }
+  .hosting details::details-content { content-visibility: visible; display: block; }
+}

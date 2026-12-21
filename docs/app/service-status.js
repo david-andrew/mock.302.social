@@ -12,7 +12,6 @@ import {
   note,
   strong,
   fine,
-  link,
   copyText,
   toast,
 } from './dom.js'
@@ -365,7 +364,11 @@ export function serviceStatus(a, m, signal) {
           fine(
             'A new volunteer can host another group. Your group’s history stays on the current service unless you arrange a move together.',
           ),
-          link('guide.html#relays', 'How shared hosting works'),
+          h(
+            'a',
+            { href: 'host.html#care', class: 'text', target: '_blank', rel: 'noreferrer' },
+            'Host, back up or move a group',
+          ),
         ),
       ),
     x.offline && btn('Try again', () => s.refresh(), 'secondary', 'RefreshCw'),

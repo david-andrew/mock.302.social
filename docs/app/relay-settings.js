@@ -220,6 +220,12 @@ export function relaySettings(a, m, signal) {
         'text',
         'FileDown',
       ),
+    !s.frozen &&
+      h(
+        'a',
+        { href: 'host.html', class: 'text', target: '_blank', rel: 'noreferrer' },
+        'Host a new invitation-only group',
+      ),
     guide(),
   )
 }
