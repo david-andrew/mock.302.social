@@ -910,6 +910,7 @@ dialog:has(.largePhoto) {
 .dialogBody {
   padding: 26px;
   position: relative;
+  overflow-wrap: anywhere;
 }
 .dialogTools {
   display: flex;

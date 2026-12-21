@@ -9,7 +9,10 @@ import {
 import { hostMeeting, joinMeeting } from '../protocol/rendezvous.js'
 import { freshNonce } from '../protocol/live.js'
 import { frames } from '../protocol/channel.js'
+import { transferPrefix } from '../protocol/transfer.js'
+import { partPrefix } from '../protocol/qr-parts.js'
 import { service, stun } from './live.js'
+import { invitationPrefix as groupPrefix, localCode, readServiceInvite } from './service-invite.js'
 import { afterMeeting } from './live-view.js'
 import { comparison } from './compare.js'
 import { pendingButton, refreshAt } from './pending.js'
@@ -116,7 +119,7 @@ export function linkChoice(a, m, signal) {
       ? [
           !guest &&
             p(
-              'One of you shows a code. The other scans it here or with their phone camera. Either of you can go first.',
+              'One of you shows a code. The other scans it here or with their phone camera. You can also copy and paste it.',
             ),
           form(
             start,
@@ -238,11 +241,60 @@ class Meeting {
     this.state = 'connecting'
     this.draw()
   }
+  // Keep an unrelated code in view without repeatedly interrupting the
+  // scanner. A group invitation can be reviewed but never joins by itself.
+  explainCode(raw) {
+    if (!this.hint) return false
+    const code = localCode(raw)
+    const update = code.startsWith(transferPrefix) || code.startsWith(partPrefix)
+    const kind = update ? 'update' : code.startsWith(groupPrefix) ? code : null
+    if (kind === this.lastHint) return !!kind
+    this.lastHint = kind
+    this.hint.hidden = !kind
+    this.hint.replaceChildren()
+    if (!kind) return false
+    if (update) {
+      this.hint.textContent =
+        'That looks like an update. Ask your friend to choose “Show or scan a code”, or choose “Use offline exchange” on both screens.'
+    } else {
+      let invitation
+      try {
+        invitation = readServiceInvite(code)
+      } catch (e) {
+        this.hint.textContent = errorText(e)
+        this.hint.scrollIntoView({ block: 'nearest' })
+        return true
+      }
+      const review = () => {
+        if (
+          this.closed ||
+          this.state !== 'scan' ||
+          this.a.modal !== this.m ||
+          this.lastHint !== kind
+        )
+          return
+        reset(this.a, this.m)
+        this.a.show('joinService', { invitation })
+      }
+      this.hint.append(
+        this.s.canJoinInvitation
+          ? stack(
+              p('This is a group invitation. You can review it before linking up.'),
+              btn('Review group invitation', review, 'secondary'),
+            )
+          : p('This is a group invitation. Ask your friend for the code under Link up.'),
+      )
+    }
+    this.hint.scrollIntoView({ block: 'nearest' })
+    return true
+  }
   async scan(raw) {
     if (this.closed || this.state !== 'scan' || this.scanning) return
     this.scanning = true
     try {
-      const peer = await readInvitation(raw)
+      const value = raw.trim()
+      if (this.explainCode(value)) return
+      const peer = await readInvitation(value)
       if (this.state !== 'scan' || this.closed) return
       ensureGuest(this.s, peer)
       if (this.m.id && this.m.id !== peer.slot) throw Error('You’re checking a different person.')
@@ -394,6 +446,8 @@ class Meeting {
           btn('Start again', () => reset(this.a, this.m), 'secondary', 'RefreshCw'),
         )
       const code = invitationText(this.ticket)
+      this.lastHint = null
+      this.hint = h('div', { class: 'notice', role: 'status', hidden: true })
       let cameraCode
       try {
         cameraCode = invitationLink(this.ticket, new URL('./', location.href).href)
@@ -407,6 +461,7 @@ class Meeting {
             ? 'Hold one phone still. Scan its code with the other phone. One scan is enough.'
             : 'Use Link up on both devices. Only one of you needs to scan.',
         ),
+        this.hint,
         div(
           'exchange stack meetingCodes',
           qr(cameraCode ?? code, 'Your five-minute meeting code'),
@@ -431,10 +486,18 @@ class Meeting {
               cameraCode &&
                 btn('Copy link for a browser', () => copyText(cameraCode), 'text', 'Link2'),
               form(
-                (d) => this.scan(d.get('invite').trim()),
+                (d, form) => {
+                  form.elements.invite.value = ''
+                  return this.scan(d.get('invite'))
+                },
                 label(
                   'Their meeting code',
                   area('invite', 'Paste their meeting code', {
+                    oninput: () => {
+                      this.lastHint = null
+                      this.hint.hidden = true
+                      this.hint.replaceChildren()
+                    },
                     maxlength: 2048,
                     required: true,
                     rows: 2,

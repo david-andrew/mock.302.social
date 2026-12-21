@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { invitationText, readRelayInvitation, invitationPrefix } from '../protocol/relay-access.js'
+import { invitationPrefix as meetingPrefix, readInvitation } from '../protocol/encounter.js'
 import { qr } from './qr.js'
 import { pausedFiles } from './service-status.js'
 import {
@@ -103,6 +104,13 @@ export function carryInvitation(invitation) {
   )
 }
 
+// Only strip our own exact app URL. A paste must never open the supplied
+// website or silently change which service a person is about to review.
+export function localCode(value) {
+  const prefix = new URL('./', location.href).href + '#'
+  return value.startsWith(prefix) ? value.slice(prefix.length) : value.replace(/^#/, '')
+}
+
 function invitationForm(accept) {
   const field = area('privateLink', 'Paste the whole link here', {
     required: true,
@@ -114,21 +122,56 @@ function invitationForm(accept) {
     autofocus: true,
   })
   const result = h('div', { role: 'alert', hidden: true })
+  const submitInvitation = submit('Review invitation', 'ArrowRight')
   field.addEventListener('input', () => {
+    submitInvitation.hidden = false
     result.hidden = true
+    result.replaceChildren()
   })
   return stack(
-    title('Open an invitation'),
+    title('Open a group invitation'),
     p(
       'Paste the group invitation your friend sent you. You’ll see the address before you decide whether to join.',
     ),
     form(
       () => {
-        const value = field.value.trim()
-        // Only strip our own exact app URL. Never follow a pasted address
-        // or interpret a web page as an invitation provider.
-        const prefix = new URL('./', location.href).href + '#'
-        const text = value.startsWith(prefix) ? value.slice(prefix.length) : value.replace(/^#/, '')
+        const text = localCode(field.value.trim())
+        field.value = ''
+        if (text.startsWith(meetingPrefix)) {
+          const review = btn(
+            'Review meeting',
+            async () => {
+              let guest
+              try {
+                guest = await readInvitation(text)
+              } catch {
+                if (review.isConnected) {
+                  submitInvitation.hidden = false
+                  result.replaceChildren(
+                    warn('Ask for a fresh meeting code. This one is incomplete or expired.'),
+                  )
+                  field.focus()
+                }
+                return
+              }
+              if (review.isConnected) accept({ guest, text })
+            },
+            'primary',
+            'QrCode',
+          )
+          submitInvitation.hidden = true
+          result.replaceChildren(
+            stack(
+              note(
+                'This looks like a meeting code. If you’re together, you can check it here. If you also have a group invitation, use that first.',
+              ),
+              review,
+            ),
+          )
+          result.hidden = false
+          review.focus()
+          return
+        }
         let invitation
         try {
           if (!text.startsWith(invitationPrefix))
@@ -137,31 +180,31 @@ function invitationForm(accept) {
             )
           invitation = readServiceInvite(text)
         } catch (error) {
-          field.value = ''
           result.replaceChildren(warn(errorText(error)))
           result.hidden = false
           field.focus()
           return
         }
-        field.value = ''
-        accept(invitation, text)
+        accept({ invitation, text })
       },
       label('Private invitation link', field),
       result,
       fine('This check stays on your device. Never enter a passphrase or recovery file here.'),
-      submit('Review invitation', 'ArrowRight'),
+      submitInvitation,
     ),
     info(),
   )
 }
 export const openInvitation = (a) =>
-  invitationForm((invitation) => a.show('joinService', { invitation }))
+  invitationForm(({ invitation, guest }) =>
+    guest ? a.show('link', { guest }) : a.show('joinService', { invitation }),
+  )
 
 export function invitationButton(root, review) {
   return btn(
     'I have an invitation',
     () => {
-      const dialog = h('dialog', { 'aria-label': 'Open an invitation' })
+      const dialog = h('dialog', { 'aria-label': 'Open a group invitation' })
       const close = () => {
         dialog.close()
         dialog.remove()
@@ -171,7 +214,7 @@ export function invitationButton(root, review) {
         div(
           'dialogBody',
           div('dialogTools', tool('Close', 'X', close)),
-          invitationForm((_, text) => {
+          invitationForm(({ text }) => {
             close()
             review(text)
           }),
