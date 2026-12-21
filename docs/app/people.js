@@ -32,6 +32,7 @@ import { post } from './feed.js'
 import { writerControls } from './authors.js'
 import { due, reportReview, reviewLink } from './reviews.js'
 import { impact, knownGroups, pathButton } from './reach.js'
+import { pendingButton } from './pending.js'
 
 function orbit(a) {
   const { s, v, me } = a,
@@ -265,6 +266,7 @@ export function network(a) {
       btn('Link in person', () => a.show('link'), 'text', 'QrCode'),
     ),
     div('mobile', networkCard(a)),
+    tab === 'Network' && pendingButton(a, a.pageLifetime.signal, { main: true }),
     tab === 'Network' && milestones(a, friends),
     tab === 'Network' && pathButton(a),
     tab === 'Network' && reviewLink(a, friends),

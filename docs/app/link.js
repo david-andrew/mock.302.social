@@ -13,7 +13,6 @@ import {
   title,
   sub,
   face,
-  person,
   note,
   warn,
   empty,
@@ -34,7 +33,8 @@ import { qrText, readQr } from '../protocol/events.js'
 import { transferText, transferPrefix } from '../protocol/transfer.js'
 import { deliveryPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
 import { maxBundleBytes } from '../protocol/codec.js'
-import { windowMs } from '../protocol/network.js'
+import { linkStatus } from '../protocol/links.js'
+import { pendingButton, refreshAt } from './pending.js'
 import { linkChoice } from './encounter.js'
 
 function choose(a, m, id) {
@@ -244,12 +244,23 @@ export function linkUp(a, m, signal) {
   if (s.browser && !m.offline) return linkChoice(a, m, signal)
   const id = m.id
   if (id && !a.v.available(id)) return warn('That profile isn’t available to link.')
-  const link = id && me + '/' + id,
-    stamp = link && s.net.checked.get(link)
-  if (id && !('baseline' in m)) m.baseline = stamp ?? 0
+  const state = id && linkStatus(s.net, me, id)
+  const stamp = state?.match ? state.match.mine + '/' + state.match.theirs : null
+  if (id && !('baseline' in m)) m.baseline = stamp
   const done = !!stamp && stamp !== m.baseline
-  const mine = id && s.net.pending(me, id),
-    theirs = id && s.net.pending(id, me)
+  const mine = state?.mine,
+    theirs = state?.theirs
+  const apart = !!(mine && theirs)
+  if (m.deadline && m.deadline <= Date.now() && state?.expires !== m.deadline) m.comparison = {}
+  if (state?.expires) {
+    m.waited = true
+    m.expired = false
+  } else if (m.waited && !done) {
+    m.expired = m.deadline <= Date.now()
+    m.waited = false
+    m.comparison = {}
+  }
+  if (state?.expires) m.deadline = state.expires
   const peer = id && s.person(id)
   const content = stack(
     title(
@@ -257,11 +268,15 @@ export function linkUp(a, m, signal) {
         ? 'You’re linked!'
         : !id
           ? 'Link up'
-          : mine
-            ? 'Waiting for ' + peer.name
-            : theirs
-              ? 'Your turn to confirm'
-              : 'Is this who you met?',
+          : apart
+            ? 'Check both clocks'
+            : mine
+              ? 'Waiting for ' + peer.name
+              : theirs
+                ? 'Your turn to confirm'
+                : state.direct
+                  ? 'Check in again'
+                  : 'Is this who you met?',
     ),
   )
   if (id) {
@@ -289,11 +304,33 @@ export function linkUp(a, m, signal) {
       )
     } else {
       const epoch = s.net.epoch(me, id)
+      if (apart)
+        content.append(
+          warn(
+            'Both confirmations arrived, but they’re at least ten minutes apart. Check the time on each device. Once the earlier confirmation expires, compare again in person.',
+          ),
+        )
+      if (state.direct)
+        content.append(
+          note(
+            'Your existing link stays active while you check in. Ask if this is still their device.',
+          ),
+        )
+      if (m.expired)
+        content.append(
+          warn(
+            'The ten minutes are up. Compare again before confirming. An update signed in time can still arrive later.',
+          ),
+        )
       const confirm = btn(
         'We’re together · Confirm',
         () => {
           if (signal.aborted) throw Error('The link changed. Compare the new words first.')
-          return s.send({ type: 'meet', to: id, epoch })
+          return s.send(() => {
+            if (a.modal !== m || signal.aborted || (state.expires && Date.now() >= state.expires))
+              throw Error('This meeting changed. Check both screens and compare again.')
+            return { type: 'meet', to: id, epoch }
+          })
         },
         'primary',
         'Check',
@@ -311,21 +348,16 @@ export function linkUp(a, m, signal) {
       )
       if (!mine) content.append(confirm)
       if (mine || theirs) {
-        const start = s.net.meets.get(mine ? link : id + '/' + me)?.time
-        const expires = start + windowMs - Date.now()
-        if (expires > 0) {
-          content.append(
-            fine(
-              'Finish before ' +
-                new Date(start + windowMs).toLocaleTimeString() +
-                '. A single confirmation gives no access.',
-            ),
-          )
-          const timer = setTimeout(() => a.renderModal(true), expires + 50)
-          signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
-        }
+        content.append(
+          fine(
+            'Finish before ' +
+              new Date(state.expires).toLocaleTimeString() +
+              (state.direct ? '.' : '. A single confirmation gives no access.'),
+          ),
+        )
+        refreshAt(signal, state.expires, () => a.renderModal(true))
       }
-      if (mine && s.demo)
+      if (mine && !apart && s.demo)
         content.append(
           btn(
             'Simulate their confirmation',
@@ -337,11 +369,23 @@ export function linkUp(a, m, signal) {
             'secondary',
           ),
         )
-      if (mine && s.browser)
+      if (mine && !apart && s.browser)
         content.append(
           note(
             'Your code changed. Have them scan it, confirm, then scan their newest code. If you’re using files, exchange the new files.',
           ),
+        )
+      if (mine && !theirs && !state.direct)
+        content.append(
+          s.primary
+            ? btn(
+                'Withdraw my confirmation',
+                () => a.show('withdrawLink', { id, expected: mine }),
+                'text danger',
+              )
+            : fine(
+                'Only your original device can withdraw a confirmation. Send it an update first.',
+              ),
         )
     }
   } else {
@@ -356,16 +400,8 @@ export function linkUp(a, m, signal) {
         btn('Try a sample link', () => choose(a, m, s.demo.keys[11].id), 'primary', 'QrCode'),
         btn('Start my network', () => a.show('start'), 'text'),
       )
-    const incoming = [...s.net.people.keys()].filter((id) => s.net.pending(id, me))
-    for (const id of incoming)
-      content.append(
-        person(
-          a,
-          id,
-          btn('Review', () => choose(a, m, id), 'secondary compact'),
-          'Waiting for you',
-        ),
-      )
+    const waiting = pendingButton(a, signal, { inline: !s.browser })
+    if (waiting) content.append(waiting)
   }
   if (s.browser) {
     if (!id)

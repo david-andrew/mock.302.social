@@ -11,6 +11,7 @@ import { freshNonce } from '../protocol/live.js'
 import { frames } from '../protocol/channel.js'
 import { service, stun } from './live.js'
 import { comparison } from './compare.js'
+import { pendingButton } from './pending.js'
 import { qr, camera } from './qr.js'
 import {
   h,
@@ -74,6 +75,7 @@ export function linkChoice(a, m, signal) {
   }
   return stack(
     title('Link up in person'),
+    pendingButton(a, signal, { id: m.id }),
     online
       ? [
           p(

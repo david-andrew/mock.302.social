@@ -54,6 +54,7 @@ import { network, networkCard, profile, report, cut } from './people.js'
 import { reviews } from './reviews.js'
 import { pathsReview } from './reach.js'
 import { linkUp, transfer } from './link.js'
+import { pendingMeetings, withdrawLink } from './pending.js'
 import { polls } from './polls.js'
 import { explore } from './explore.js'
 import { makeList, sharedList, addEntry, myEntries, listAction } from './tools.js'
@@ -98,6 +99,8 @@ const modalViews = {
   verify,
   forget: forgetDialog,
   link: linkUp,
+  pendingMeetings,
+  withdrawLink,
   transfer,
   profile,
   reviews,
@@ -220,6 +223,8 @@ class App {
         !this.modal.keep?.() &&
         [
           'link',
+          'pendingMeetings',
+          'withdrawLink',
           'transfer',
           'chat',
           'delivery',
@@ -249,6 +254,7 @@ class App {
     s.watch()
   }
   destroy() {
+    this.pageLifetime?.abort()
     this.observeCalls?.()
     this.calls.close()
     this.observeLive?.()
@@ -287,6 +293,8 @@ class App {
       this.s.frozen &&
       [
         'link',
+        'pendingMeetings',
+        'withdrawLink',
         'write',
         'edit',
         'idea',
@@ -377,6 +385,8 @@ class App {
     }
   }
   render() {
+    this.pageLifetime?.abort()
+    this.pageLifetime = new AbortController()
     const s = this.s
     this.v = view(s)
     this.top.replaceChildren(
