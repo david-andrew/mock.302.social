@@ -67,7 +67,7 @@ export function hasDraft(draft) {
 export function savedDraft(s, key, draft, base, resolve = false) {
   const copy = structuredClone(draft)
   return s.changePreferences((p) => {
-    if (!s.canChat(key.split('.'))) throw Error('This conversation is unavailable.')
+    if (!s.canKeepDraft(key.split('.'))) throw Error('This conversation is unavailable.')
     if (resolve) requireDraft(p, key, s.user, base)
     return editDraft(p, key, s.me, hasDraft(copy) ? copy : null, base)
   })

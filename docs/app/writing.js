@@ -69,10 +69,10 @@ export function editorFor(a, m, key, initial) {
   }
   m.editors.set(key, editor)
   editor.stale = () => draftStamp(editor.base) !== draftStamp(latest(s, key))
-  editor.flush = async () => {
+  editor.flush = async (beforeSend = false) => {
     clearTimeout(editor.timer)
     while (editor.saving) await editor.saving
-    if (!editor.dirty || editor.publishing) return
+    if (!editor.dirty || (editor.publishing && !beforeSend)) return
     editor.dirty = false
     const copy = hasWords(editor.value) ? { ...editor.value } : null
     editor.saving = Promise.resolve().then(async () => {
@@ -107,7 +107,9 @@ export function editorFor(a, m, key, initial) {
     form.inert = true
     clearTimeout(editor.timer)
     try {
-      if (editor.saving) await editor.saving
+      // A quick tap on Post can beat the autosave timer. Keep the words
+      // until the same transaction that saves the signed post or reply.
+      await editor.flush(true)
       await s.send(body, s.me, { key, base: editor.base })
       editor.dirty = false
       m.editors.delete(key)

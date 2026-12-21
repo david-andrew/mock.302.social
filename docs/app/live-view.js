@@ -271,15 +271,21 @@ export function liveSettings(a, m, signal) {
     link('guide.html#live', 'How live sharing works'),
   )
 }
-export function copyStatus(a, event, signal) {
+export function copyStatus(a, event, signal, latest) {
   const { s, live } = a
-  if (
-    s.demo ||
-    !s.browser ||
-    event.body.type !== 'mail' ||
-    (event.grant ?? event.author) !== s.slot
-  )
-    return null
+  if (s.demo || event.body.type !== 'mail') return null
+  if (!s.browser) {
+    // A shared history is checked against the service before chat opens.
+    // Show the latest outgoing entry once, without implying a read receipt.
+    if (!latest || s.offline) return null
+    return h(
+      'details',
+      { class: 'copyStatus' },
+      h('summary', null, 'Saved by the service'),
+      fine('Others can pick it up when they connect. You can’t tell who has read it.'),
+    )
+  }
+  if ((event.grant ?? event.author) !== s.slot) return null
   if (!s.prefs.live) return fine('Saved here · Send via another app or turn on live sharing.')
   const others = event.body.members.filter((id) => id !== s.user)
   const label = h('summary')
@@ -328,7 +334,7 @@ export function conversationStatus(a, m, signal) {
       fine(
         s.browser
           ? 'Saved here. Send an update or share live to deliver.'
-          : 'Messages use your shared relay.',
+          : 'Messages use your shared service.',
       ),
       btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
     )
@@ -337,7 +343,7 @@ export function conversationStatus(a, m, signal) {
   status(live, signal, () => {
     const connected = others.filter((id) => live.connected(id).length > 0)
     text.textContent = !s.browser
-      ? 'Messages use your relay.'
+      ? 'Messages use your shared service.'
       : connected.length === others.length
         ? 'Connected now · Sharing updates directly.'
         : connected.length

@@ -2989,7 +2989,7 @@ dialog:has(.photoViewer) { width: min(96vw, 1120px); }
 .messageHead { flex-wrap: wrap; }
 .messageHead small, .replyAction { font-size: 12px; }
 .copyStatus { max-width: min(35ch, 100%); color: var(--muted); font-size: 12px; }
-.copyStatus summary { text-align: end; cursor: pointer; padding: 4px 2px; list-style-position: inside; }
+.copyStatus summary { text-align: end; cursor: pointer; min-height: 32px; padding: 7px 2px; list-style-position: inside; }
 .copyStatus.confirmed summary { color: var(--green); font-weight: 600; }
 .copyStatus small { display: block; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .replyAction { gap: 4px; padding: 6px 2px; color: var(--green); }

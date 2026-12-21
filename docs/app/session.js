@@ -88,14 +88,16 @@ function afterBlocks(net, me, prefs) {
   return next
 }
 
-// Remove only the exact version that was published. A more recent edit
-// in another tab must survive a delayed relay response.
-function afterPublication(me, prefs, draft) {
-  if (!draft || !prefs.drafts.has(draft.key)) return prefs
-  const { key, base } = draft
-  if (draftStamp(draftRows(prefs, key, me.id)) !== draftStamp(base)) return prefs
+// A receipt can arrive after an edit in another tab, or after the sending
+// tab is gone. Only retire the revision that went into this signed event.
+function afterPublication(me, prefs, publication) {
+  if (!publication) return prefs
+  const { key, revision } = publication
   const next = personal(prefs)
-  editDraft(next, key, me, null, base)
+  next.transport.delete('publication')
+  const current = draftRows(prefs, key, me.id)
+  if (prefs.drafts.has(key) && draftStamp(current) === revision)
+    editDraft(next, key, me, null, current)
   return next
 }
 
@@ -189,12 +191,21 @@ export class Session {
     return !this.closed && !this.offline && !this.frozen && this.net.canMessage(this.user, id)
   }
   canChat(members) {
+    return !this.offline && this.canKeepDraft(members)
+  }
+  // While disconnected, an open editor can finish saving its own words
+  // privately. Reading, sending and syncing still require current links.
+  canKeepDraft(members) {
     return (
-      !this.closed &&
-      !this.offline &&
-      !this.frozen &&
-      members.includes(this.user) &&
-      this.net.canConverse(members)
+      !this.closed && !this.frozen && members.includes(this.user) && this.net.canConverse(members)
+    )
+  }
+  awaitingConfirmation(key) {
+    const pending = this.prefs.transport.get('publication')
+    return (
+      pending?.key === key &&
+      this.prefs.drafts.has(key) &&
+      draftStamp(draftRows(this.prefs, key, this.user)) === pending.revision
     )
   }
   person(id) {
@@ -334,7 +345,7 @@ export class Session {
       this.vault = { ...latest, history: this.vault.history }
     }
   }
-  async load(publication) {
+  async load() {
     await this.readDevice()
     if (!this.browser && !this.demo) {
       try {
@@ -346,9 +357,10 @@ export class Session {
         const notify = this.offline
         this.refreshIssue = null
         // On creation, install profile and history only after the signed profile comes back.
+        const pending = this.prefs.transport.get('publication')
         let prefs =
-          publication && next.events.has(publication.id)
-            ? afterPublication(this.me, this.prefs, publication.draft)
+          pending && next.events.has(pending.id)
+            ? afterPublication(this.me, this.prefs, pending)
             : this.prefs
         if (position && next.tip !== this.net.tip) {
           prefs = personal(prefs)
@@ -663,8 +675,7 @@ export class Session {
     this.channel?.close()
     this.listeners.clear()
   }
-  async post(wire, event, draft, upload) {
-    const publication = draft && { id: event.id, draft }
+  async post(wire, event, upload) {
     let response, receipt
     try {
       if (this.closed) throw Error('This profile is locked.')
@@ -682,7 +693,7 @@ export class Session {
     } catch {
       // A missing receipt can follow a successful write. Look for this
       // exact signed record in the refreshed log without sending it again.
-      await this.load(publication).catch(() => {})
+      await this.load().catch(() => {})
       if (this.net.events.has(event.id)) return event
       throw Error('Couldn’t confirm delivery. Check for updates before trying again.')
     }
@@ -703,7 +714,7 @@ export class Session {
           : 'Couldn’t send this. Please try again.',
       )
     try {
-      await this.load(publication)
+      await this.load()
     } catch {
       if (receipt?.id !== event.id)
         throw Error('Couldn’t confirm delivery. Check for updates before trying again.')
@@ -732,11 +743,11 @@ export class Session {
       if (draft) {
         const { key, base } = draft
         if (
-          !writingKey(key) ||
           as !== this.me ||
           !(
-            (body.type === 'post' && key.startsWith('post.')) ||
-            (body.type === 'reply' && key === 'reply.' + body.parent)
+            (body.type === 'post' && writingKey(key) && key.startsWith('post.')) ||
+            (body.type === 'reply' && writingKey(key) && key === 'reply.' + body.parent) ||
+            (body.type === 'mail' && !upload && key === body.members.join('.'))
           )
         )
           throw Error('Check which draft you want to publish.')
@@ -746,7 +757,8 @@ export class Session {
       const wire = await this.net.make(as, body)
       const next = this.net.copy()
       const event = await next.ingest(wire, true)
-      const saved = afterPublication(this.me, this.prefs, draft)
+      const pending = draft && { id: event.id, key: draft.key, revision: draftStamp(draft.base) }
+      const saved = afterPublication(this.me, this.prefs, pending)
       if (!this.browser && !this.demo) {
         const prefs = afterBlocks(next, this.me, saved)
         // Reject a known local size failure before releasing a signature.
@@ -756,8 +768,16 @@ export class Session {
           this.state({ ...prefs, exchangeHints: new Map() }),
           this.vault.history,
         )
+        if (pending) {
+          // One serialized sender per device, refreshed before every send.
+          // The encrypted local marker contains neither text nor a request
+          // to replay. A missing event always leaves the draft in place.
+          const prefs = personal(this.prefs)
+          prefs.transport.set('publication', pending)
+          await this.persist(this.net, prefs)
+        }
         if (this.closed) throw Error('This tab is locked.')
-        return this.post(wire, event, draft, upload)
+        return this.post(wire, event, upload)
       }
       await this.persist(next, saved)
       return event
@@ -771,13 +791,11 @@ export class Session {
     const slots = [...expected]
     const draft = structuredClone(data)
     if (!this.canChat(group)) throw Error('Everyone needs a current link or path to talk.')
-    return this.send(() => {
-      if (editing) {
-        requireDraft(this.prefs, group.join('.'), this.user, editing)
-        if (draftChoices(editing).length > 1) throw Error('Choose a draft before sending.')
-      }
-      return prepareMail(this.net, this.me, group, draft, slots)
-    })
+    return this.send(
+      () => prepareMail(this.net, this.me, group, draft, slots),
+      this.me,
+      editing && { key: group.join('.'), base: editing },
+    )
   }
   get fileStorage() {
     if (this.restricted && !this.closed && !this.offline && !this.demo)
@@ -1117,6 +1135,7 @@ export class Session {
         s.prefs.transport.delete('relayPosition')
         s.prefs.transport.delete('authorizedOrigin')
         s.prefs.transport.delete('joining')
+        s.prefs.transport.delete('publication')
         s.prefs.recovery.clear()
         s.prefs.recovery.set('restoring', s.signingHead)
         s.fresh = true

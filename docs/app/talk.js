@@ -474,7 +474,7 @@ function initDraft(a, m, id) {
   m.flush = async () => {
     clearTimeout(m.timer)
     while (m.saving) await m.saving
-    if (!m.dirty || !s.canChat(m.members)) return
+    if (!m.dirty || !s.canKeepDraft(m.members)) return
     m.dirty = false
     const value = structuredClone(m.draft)
     m.saving = savedDraft(s, id, value, m.base)
@@ -489,7 +489,8 @@ function initDraft(a, m, id) {
       })
       .finally(() => {
         m.saving = null
-        if (a.modal === m && !m.dirty && !m.sending && m.stale()) a.renderModal(true)
+        if (a.modal === m && !m.sending && (m.waiting || (!m.dirty && m.stale())))
+          a.renderModal(true)
       })
     return m.saving
   }
@@ -686,7 +687,7 @@ function bubble(a, m, signal, body, e, read) {
           ? p(webText(data.text))
           : attachmentLine(a, m, e, data, signal)
       const action = btn('Reply', () => replyTo(a, m, e, data), 'replyAction', 'Reply')
-      const saved = mine && copyStatus(a, e, signal)
+      const saved = mine && copyStatus(a, e, signal, e === m.last)
       line.replaceChildren(
         div('messageHead', fine(name + ' · ' + stamp(e)), action),
         ...(context ? [context] : []),
@@ -900,17 +901,10 @@ function composer(a, m, id, access) {
         if (a.modal !== m) return
         await s.mail(m.members, data, access.slots, m.base)
         m.reviewed = access.slots
-        m.draft = blankDraft(draft.group)
-        m.replyHint = ''
-        m.dirty = false
-        m.discard = false
+        m.load()
+        if (!m.draft.group) m.draft.group = draft.group
         m.scrollToEnd = true
-        m.fromSync = false
-        try {
-          if (s.prefs.drafts.has(id)) m.base = await savedDraft(s, id, m.draft, m.base)
-        } catch {
-          toast('Message sent. Check your draft before sending anything else.', true)
-        }
+        m.fromSync = s.prefs.drafts.has(id)
       } finally {
         m.sending = false
         if (a.modal === m) a.renderModal(true)
@@ -992,6 +986,7 @@ export function chat(a, m, signal) {
     m.loadedFiles?.clear()
     m.keep = undefined
     if (s.offline && !s.closed && !s.frozen) {
+      if (!m.waiting && m.dirty && !m.sending) void m.save()
       m.waiting = true
       return stack(
         title('Messages paused'),
@@ -1000,12 +995,18 @@ export function chat(a, m, signal) {
             ? accessPaused(s)
             : s.refreshIssue === 'storage'
               ? 'This browser couldn’t save the latest updates. Check the space on this device.'
-              : 'We lost touch with your shared relay. This conversation will reopen after we check your links.',
+              : 'We lost touch with your shared service. This conversation will reopen after we check your links.',
         ),
-        (m.dirty || m.saving) &&
-          fine(
-            'An unfinished draft is still in this window. Keep it open until the connection returns.',
-          ),
+        m.saving
+          ? fine('Saving your draft on this device…')
+          : m.dirty
+            ? fine('Draft not saved yet. Keep this window open until the connection returns.')
+            : s.awaitingConfirmation(id)
+              ? fine(
+                  'We’ll check your last send when you reconnect. Nothing will be sent again automatically.',
+                )
+              : s.prefs.drafts.has(id) &&
+                fine('Draft saved on this device. You can safely close this window.'),
         btn('Try again', () => s.refresh(), 'secondary', 'RefreshCw'),
         s.restricted && btn('Who can help?', () => a.show('serviceStatus'), 'text'),
       )
@@ -1029,7 +1030,7 @@ export function chat(a, m, signal) {
   if (!m.draft) initDraft(a, m, id)
   else if (!m.dirty && !m.sending && !m.saving && m.stale()) {
     m.load()
-    m.fromSync = !m.conflict
+    m.fromSync = !m.conflict && s.prefs.drafts.has(id)
   }
   const tip = s.net.tip
   m.keep = () =>

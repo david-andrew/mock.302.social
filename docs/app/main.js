@@ -577,11 +577,15 @@ class App {
               ? 'This device couldn’t save your latest network. Messages and calls are paused. '
               : s.refreshIssue === 'relay'
                 ? 'The relay sent more data than this device can accept in one update. Contact its operator. '
-                : 'These links may be out of date. ',
-          s.refreshIssue === 'storage' && btn('Review storage', () => this.show('storage'), 'text'),
-          btn('Try again', () => s.refresh(), 'text'),
-          s.restricted && btn('Who can help?', () => this.show('serviceStatus'), 'text'),
-          !s.browser && !s.demo && btn('Shared relay', () => this.show('relaySettings'), 'text'),
+                : 'Messages and calls are paused until we can check your links again.',
+          div(
+            'row wrapRow',
+            s.refreshIssue === 'storage' &&
+              btn('Review storage', () => this.show('storage'), 'text'),
+            btn('Try again', () => s.refresh(), 'text'),
+            s.restricted && btn('Who can help?', () => this.show('serviceStatus'), 'text'),
+            !s.browser && !s.demo && btn('Shared relay', () => this.show('relaySettings'), 'text'),
+          ),
         ),
       )
     const body =
