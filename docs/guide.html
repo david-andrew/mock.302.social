@@ -176,6 +176,16 @@
         <p>The site receives your stable public ID and a signature for one request. It can recognize that ID across sites or look it up in a network it already has. Your name, messages and contacts aren’t part of the response. The signature proves control of the profile key. It can’t establish that someone is human or that their claims are true.</p>
         <p>Use the original device. If the other site offers a manual request, use <b>Settings → Verify for another app</b>. A copied request can name any site. Only use this option for a request you started and only return the response to the same site.</p>
       </section>
+      <section class="panel prose" id="my-app">
+        <h2>Use my network in an app I run</h2>
+        <p>For a short event, you might want to show a schedule to people connected to you. Your own service can check a visitor’s one-time proof against a saved copy of your network. No registration with 302.social is needed.</p>
+        <ol>
+          <li>Get the latest updates from people you trust. On a browser-only profile, open <b>Settings → Exchange updates → Use in an app I run</b>.</li>
+          <li>Choose a short time and tap <b>Prepare network file</b>. Save the file and copy the matching settings. These identify your profile and this exact copy, and tell the app when to stop using it.</li>
+          <li>Follow the <a href="https://github.com/david-andrew/llap#run-the-check-without-a-relay">working example</a>. Keep the file outside the public website. Choose it yourself. A visitor only needs to approve a one-time proof.</li>
+        </ol>
+        <p>A block, a lost device or a new link might be missing from a saved copy. If that matters, use a current source and check directly with people. To refresh the example, replace the file and its settings together and restart it. Stop the service to end pending checks. The file stays readable after the deadline.</p>
+      </section>
       <section class="panel prose" id="safety">
         <h2>Before you share</h2>
         <p>This is an early experiment. Try it with a spare profile. Keep sensitive details out of it.</p>

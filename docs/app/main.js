@@ -56,6 +56,7 @@ import { network, networkCard, profile, report, cut } from './people.js'
 import { reviews, reportPreview, connectionPreview } from './reviews.js'
 import { pathsReview } from './reach.js'
 import { linkUp, transfer } from './link.js'
+import { operator } from './operator.js'
 import { pendingMeetings, withdrawLink } from './pending.js'
 import { polls } from './polls.js'
 import { explore } from './explore.js'
@@ -114,6 +115,7 @@ const modalViews = {
   pendingMeetings,
   withdrawLink,
   transfer,
+  operator,
   profile,
   reviews,
   reportPreview,
@@ -244,6 +246,7 @@ class App {
           'pendingMeetings',
           'withdrawLink',
           'transfer',
+          'operator',
           'chat',
           'reviewDrafts',
           'attachment',
@@ -336,6 +339,7 @@ class App {
         'sendDevice',
         'newGroup',
         'transfer',
+        'operator',
         'delivery',
         'attachment',
         'inboxFile',

@@ -186,6 +186,9 @@ export function transfer(a, m, signal) {
       'This shares all public history you have, including names, links, reports, blocks and encrypted message addresses. It excludes your keys and drafts. Don’t share your backup.',
     ),
     exchange(a, m, signal),
+    a.s.browser &&
+      !a.s.demo &&
+      btn('Use in an app I run', () => a.show('operator'), 'text', 'Network'),
     sender &&
       btn(
         'See ' + a.s.person(sender).name + '’s profile',
