@@ -78,8 +78,12 @@ async function receive(a, m, data) {
   try {
     const result = await a.s.receive(data, m.kind === 'link' ? (m.id ?? m.expected) : undefined)
     if (a.modal !== m) return
-    if (m.kind === 'link') choose(a, m, result.sender)
-    else {
+    if (m.kind === 'link') {
+      const peerKnown = m.id === result.sender
+      if (result.linkMatch) m.peerMatch = result.linkMatch
+      choose(a, m, result.sender)
+      if (peerKnown && result.linkMatch) a.renderModal()
+    } else {
       m.result = result
       a.renderModal(true)
     }
@@ -87,7 +91,7 @@ async function receive(a, m, data) {
     m.working = false
   }
 }
-function exchange(a, m, signal) {
+function exchange(a, m, signal, returnTo) {
   const { s, me } = a
   const packet = div('packetCode', fine('Preparing your update…'))
   const text = area('mine', '', { 'aria-label': 'My signed update', readonly: true, rows: 2 })
@@ -122,22 +126,27 @@ function exchange(a, m, signal) {
     },
     h('summary', null, 'Use copy and paste instead'),
     stack(
-      p('Copy your update into a message or file for the other person. Paste their update below.'),
+      p(
+        returnTo
+          ? 'Give this update to ' + returnTo + '.'
+          : 'Copy your update into a message or file for the other person. Paste their update below.',
+      ),
       label('My signed update', text),
       btn('Copy my update', () => copyText(text.value), 'secondary', 'Copy'),
-      form(
-        async (d) => {
-          m.paste = ''
-          await receive(a, m, d.get('theirs').trim())
-          pasted.value = ''
-        },
-        pasted,
-        submit('Open pasted update', 'FileUp'),
-      ),
+      !returnTo &&
+        form(
+          async (d) => {
+            m.paste = ''
+            await receive(a, m, d.get('theirs').trim())
+            pasted.value = ''
+          },
+          pasted,
+          submit('Open pasted update', 'FileUp'),
+        ),
     ),
   )
   const sendFile = btn(
-    'Save update',
+    returnTo ? 'Save file for ' + returnTo : 'Save update',
     async () => download('302-update.llap', JSON.stringify(await outgoing)),
     'secondary',
     'Download',
@@ -154,12 +163,13 @@ function exchange(a, m, signal) {
   return div(
     'exchange stack',
     packet,
-    updateCamera(
-      signal,
-      readCode(a, m),
-      m.kind === 'transfer' ? ['transfer', 'delivery', 'changes'] : ['transfer'],
-    ),
-    div('transferActions', sendFile, open),
+    !returnTo &&
+      updateCamera(
+        signal,
+        readCode(a, m),
+        m.kind === 'transfer' ? ['transfer', 'delivery', 'changes'] : ['transfer'],
+      ),
+    returnTo ? sendFile : div('transferActions', sendFile, open),
     manual,
   )
 }
@@ -184,7 +194,7 @@ export function transfer(a, m, signal) {
     p('Show your code or send a file, then open theirs. Both people need the new information.'),
     !a.s.demo && btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
     warn(
-      'This shares all public history you have, including names, links, reports, blocks and encrypted message addresses. It excludes your keys and drafts. Don’t share your backup.',
+      'Anyone who opens your update can see profiles, links, posts, reports, blocks and who messaged whom. Message contents stay encrypted. Never share your backup.',
     ),
     exchange(a, m, signal),
     a.s.browser &&
@@ -276,6 +286,14 @@ export function linkUp(a, m, signal) {
   const stamp = state?.match ? state.match.mine + '/' + state.match.theirs : null
   if (id && !('baseline' in m)) m.baseline = stamp
   const done = !!stamp && stamp !== m.baseline
+  // A link can be complete here while the other screen is still waiting.
+  // For a check-in, a receipt for the previous meeting is not enough.
+  const handoff =
+    done &&
+    s.browser &&
+    !s.demo &&
+    m.checkedScreens !== stamp &&
+    (m.peerMatch?.mine !== state.match.mine || m.peerMatch?.theirs !== state.match.theirs)
   const mine = state?.mine,
     theirs = state?.theirs
   const apart = !!(mine && theirs)
@@ -290,6 +308,22 @@ export function linkUp(a, m, signal) {
   }
   if (state?.expires) m.deadline = state.expires
   const peer = id && s.person(id)
+  if (handoff)
+    return stack(
+      title('Check both screens'),
+      p('If ' + peer.name + ' is still waiting, let them scan below or open your file.'),
+      fine('Keep this screen open until they see “You’re linked!” or “Check both screens” too.'),
+      exchange(a, m, signal, peer.name),
+      btn(
+        'Both screens are ready',
+        () => {
+          m.checkedScreens = stamp
+          a.renderModal()
+        },
+        'secondary',
+        'Check',
+      ),
+    )
   const content = stack(
     title(
       done
@@ -322,16 +356,7 @@ export function linkUp(a, m, signal) {
       ),
     )
     if (done) {
-      content.append(
-        note(
-          'You and ' +
-            peer.name +
-            ' both confirmed.' +
-            (s.browser
-              ? ' If they’re still waiting, let them scan this last code or open your latest file. Wait until their screen also says “You’re linked!”'
-              : ''),
-        ),
-      )
+      content.append(note('You and ' + peer.name + ' both confirmed.'))
     } else {
       const epoch = s.net.epoch(me, id)
       if (apart)
@@ -435,7 +460,7 @@ export function linkUp(a, m, signal) {
     const waiting = pendingButton(a, signal, { inline: !s.browser })
     if (waiting) content.append(waiting)
   }
-  if (s.browser) {
+  if (s.browser && !done) {
     if (!id)
       content.append(
         warn(
@@ -444,8 +469,6 @@ export function linkUp(a, m, signal) {
       )
     content.append(exchange(a, m, signal))
   } else if (!done && (!id || !theirs)) content.append(relayCode(a, m, signal))
-  // The other device may still need the signed return code. Show it before
-  // offering any action that closes this screen.
   if (done) {
     const next = afterMeeting(a, id, signal)
     if (next) content.append(next)

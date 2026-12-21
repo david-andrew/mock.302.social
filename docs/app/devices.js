@@ -232,7 +232,7 @@ function deliveryChoice(service) {
       check('restricted', 'My relay is invitation-only. Sign in with this linked device.'),
       check(
         'publish',
-        'I checked this address in Settings. Anyone with relay access can read public history and message addresses.',
+        'I checked this address in Settings. Anyone with relay access can see public posts, links and who messaged whom.',
       ),
     )
   return h(

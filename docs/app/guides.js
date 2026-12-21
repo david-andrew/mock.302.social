@@ -58,13 +58,15 @@ export function savedGuides(a) {
   )
 }
 
+function matchesGuide({ kind, name }, q) {
+  return q.startsWith('#')
+    ? kind === 'topic' && fold(name).includes(q.slice(1))
+    : fold(name).includes(q)
+}
+
 export function findGuides(a, query) {
   const q = fold(query)
-  const matches = [...a.v.guides.values()].filter(({ kind, name }) =>
-    q.startsWith('#')
-      ? kind === 'topic' && fold(name).includes(q.slice(1))
-      : fold(name).includes(q),
-  )
+  const matches = [...a.v.guides.values()].filter((item) => matchesGuide(item, q))
   if (!matches.length) return null
   matches.sort((x, y) => y.posts.length - x.posts.length)
   return div(
@@ -164,14 +166,12 @@ export function browseGuides(a) {
       ['topic', 'Topics'],
       ['place', 'Places'],
     ]) {
-      const matches = entries.filter(
-        ([, item]) => item.kind === kind && fold(item.name).includes(term),
-      )
+      const matches = entries.filter(([, item]) => item.kind === kind && matchesGuide(item, term))
       if (!matches.length) continue
       results.append(
         h(
           'section',
-          { class: 'guideIndex' },
+          { class: 'browseIndex' },
           row(
             title(tab),
             matches.length > 4 &&
@@ -209,7 +209,7 @@ export function allGuides(a, m) {
       .filter(
         ([, item]) =>
           (m.tab === 'Saved' || item.kind === (m.tab === 'Places' ? 'place' : 'topic')) &&
-          fold(item.name).includes(q),
+          matchesGuide(item, q),
       )
       .map(([key, item]) => ({ item, key, n: a.v.guides.get(key)?.posts.length ?? 0 }))
       .sort((x, y) => y.n - x.n || x.item.name.localeCompare(y.item.name))

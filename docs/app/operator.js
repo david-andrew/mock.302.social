@@ -109,7 +109,7 @@ export function operator(a, m, signal) {
       '. It can use a saved copy for a short time, even without a relay.',
     ),
     warn(
-      'The file contains your whole public history, including past links, reports, blocks and message addresses. Only give it to a service you control. Never send a backup.',
+      'The file contains your whole public history, including past links, reports, blocks and who messaged whom. Only give it to a service you control. Never send a backup.',
     ),
     form(
       async () => {

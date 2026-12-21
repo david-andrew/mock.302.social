@@ -99,12 +99,12 @@ export function delivery(a, m, signal) {
       p(
         'Make one encrypted update for ' +
           (others.length === 1 ? 'this person' : 'these people') +
-          '. It includes sent messages and letters. Unsent drafts stay here.',
+          '. It includes the messages and letters saved to this chat. Drafts stay here.',
       ),
       recipients,
       warn(
         strong('Check who can receive it. '),
-        'They’ll also receive your full public network history, including names, links, posts, reports, blocks and message addresses. Other conversations stay encrypted.',
+        'They’ll also receive your full public network history. That includes profiles, links, posts, reports, blocks and who messaged whom. Other conversations stay encrypted.',
       ),
       fine(
         'The app you choose can see the file size and recipient IDs. Share only with the people listed above.',

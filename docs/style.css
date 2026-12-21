@@ -2967,6 +2967,17 @@ dialog[data-compact] .manualControls {
 .chatInfo small { font-size: 12px; }
 .chatInfo .deviceLine, .chatDelivery .text { font-size: 13px; min-height: 30px; }
 .chatDelivery:empty { display: none; }
+.manualHandoff {
+  align-self: flex-end;
+  font-size: 14px;
+  text-align: right;
+}
+.manualHandoff .chatDelivery {
+  margin-top: 3px;
+  justify-content: flex-end;
+}
+.manualHandoff .text { min-height: 38px; }
+.manualHandoff .text svg { width: 16px; }
 .chatPane .chatPresence { display: contents; }
 .chatPane .chatPresence small { flex: 1 1 170px; }
 .composeTools, .composeAdd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -3321,9 +3332,9 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .guides .tabs { margin: 0; }
 .guideResults { scroll-margin-block: 20px; }
 .guideResults .pager, .guideResults .row { flex-wrap: wrap; }
-.guideIndex { display: grid; gap: 3px; }
-.guideIndex h2 { margin: 0; font: 650 21px/1.3 var(--title); }
-.guideIndex .guideRow { min-height: 46px; }
+.browseIndex { display: grid; gap: 3px; }
+.browseIndex h2 { margin: 0; font: 650 21px/1.3 var(--title); }
+.browseIndex .guideRow { min-height: 46px; }
 .guideRow { display: flex; align-items: center; gap: 8px; text-align: left; overflow-wrap: anywhere; padding-block: 10px; border-bottom: 1px solid var(--line); }
 .guideRow > span { margin-right: auto; }
 .guideRow svg, .guideRow:hover, .guideSummary:hover > span { color: var(--green); }

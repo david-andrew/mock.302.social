@@ -1060,6 +1060,30 @@ export function chat(a, m, signal) {
     delete m.returnTo
     a.renderModal(true)
   }
+  // Keep delivery within reach when a short screen hides the chat toolbar.
+  // On earlier pages of a chat the same actions remain in the toolbar.
+  const handoff =
+    manualDelivery(s) &&
+    m.last?.body.type === 'mail' &&
+    m.last.author === a.me &&
+    (m.last.grant ?? m.last.author) === s.slot &&
+    visible.includes(m.last)
+  const delivery = div(
+    'chatDelivery',
+    !handoff && conversationStatus(a, m, signal),
+    s.browser &&
+      !s.demo &&
+      btn(
+        'Send via another app',
+        () =>
+          access.changed
+            ? access.review()
+            : a.show('delivery', { members, expected: access.slots }),
+        'text',
+        'Share2',
+      ),
+    handoff && btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
+  )
   const controls = chatControls(
     a,
     m,
@@ -1072,21 +1096,7 @@ export function chat(a, m, signal) {
         'Messages are encrypted. Anyone with the shared history can see participants, times and message sizes.',
       ),
     ),
-    div(
-      'chatDelivery',
-      conversationStatus(a, m, signal),
-      s.browser &&
-        !s.demo &&
-        btn(
-          'Send via another app',
-          () =>
-            access.changed
-              ? access.review()
-              : a.show('delivery', { members, expected: access.slots }),
-          'text',
-          'Share2',
-        ),
-    ),
+    !handoff && delivery,
     (events.length > 0 || !s.demo) &&
       div(
         'chatToolbar',
@@ -1100,6 +1110,8 @@ export function chat(a, m, signal) {
       ),
   )
   showMessages(a, m, signal, thread, body, visible)
+  if (handoff)
+    body.append(div('manualHandoff', strong('Saved here. Not sent automatically.'), delivery))
   return div(
     'stack chatPane',
     m.heading,

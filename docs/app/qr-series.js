@@ -85,9 +85,9 @@ export function updateQr(signal, value, label) {
     if (!panel.closest('details:not([open])')) panel.scrollIntoView({ block: 'nearest' })
   }
   const show = btn(
-    'Show smaller codes',
+    single ? 'Show smaller codes' : 'Show ' + count + ' codes',
     start,
-    single ? 'text compact' : 'secondary compact',
+    single ? 'text compact' : 'primary compact',
     'QrCode',
   )
   function initial() {
@@ -95,7 +95,11 @@ export function updateQr(signal, value, label) {
     panel.replaceChildren(
       single
         ? qr(value, label)
-        : fine('Too large for one code. Scan ' + count + ' smaller codes or send a file.'),
+        : fine(
+            'This takes ' +
+              count +
+              ' scans. Keep the other camera pointed here as the codes change.',
+          ),
       show,
     )
   }

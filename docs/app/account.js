@@ -253,7 +253,7 @@ export function start(a, m) {
         ),
         check(
           'publish',
-          'I trust this relay with public history, reports, block choices and message addresses. Anyone can download those records.',
+          'I understand anyone can download my public posts, links, reports and blocks from this relay and see who messaged whom.',
         ),
       ),
     submit('Create profile', 'ArrowRight', 'primary', 'Creating profile…'),

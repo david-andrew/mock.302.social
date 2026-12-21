@@ -190,7 +190,7 @@ function firstStep(a) {
     'UsersRound',
     'Link with your first friend',
     s.canJoinInvitation
-      ? 'Meet in person to start a conversation. If you have a group invitation, use it first.'
+      ? 'Meet in person to start chatting. If you have a group invitation, use it now. You can’t use it after you link up.'
       : 'When you’re together, link up to start a conversation. You can also read public posts in Following.',
     div(
       'firstLinks',

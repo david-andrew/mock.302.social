@@ -221,7 +221,7 @@ export function liveSettings(a, m, signal) {
           ),
           s.browser
             ? p(
-                'When you connect, your browsers exchange all missing public history, including names, links, reports, blocks, posts and message addresses. Message contents stay encrypted.',
+                'When you connect, both of you get any missing profiles, links, reports, blocks and posts. You can see who messaged whom and when. Message contents stay encrypted.',
               )
             : p(
                 'Your chosen LLAP relay still carries posts and messages. Live sharing lets you connect directly for calls.',
@@ -286,10 +286,7 @@ export function copyStatus(a, event, signal, latest) {
     )
   }
   if ((event.grant ?? event.author) !== s.slot) return null
-  if (!s.prefs.live)
-    return latest
-      ? fine('Saved here. To deliver, choose Send via another app or Live sharing.')
-      : null
+  if (!s.prefs.live) return null
   const others = event.body.members.filter((id) => id !== s.user)
   const label = h('summary')
   const info = fine()

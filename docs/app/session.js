@@ -47,6 +47,7 @@ import {
   withReceipt,
 } from './device-state.js'
 import { Network, wireOf } from '../protocol/network.js'
+import { linkStatus } from '../protocol/links.js'
 import { accessOrigin, RelayAccess, RelayDenied } from '../protocol/relay-access.js'
 import { RelayView } from '../protocol/relay-view.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
@@ -1062,7 +1063,10 @@ export class Session {
         if (records.length || prefs !== this.prefs)
           await this.persist(next, prefs, { revealPosts: true })
       }
-      return { sender, count: records.length, members: remote.members }
+      // Only the sender’s own signed update can tell the meeting screen
+      // which pair of confirmations they have already received.
+      const linkMatch = linkStatus(remote.net, this.user, sender).match
+      return { sender, count: records.length, members: remote.members, linkMatch }
     })
   }
   static async sample() {
