@@ -25,6 +25,7 @@ const maps = [
   'transport',
   'sources',
   'recovery',
+  'backupCheck',
 ]
 export function personal(state = {}) {
   const prefs = { live: state.live === true }
@@ -194,4 +195,54 @@ export async function importPrivate(net, me, prefs, raw) {
     changes++
   }
   return { prefs: updated, changes }
+}
+
+// The caller has opened the file and replayed the signed history. Compare
+// private content too. A complete signing chain can still lack newer drafts.
+export function privateChanges(previous, next) {
+  const changes = new Set()
+  const labels = {
+    drafts: 'message drafts',
+    historyKeys: 'earlier message access',
+    saved: 'saved posts',
+    cards: 'writer pages',
+    following: 'follows',
+    guides: 'saved topics and places',
+    read: 'reading position',
+    muted: 'muted profiles',
+    hidden: 'hidden posts',
+    watching: 'followed discussions',
+    seenActivity: 'catch-up history',
+    reviewed: 'report reviews',
+    pinnedTools: 'saved tools',
+    labels: 'device names',
+    transport: 'connection settings',
+    live: 'live sharing',
+    reminders: 'reminders',
+    sources: 'writer addresses',
+    options: 'preferences',
+    recovery: 'recovery status',
+  }
+  for (const key of Object.keys(labels)) {
+    const current = next[key],
+      prior = previous[key]
+    if (
+      typeof current === 'boolean'
+        ? current !== prior
+        : current.size !== prior.size ||
+          [...current.keys()].some(
+            (k) =>
+              !prior.has(k) ||
+              (current instanceof Map &&
+                JSON.stringify(current.get(k)) !== JSON.stringify(prior.get(k))),
+          )
+    )
+      changes.add(labels[key])
+  }
+  if (
+    !changes.size &&
+    JSON.stringify([...previous.versions]) !== JSON.stringify([...next.versions])
+  )
+    changes.add('sync history')
+  return [...changes]
 }

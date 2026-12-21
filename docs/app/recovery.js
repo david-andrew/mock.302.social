@@ -4,6 +4,8 @@ import { canSign, compareCopies, signingHead } from '../protocol/devices.js'
 import { maxBundleBytes } from '../protocol/codec.js'
 import { readBackup, maxBackupBytes, unlock } from './vault.js'
 import { openSnapshot } from './local.js'
+import { personal, privateChanges } from './device-state.js'
+import { rememberBackup } from './storage.js'
 import { camera } from './qr.js'
 import {
   h,
@@ -211,7 +213,7 @@ const verdict = {
 
 export function checkBackup(a, m, signal) {
   if (m.result) {
-    const { status, short, description, differentPassword } = m.result
+    const { status, short, description, differentPassword, changes, current } = m.result
     return stack(
       title('Backup checked'),
       p(
@@ -231,6 +233,28 @@ export function checkBackup(a, m, signal) {
         fine(
           'The passphrase protection has changed since this file was saved. Keep the passphrase that opens this file.',
         ),
+      changes.length
+        ? warn(
+            'Private data differs in ' +
+              changes.join(', ') +
+              '. Save a fresh copy if you want to keep changes here.',
+          )
+        : fine('Your saved preferences, drafts and earlier message access match.'),
+      current &&
+        !m.remembered && [
+          fine('You can keep a private reminder here. It won’t be shared with your other devices.'),
+          btn(
+            'Remember this check',
+            async () => {
+              await rememberBackup(a.s, m.result)
+              m.remembered = true
+              if (a.modal === m) a.renderModal(true)
+            },
+            'secondary',
+            'Clock',
+          ),
+        ],
+      m.remembered && note('Check remembered on this device.'),
       btn('Back to backups', () => a.back(), 'secondary', 'ArrowLeft'),
     )
   }
@@ -259,16 +283,28 @@ export function checkBackup(a, m, signal) {
             me = await unlock(file, d.get('filePassword'))
           if ((me.grant ?? me.id) !== a.s.slot)
             throw Error('This backup is for another device. Open it there to compare its history.')
-          const { net } = await openSnapshot(me, file.history)
+          const { net, state } = await openSnapshot(me, file.history)
+          await a.s.serialize(() => a.s.readDevice())
           if (signal.aborted) return
           const status = compareCopies(a.s.net, net, a.me, a.s.slot)
           let short = 0
           for (const id of a.s.net.events.keys()) if (!net.events.has(id)) short++
+          const changes = privateChanges(personal(state), a.s.prefs)
+          const differentPassword = file.password.data !== a.s.vault.password.data
           m.result = {
             status,
             short,
+            changes,
+            current:
+              !a.s.frozen &&
+              status === 'same' &&
+              !differentPassword &&
+              !changes.length &&
+              net.tip === a.s.net.tip,
+            iv: a.s.vault.history.iv,
+            salt: a.s.vault.password.salt,
             description: lastChange(net, a.me, a.s.slot),
-            differentPassword: file.password.data !== a.s.vault.password.data,
+            differentPassword,
           }
           m.file = null
           a.renderModal()

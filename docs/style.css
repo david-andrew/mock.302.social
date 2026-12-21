@@ -2975,3 +2975,15 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   .feedHead h1 { font-size: 22px; }
   .catchUp svg { display: none; }
 }
+
+.storageMeasure .row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 12px;
+}
+.storageMeasure meter {
+  display: block;
+  width: 100%;
+  height: 17px;
+  accent-color: var(--green);
+}

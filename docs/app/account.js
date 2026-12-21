@@ -3,6 +3,7 @@ import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
 import { forget, lockAll } from './store.js'
+import { backupNote } from './storage.js'
 import { readBackup, maxBackupBytes, passphraseIssue, minPassphrase } from './vault.js'
 import { parseJson } from '../protocol/codec.js'
 import { readRequest, answerRequest } from '../protocol/membership.js'
@@ -235,6 +236,7 @@ export function settings(a) {
       btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
       ...(!s.frozen ? [btn('Live sharing', () => a.show('live'), '', 'Radio')] : []),
       btn('Back up profile', () => a.show('backup'), '', 'Download'),
+      btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
       btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
       !s.vault.passkey
         ? btn(
@@ -369,6 +371,7 @@ export function edit(a) {
 export function backupDialog(a, m) {
   return stack(
     title(m.fresh ? 'Your network is ready' : 'Back up profile'),
+    !m.fresh && backupNote(a.s),
     p(
       'Keep this encrypted file somewhere safe, separate from your passphrase. It includes your keys, public history, message history, bookmarks, follows and drafts.',
     ),

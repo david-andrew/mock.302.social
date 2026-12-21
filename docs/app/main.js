@@ -22,6 +22,7 @@ import { Session } from './session.js'
 import { recovery, checkBackup } from './recovery.js'
 import { delivery, inboxFile } from './carrier.js'
 import { stored } from './store.js'
+import { storage, capacityNotice } from './storage.js'
 import { Live } from './live.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
@@ -89,6 +90,7 @@ const modalViews = {
   start,
   settings,
   devices,
+  storage,
   addDevice,
   sendDevice,
   receiveDevice,
@@ -243,6 +245,7 @@ class App {
           'myEntries',
           'listAction',
           'settings',
+          'storage',
           'devices',
           'debate',
           'related',
@@ -430,6 +433,8 @@ class App {
       ),
     )
     const notices = []
+    const capacity = capacityNotice(this)
+    if (capacity) notices.push(capacity)
     if (s.restoring)
       notices.push(
         btn(

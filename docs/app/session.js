@@ -14,7 +14,13 @@ import {
   signingHead,
 } from '../protocol/devices.js'
 import { grantFor, deviceFile, receiveDeviceFile } from '../protocol/pairing.js'
-import { personal, versionChanges, importPrivate, exportPrivate } from './device-state.js'
+import {
+  personal,
+  versionChanges,
+  importPrivate,
+  exportPrivate,
+  privateChanges,
+} from './device-state.js'
 import { Network, sync } from '../protocol/network.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
 import { parseJson, readBounded } from '../protocol/codec.js'
@@ -125,6 +131,15 @@ export class Session {
   }
   async persist(net, prefs = this.prefs, options) {
     if (this.closed) throw Error('This tab is locked.')
+    if (
+      prefs !== this.prefs &&
+      prefs.backupCheck.has('time') &&
+      !prefs.backupCheck.get('changed') &&
+      prefs.backupCheck.get('iv') === this.prefs.backupCheck.get('iv') &&
+      privateChanges(this.prefs, prefs).length
+    ) {
+      prefs = { ...prefs, backupCheck: new Map(prefs.backupCheck).set('changed', true) }
+    }
     if (!this.demo) {
       const history = await snapshot(this.me, net, this.state(prefs))
       const next = { ...this.vault, history }
@@ -519,6 +534,7 @@ export class Session {
       s.net = net
       s.prefs = personal(state)
       if (restore) {
+        s.prefs.backupCheck.clear()
         s.prefs.live = false
         s.prefs.transport.delete('devices')
         s.prefs.recovery.clear()
