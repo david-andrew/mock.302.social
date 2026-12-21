@@ -2776,6 +2776,9 @@ button:disabled {
 .sendLine { flex-wrap: wrap; gap: 6px; }
 .draftStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .draftStatus button { font-size: 13px; }
+.draftChoice { display: grid; gap: 10px; padding: 16px; background: #f3f7f2; border-radius: 16px; overflow-wrap: anywhere; }
+.draftChoice p { max-height: 24dvh; overflow: auto; white-space: pre-wrap; padding: 8px 0; margin: 0; }
+.draftChoice .secondary { justify-self: start; }
 .replyContext { border-left: 3px solid var(--green); padding-left: 10px; }
 .messageLine { display: grid; justify-items: start; width: fit-content; max-width: 94%; gap: 4px; }
 .messageLine.sent { align-self: end; justify-items: end; }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { privateStamp } from './drafts.js'
 import { dial, listen } from '../protocol/rendezvous.js'
 import { permitted, endpoint, freshNonce } from '../protocol/live.js'
 import { devicesFor } from '../protocol/devices.js'
@@ -121,7 +122,7 @@ class Peer {
       this.tip = this.s.net.tip
     }
     if (this.privateSync) {
-      const snapshot = JSON.stringify([...this.s.prefs.versions])
+      const snapshot = privateStamp(this.s.prefs)
       if (snapshot !== this.versions) {
         this.versions = snapshot
         clearTimeout(this.timer)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { conversationId, roster } from '../protocol/mail.js'
+import { editDraft, requireDraft, draftChoices, draftRows } from './drafts.js'
 
 // A group is the exact set of profile keys. A name changes only its label.
 // A different audience starts with an empty thread and a separate draft.
@@ -22,6 +23,8 @@ export function activeThreads(s) {
         group: others.length > 1,
         items: [],
         draft: s.prefs.drafts.get(id),
+        conflict:
+          s.prefs.draftBranches.has(id) && draftChoices(draftRows(s.prefs, id, s.user)).length > 1,
       })
     }
     return all.get(id)
@@ -50,11 +53,12 @@ export function blankDraft(group = '') {
 export function hasDraft(draft) {
   return !!(draft.text.trim() || draft.subject.trim() || draft.reply)
 }
-export function savedDraft(s, key, draft) {
+export function savedDraft(s, key, draft, base, resolve = false) {
   const copy = structuredClone(draft)
   return s.changePreferences((p) => {
-    if (hasDraft(copy)) p.drafts.set(key, copy)
-    else p.drafts.delete(key)
+    if (!s.canChat(key.split('.'))) throw Error('This conversation is unavailable.')
+    if (resolve) requireDraft(p, key, s.user, base)
+    return editDraft(p, key, s.me, hasDraft(copy) ? copy : null, base)
   })
 }
 export function displayNames(s, others) {

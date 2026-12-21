@@ -2,6 +2,7 @@
 import { identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
 import { prepareMail, openMail, roster } from '../protocol/mail.js'
+import { draftChoices, requireDraft } from './drafts.js'
 import { audienceSlots, checkAudience } from '../protocol/audience.js'
 import {
   prepareDelivery,
@@ -192,9 +193,10 @@ export class Session {
     return this.serialize(async () => {
       await this.readDevice()
       const prefs = personal(this.state())
-      await change(prefs)
+      const result = await change(prefs)
       versionChanges(this.prefs, prefs, this.me)
       await this.persist(this.net, prefs, options)
+      return result
     })
   }
   toggle(key, id) {
@@ -379,12 +381,18 @@ export class Session {
   async message(to, text) {
     return this.mail([this.user, to], { mode: 'message', text })
   }
-  async mail(members, data, expected = audienceSlots(this.net, members)) {
+  async mail(members, data, expected = audienceSlots(this.net, members), editing) {
     const group = roster(members)
     const slots = [...expected]
     const draft = structuredClone(data)
     if (!this.canChat(group)) throw Error('Everyone needs a current link or path to talk.')
-    return this.send(() => prepareMail(this.net, this.me, group, draft, slots))
+    return this.send(() => {
+      if (editing) {
+        requireDraft(this.prefs, group.join('.'), this.user, editing)
+        if (draftChoices(editing).length > 1) throw Error('Choose a draft before sending.')
+      }
+      return prepareMail(this.net, this.me, group, draft, slots)
+    })
   }
   async openMessage(e) {
     if (e.body.type === 'mail') {

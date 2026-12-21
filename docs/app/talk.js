@@ -29,6 +29,7 @@ import {
 import { conversationId, roster, maxMembers, maxLetter } from '../protocol/mail.js'
 import { conversationStatus } from './live-view.js'
 import { callActions } from './call-view.js'
+import { draftRows, draftStamp, draftChoices } from './drafts.js'
 import { chatDevices } from './audience.js'
 import { attachmentLine, messageSummary } from './attachments.js'
 import {
@@ -59,7 +60,13 @@ function preview(a, t) {
   const name = displayNames(s, t.others)
   const groupLabel = t.draft?.group || name
   const header = strong(groupLabel)
-  const detail = fine(t.draft ? 'Draft · ' + (t.draft.subject || t.draft.text) : 'Opening…')
+  const detail = fine(
+    t.conflict
+      ? 'Review drafts from different devices'
+      : t.draft
+        ? 'Draft · ' + (t.draft.subject || t.draft.text)
+        : 'Opening…',
+  )
   const date = t.latest
     ? h(
         'time',
@@ -313,33 +320,144 @@ function markRead(s, m, id, time) {
 }
 function initDraft(a, m, id) {
   const { s } = a
-  m.draft = { ...(s.prefs.drafts.get(id) ?? blankDraft(m.group)) }
-  if (m.group && !m.draft.group) m.draft.group = m.group
-  m.dirty = false
-  m.save = () => {
+  m.latest = () => draftRows(s.prefs, id, s.user)
+  m.stale = () => draftStamp(m.latest()) !== draftStamp(m.base)
+  m.load = () => {
+    m.base = m.latest()
+    m.conflict = draftChoices(m.base).length > 1
+    m.draft = { ...(s.prefs.drafts.get(id) ?? blankDraft(m.group)) }
+    if (m.group && !m.draft.group) m.draft.group = m.group
+    m.replyHint = undefined
+    m.dirty = false
+    m.discard = false
+  }
+  m.load()
+  m.flush = async () => {
     clearTimeout(m.timer)
-    if (!m.dirty || m.sending || !s.canChat(m.members)) return
+    while (m.saving) await m.saving
+    if (!m.dirty || !s.canChat(m.members)) return
     m.dirty = false
     const value = structuredClone(m.draft)
-    return savedDraft(s, id, value)
-      .then(() => {
+    m.saving = savedDraft(s, id, value, m.base)
+      .then((written) => {
+        m.base = written
         if (!m.dirty && m.status) m.status.textContent = hasDraft(value) ? 'Draft saved' : ''
       })
       .catch((error) => {
         m.dirty = true
-        toast(errorText(error), true)
+        if (m.status) m.status.textContent = 'Draft not saved'
+        throw error
       })
+      .finally(() => {
+        m.saving = null
+        if (a.modal === m && !m.dirty && !m.sending && m.stale()) a.renderModal(true)
+      })
+    return m.saving
   }
-  m.dispose = m.save
+  m.save = () => m.flush().catch((error) => toast(errorText(error), true))
+  m.dispose = () => {
+    if (!m.sending) return m.save()
+  }
   m.change = (key, value) => {
+    if (m.sending || m.conflict) return
     m.draft[key] = value
     m.dirty = true
+    m.fromSync = false
     if (m.status) m.status.textContent = 'Saving…'
     clearTimeout(m.timer)
     m.timer = setTimeout(m.save, 650)
   }
 }
+function reviewPrompt(a, chat) {
+  return stack(
+    warn(strong('Your devices have different drafts. '), 'Review the versions before sending.'),
+    btn('Review drafts', () => a.show('reviewDrafts', { chat }), 'secondary', 'FileText'),
+  )
+}
+export function reviewDrafts(a, m) {
+  const { s } = a
+  const { chat } = m
+  const key = conversationId(chat.members)
+  if (!s.canChat(chat.members))
+    return stack(title('Drafts'), warn('This conversation is unavailable.'))
+  const rows = chat.latest()
+  const choices = draftChoices(rows)
+  m.keep = () => s.canChat(chat.members) && draftStamp(chat.latest()) === draftStamp(rows)
+  if (choices.length < 2)
+    return stack(
+      title('Draft updated'),
+      fine('Your devices now have one version.'),
+      btn('Back to conversation', () => a.back(), 'secondary'),
+    )
+  const keep = async (value) => {
+    if (m.saving || a.modal !== m) return
+    m.saving = true
+    try {
+      await savedDraft(s, key, value ?? blankDraft(), rows, true)
+      if (a.modal === m) a.back()
+    } finally {
+      m.saving = false
+    }
+  }
+  const versions = choices.map(([slot, , value]) => {
+    const device =
+      slot === s.slot
+        ? 'This device'
+        : slot === s.user
+          ? 'Original device'
+          : s.prefs.labels.get(slot) || 'Linked device · ' + slot.slice(0, 7)
+    return div(
+      'draftChoice',
+      strong(device),
+      value
+        ? [
+            value.group && fine('Group · ' + value.group),
+            value.reply && fine('Reply to an earlier message'),
+            value.subject && strong(h('bdi', null, value.subject)),
+            h('p', { dir: 'auto', tabindex: 0 }, value.text || 'No text yet'),
+          ]
+        : fine('The draft was sent or cleared here. Check the conversation first.'),
+      btn(
+        value ? 'Keep this version' : 'Leave the draft blank',
+        () => keep(value),
+        'secondary compact',
+      ),
+    )
+  })
+  const written = choices.map((r) => r[2]).filter(Boolean)
+  const first = written[0]
+  const compatible =
+    written.length > 1 &&
+    written.every(
+      (v) => v.reply === first.reply && v.group === first.group && v.subject === first.subject,
+    )
+  const text = compatible ? written.map((v) => v.text).join('\n\n') : ''
+  const combined = compatible && text.length <= maxLetter && text.isWellFormed()
+  return stack(
+    title('Choose a draft'),
+    p(
+      'These versions were edited separately. Your choice will replace the versions below on your next sync. Nothing will be sent.',
+    ),
+    combined &&
+      btn(
+        'Combine in the editor',
+        () =>
+          keep({
+            ...first,
+            text,
+            mode:
+              text.length > 2000 || written.some((v) => v.mode === 'letter') ? 'letter' : 'message',
+          }),
+        'primary',
+        'FileText',
+      ),
+    versions,
+    btn('Decide later', () => a.back(), 'text', 'ArrowLeft'),
+  )
+}
 function replyTo(a, m, e, data) {
+  if (m.conflict) return a.show('reviewDrafts', { chat: m })
+  if (m.sending) return
   m.change('reply', e.id)
   if (data.mode === 'letter') {
     m.change('mode', 'letter')
@@ -440,7 +558,7 @@ function composer(a, m, id, access) {
     btn(
       label,
       () => {
-        if (draft.mode === value) return
+        if (m.sending || draft.mode === value) return
         m.change('mode', value)
         a.renderModal(true)
       },
@@ -487,12 +605,18 @@ function composer(a, m, id, access) {
   m.status = h(
     'small',
     { 'aria-live': 'polite' },
-    m.dirty ? 'Saving…' : s.prefs.drafts.has(id) ? 'Draft saved' : '',
+    m.dirty || m.saving
+      ? 'Saving…'
+      : m.fromSync
+        ? 'Draft updated on another device'
+        : s.prefs.drafts.has(id)
+          ? 'Draft saved'
+          : '',
   )
   const clearDraft = btn(
     'Discard draft',
     async () => {
-      if (!hasDraft(m.draft)) return
+      if (m.sending || !hasDraft(m.draft)) return
       if (!m.discard) {
         m.discard = true
         clearDraft.textContent = 'Discard for good?'
@@ -500,10 +624,18 @@ function composer(a, m, id, access) {
       }
       m.discard = false
       clearTimeout(m.timer)
-      m.dirty = false
-      m.draft = blankDraft(m.draft.group)
-      await savedDraft(s, id, m.draft)
-      if (a.modal === m) a.renderModal(true)
+      m.sending = true
+      try {
+        if (m.saving) await m.saving
+        const clean = blankDraft(m.draft.group)
+        await savedDraft(s, id, clean, m.base, true)
+        m.dirty = false
+        m.load()
+        m.fromSync = false
+      } finally {
+        m.sending = false
+        if (a.modal === m) a.renderModal(true)
+      }
     },
     'text danger',
   )
@@ -521,20 +653,23 @@ function composer(a, m, id, access) {
       m.sending = true
       text.readOnly = subject.readOnly = true
       try {
-        await s.mail(m.members, data, access.slots)
+        await m.flush()
+        if (a.modal !== m) return
+        await s.mail(m.members, data, access.slots, m.base)
         m.reviewed = access.slots
         m.draft = blankDraft(draft.group)
         m.replyHint = ''
         m.dirty = false
         m.discard = false
         m.scrollToEnd = true
-        if (s.prefs.drafts.has(id)) await savedDraft(s, id, m.draft)
-      } catch (error) {
-        m.dirty = true
-        throw error
+        m.fromSync = false
+        try {
+          if (s.prefs.drafts.has(id)) m.base = await savedDraft(s, id, m.draft, m.base)
+        } catch {
+          toast('Message sent. Check your draft before sending anything else.', true)
+        }
       } finally {
         m.sending = false
-        if (m.dirty) m.save()
         if (a.modal === m) a.renderModal(true)
       }
     },
@@ -579,8 +714,13 @@ export function chat(a, m, signal) {
   const access = chatDevices(a, m, events)
   m.last = events.at(-1)
   if (!m.draft) initDraft(a, m, id)
+  else if (!m.dirty && !m.sending && !m.saving && m.stale()) {
+    m.load()
+    m.fromSync = !m.conflict
+  }
   const tip = s.net.tip
-  m.keep = () => s.canChat(members) && (m.sending || s.net.tip === tip)
+  m.keep = () =>
+    s.canChat(members) && (m.sending || (s.net.tip === tip && (m.dirty || m.saving || !m.stale())))
   m.openLetters ??= new Set()
   m.scrollToEnd ??= true
   m.heading = title(m.draft.group || names)
@@ -640,7 +780,7 @@ export function chat(a, m, signal) {
     events.length
       ? body
       : fine('Start with a quick note or write a longer letter. Switch as you write.'),
-    composer(a, m, id, access),
+    m.conflict ? reviewPrompt(a, m) : composer(a, m, id, access),
   )
 }
 

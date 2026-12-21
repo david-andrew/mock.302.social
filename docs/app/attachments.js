@@ -275,7 +275,7 @@ export function attachment(a, m, signal) {
       await s.mail(members, data, view.slots)
       chat.reviewed = view.slots
       chat.scrollToEnd = true
-      if (reply && a.modal === m) {
+      if (reply && a.modal === m && !chat.stale()) {
         chat.change('reply', null)
         chat.replyHint = ''
       }

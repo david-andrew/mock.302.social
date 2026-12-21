@@ -188,6 +188,8 @@ export function storage(a, m, signal) {
       stack(
         p('Saved writer pages · ', strong(data('cards'))),
         p('Unsent message drafts · ', strong(data('drafts'))),
+        s.prefs.draftBranches.size > 0 &&
+          p('Draft versions and sync history · ', strong(data('draftBranches'))),
         p('Access to earlier messages · ', strong(data('historyKeys'))),
         p('Recent exchanges · ', strong(data('exchangeHints'))),
         s.prefs.exchangeHints.size > 0 &&

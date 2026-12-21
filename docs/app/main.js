@@ -61,7 +61,7 @@ import { explore } from './explore.js'
 import { makeList, sharedList, addEntry, myEntries, listAction } from './tools.js'
 import { debate, idea, related, withdrawPoint } from './consensus.js'
 import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from './translations.js'
-import { inbox, chat, newGroup, letterView } from './talk.js'
+import { inbox, chat, newGroup, letterView, reviewDrafts } from './talk.js'
 import { attachment } from './attachments.js'
 import { devices, addDevice, sendDevice, receiveDevice, removeDevice } from './devices.js'
 import { audience, deviceWords, lostDevice, replacement } from './audience.js'
@@ -142,6 +142,7 @@ const modalViews = {
   withdrawVersion,
   suggestAxis,
   chat,
+  reviewDrafts,
   attachment,
   newGroup,
   letterView,
@@ -241,6 +242,7 @@ class App {
           'withdrawLink',
           'transfer',
           'chat',
+          'reviewDrafts',
           'attachment',
           'delivery',
           'letterView',

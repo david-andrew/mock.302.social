@@ -6,6 +6,7 @@ import { maxBundleBytes, parseJson } from '../protocol/codec.js'
 import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
 import { validGuide } from './discovery.js'
+import { draftRows, editDraft, mergeDraft } from './drafts.js'
 
 const lists = [
   'saved',
@@ -21,6 +22,7 @@ const synced = [...lists, 'labels', 'options', 'drafts', 'read', 'cards', 'remin
 const maps = [
   ...synced.slice(lists.length),
   'versions',
+  'draftBranches',
   'historyKeys',
   'transport',
   'sources',
@@ -107,6 +109,15 @@ export function versionChanges(previous, next, me) {
       if (valueAt(previous, field, key) === valueAt(next, field, key)) continue
       const entry = address(field, key)
       const prior = previous.versions.get(entry)
+      if (field === 'drafts') {
+        // A composer can supply its actual editing baseline instead of
+        // consuming newer changes that arrived behind its back.
+        if (next.versions.get(entry) === prior) {
+          const base = draftRows(previous, key, me.id)
+          editDraft(next, key, me, valueAt(next, field, key), base, base)
+        }
+        continue
+      }
       next.versions.set(entry, [(prior?.[0] ?? 0) + 1, slot(me)])
     }
   }
@@ -122,7 +133,9 @@ function entries(prefs, owner) {
   }
   return [...stamps].map(([entry, [n, who]]) => {
     const [field, key] = entry.split('/')
-    return [field, key, valueAt(prefs, field, key), n, who]
+    const row = [field, key, valueAt(prefs, field, key), n, who]
+    if (field === 'drafts' && prefs.draftBranches.has(key)) row.push(prefs.draftBranches.get(key))
+    return row
   })
 }
 export async function exportPrivate(net, me, prefs, target, withHistory = true) {
@@ -140,7 +153,8 @@ export async function exportPrivate(net, me, prefs, target, withHistory = true) 
       }
     }
   }
-  return JSON.stringify({ format: '302.private/1', entries: entries(prefs, me.id), keys })
+  const format = prefs.draftBranches.size ? '302.private/2' : '302.private/1'
+  return JSON.stringify({ format, entries: entries(prefs, me.id), keys })
 }
 
 function invalid() {
@@ -149,14 +163,25 @@ function invalid() {
 const bounded = (rows) => Array.isArray(rows) && rows.length <= 100000
 export async function importPrivate(net, me, prefs, raw) {
   const data = parseJson(raw, maxBundleBytes)
-  if (!matches(data, { format: literal('302.private/1'), entries: bounded, keys: bounded }))
+  const v2 = data?.format === '302.private/2'
+  if (
+    !matches(data, {
+      format: literal(v2 ? '302.private/2' : '302.private/1'),
+      entries: bounded,
+      keys: bounded,
+    })
+  )
     invalid()
   const seen = new Set()
   const updated = personal(prefs)
   let changes = 0
   for (const row of data.entries) {
-    if (!Array.isArray(row) || row.length !== 5) invalid()
-    const [field, key, value, n, who] = row
+    if (
+      !Array.isArray(row) ||
+      (row.length !== 5 && !(v2 && row.length === 6 && row[0] === 'drafts'))
+    )
+      invalid()
+    const [field, key, value, n, who, extra = []] = row
     if (
       !instant(n) ||
       n > 1e12 ||
@@ -168,6 +193,26 @@ export async function importPrivate(net, me, prefs, raw) {
     const name = address(field, key)
     if (seen.has(name)) invalid()
     seen.add(name)
+    if (field === 'drafts') {
+      if (!bounded(extra) || (row.length === 6 && !extra.length)) invalid()
+      const slots = new Set([who])
+      for (const r of extra) {
+        if (!Array.isArray(r) || ![2, 3].includes(r.length)) invalid()
+        const [other, counter, edit] = r
+        if (
+          !id(other) ||
+          !known(net, me.id, other) ||
+          slots.has(other) ||
+          !instant(counter) ||
+          counter > 1e12 ||
+          (r.length === 3 && !valid(field, key, edit, net, me.id))
+        )
+          invalid()
+        slots.add(other)
+      }
+      if (mergeDraft(updated, key, me.id, [[who, n, value], ...extra])) changes++
+      continue
+    }
     const prev = prefs.versions.get(name) ?? (prefs[field].has(key) ? [0, me.id] : null)
     const stale = prev && (prev[0] > n || (prev[0] === n && prev[1] >= who))
     if (field === 'cards' && value !== null) {
@@ -216,6 +261,7 @@ export function privateChanges(previous, next) {
   const changes = new Set()
   const labels = {
     drafts: 'message drafts',
+    draftBranches: 'message drafts',
     historyKeys: 'earlier message access',
     saved: 'saved posts',
     cards: 'writer pages',
