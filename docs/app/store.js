@@ -55,6 +55,8 @@ export const replace = (previous, next) =>
     if (
       !prior ||
       prior.id !== previous.id ||
+      !!prior.browser !== !!previous.browser ||
+      (prior.relay ?? '') !== (previous.relay ?? '') ||
       prior.history?.iv !== previous.history?.iv ||
       prior.password.data !== previous.password.data ||
       prior.passkey?.credential !== previous.passkey?.credential

@@ -57,6 +57,7 @@ import { reviews, reportPreview, connectionPreview } from './reviews.js'
 import { pathsReview } from './reach.js'
 import { linkUp, transfer } from './link.js'
 import { operator } from './operator.js'
+import { relaySettings } from './relay-settings.js'
 import { pendingMeetings, withdrawLink } from './pending.js'
 import { polls } from './polls.js'
 import { explore } from './explore.js'
@@ -116,6 +117,7 @@ const modalViews = {
   withdrawLink,
   transfer,
   operator,
+  relaySettings,
   profile,
   reviews,
   reportPreview,
@@ -247,6 +249,8 @@ class App {
           'withdrawLink',
           'transfer',
           'operator',
+          'relaySettings',
+          'recovery',
           'chat',
           'reviewDrafts',
           'attachment',
@@ -470,11 +474,14 @@ class App {
     if (s.restoring)
       notices.push(
         btn(
-          [strong('Backup · Read-only'), 'Finish restoring ↗'],
+          [
+            strong(s.moving ? 'Profile · Read-only' : 'Backup · Read-only'),
+            s.moving ? 'Review changes ↗' : 'Finish restoring ↗',
+          ],
           () => this.show('recovery'),
           'syncLink restoreLink',
           'History',
-          { 'aria-label': 'Finish restoring' },
+          { 'aria-label': s.moving ? 'Review changes' : 'Finish restoring' },
         ),
       )
     else if (s.frozen)
@@ -519,6 +526,7 @@ class App {
               : 'These links may be out of date. ',
           s.refreshIssue === 'storage' && btn('Review storage', () => this.show('storage'), 'text'),
           btn('Try again', () => s.refresh(), 'text'),
+          !s.browser && !s.demo && btn('Shared relay', () => this.show('relaySettings'), 'text'),
         ),
       )
     const body =

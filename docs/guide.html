@@ -176,6 +176,18 @@
         <p>The site receives your stable public ID and a signature for one request. It can recognize that ID across sites or look it up in a network it already has. Your name, messages and contacts aren’t part of the response. The signature proves control of the profile key. It can’t establish that someone is human or that their claims are true.</p>
         <p>Use the original device. If the other site offers a manual request, use <b>Settings → Verify for another app</b>. A copied request can name any site. Only use this option for a request you started and only return the response to the same site.</p>
       </section>
+      <section class="panel prose" id="relays">
+        <h2>Use a shared relay or leave one</h2>
+        <p>A relay keeps updates until you next open the site. It’s useful when friends are online at different times. Agree on a service and its audience together. <b>Anyone who can reach it can download the public history</b>, including old posts, links, reports, blocks and message addresses. Private message text stays encrypted. Keep a separate backup of your profile.</p>
+        <p>Starting together? Use the same trusted HTTPS address under <b>Optional shared relay</b> when creating each profile. You still need to meet and confirm your links.</p>
+        <p>Already linked in your browsers? Exchange the latest updates, then pause posting. A person who runs a server can choose <b>Settings → Shared relay → Prepare a new relay</b> on one device. Agree before sharing the group’s history. Follow the <a href="https://github.com/david-andrew/llap#start-a-new-relay-from-a-browser-network">server setup instructions</a>. No service is created by the website.</p>
+        <ol>
+          <li>On each device, open <b>Settings → Shared relay</b>. Enter the service address and choose <b>Check relay</b>. This downloads public records. The service sees your internet address. Your browser uploads nothing from your profile during the check.</li>
+          <li>The service must have every signed change you have. Changes can arrive in a different order. Check the address and review any extra changes before choosing <b>Use this relay</b>. If anything is missing, keep your local copy and check with the operator.</li>
+          <li>To leave, check for updates first, then choose <b>Switch to browser only</b>. Check your last signed change with a contact before resuming. If you’re restoring a backup, <b>Check with a relay</b> can also get updates once without joining.</li>
+        </ol>
+        <p>Switching ends calls, turns off live sharing and locks your other tabs. Repeat the process on each device you want to switch. Leaving can’t erase copies others already have. You’ll need to arrange <a href="#delivery">another way to exchange updates</a>.</p>
+      </section>
       <section class="panel prose" id="my-app">
         <h2>Use my network in an app I run</h2>
         <p>For a short event, you might want to show a schedule to people connected to you. Your own service can check a visitor’s one-time proof against a saved copy of your network. No registration with 302.social is needed.</p>

@@ -6,7 +6,7 @@ import { readBackup, maxBackupBytes, unlock } from './vault.js'
 import { openSnapshot } from './local.js'
 import { personal, privateChanges } from './device-state.js'
 import { rememberBackup } from './storage.js'
-import { camera } from './qr.js'
+import { updateCamera } from './qr-series.js'
 import {
   h,
   stack,
@@ -70,6 +70,7 @@ const comparisons = {
 
 export function recovery(a, m, signal) {
   const { s } = a
+  m.keep = () => m.importing || m.receiving
   const help = link('guide.html#recovery', 'Lost or stolen device?')
   if (!s.restoring)
     return stack(
@@ -89,6 +90,7 @@ export function recovery(a, m, signal) {
     )
   const prefs = s.prefs.recovery
   const sender = prefs.get('sender')
+  const checkedRelay = prefs.get('checkedRelay')
   const head = s.signingHead
   async function receive(raw) {
     if (signal.aborted || m.receiving) return
@@ -117,11 +119,15 @@ export function recovery(a, m, signal) {
         await receive(new Uint8Array(await file.arrayBuffer()))
       }),
       m.camera
-        ? camera(signal, async (text) => {
-            if (text === m.last) return
-            m.last = text
-            await receive(text)
-          })
+        ? updateCamera(
+            signal,
+            async (text) => {
+              if (text === m.last) return
+              m.last = text
+              await receive(text)
+            },
+            ['transfer'],
+          )
         : btn(
             'Scan update',
             () => {
@@ -157,29 +163,45 @@ export function recovery(a, m, signal) {
       ),
     )
   return stack(
-    title('Finish restoring'),
+    title(s.moving ? 'Review your latest change' : 'Finish restoring'),
+    s.moving
+      ? note(
+          s.browser
+            ? 'This device stopped using the relay. Your profile and drafts stayed here.'
+            : 'The relay has a newer signed change from your device. Check that you recognize it.',
+        )
+      : null,
     p(
-      'You can read your backup now. Before you publish, check that your most recent changes are here. Two versions of the same history can freeze a profile.',
+      s.moving
+        ? 'Check for anything missing before you publish again. Two versions of the same history can freeze your profile.'
+        : 'You can read your backup now. Before you publish, check that your most recent changes are here. Two versions of the same history can freeze a profile.',
     ),
     lastChange(s.net, s.user, s.slot),
-    sender &&
+    (sender || checkedRelay) &&
       note(
         strong('Checked with '),
-        h('bdi', null, s.person(sender).name),
+        h('bdi', null, sender ? s.person(sender).name : checkedRelay),
         p(comparisons[prefs.get('comparison')]),
       ),
-    btn(
-      sender ? 'Check with another contact' : 'Check with a contact',
-      () => {
-        m.importing = true
-        a.renderModal()
-      },
-      'secondary',
-      'RefreshCw',
-    ),
-    fine(
-      'A contact only knows the updates they received. If you’re unsure, stay read-only and check with someone else.',
-    ),
+    s.browser &&
+      btn(
+        sender ? 'Check with another contact' : 'Check with a contact',
+        () => {
+          m.importing = true
+          a.renderModal()
+        },
+        'secondary',
+        'RefreshCw',
+      ),
+    s.browser
+      ? btn('Check with a relay', () => a.show('relaySettings'), 'text', 'Network')
+      : btn('Shared relay', () => a.show('relaySettings'), 'secondary', 'Network'),
+    s.browser &&
+      fine(
+        'A contact only knows the updates they received. If you’re unsure, stay read-only and check with someone else.',
+      ),
+    s.offline &&
+      warn('Check your relay connection or leave the relay to continue in this browser.'),
     form(
       async () => {
         await s.finishRestore(head)
@@ -190,7 +212,9 @@ export function recovery(a, m, signal) {
       },
       check(
         'retired',
-        'The device this replaces can no longer use this copy. I recognize my latest changes here.',
+        s.moving
+          ? 'I recognize my latest changes. No other device is using this copy of my signing key.'
+          : 'The device this replaces can no longer use this copy. I recognize my latest changes here.',
         { required: true },
       ),
       submit('Resume using this profile', 'Check'),
