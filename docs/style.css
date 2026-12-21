@@ -3408,3 +3408,23 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   .hosting button, .hosting #tryAddress, .hosting .hostBack { display: none; }
   .hosting details::details-content { content-visibility: visible; display: block; }
 }
+
+/* Let a one-use invitation move to the browser the person will keep. */
+.welcomeHero .haveInvitation {
+  display: flex;
+  min-height: 40px;
+  margin: -10px 0 5px;
+  color: var(--green);
+  font-size: 15px;
+}
+.welcomeHero .haveInvitation svg { width: 18px; }
+:is(.intro, .gate):has(.incomingMeeting) .haveInvitation { display: none; }
+.carryInvitation { text-align: left; margin-top: 5px; }
+.carryInvitation summary { cursor: pointer; padding: 5px 0; font-weight: 650; }
+.carryInvitation > div { padding: 8px 0; }
+.carryInvitation .stack:empty { display: none; }
+.carryInvitation textarea { resize: vertical; font-size: 15px; }
+.carryInvitation .secondary { justify-self: start; }
+@media (max-width: 720px) {
+  .welcomeHero .haveInvitation { margin: -8px auto 5px; }
+}

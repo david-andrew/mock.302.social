@@ -61,7 +61,15 @@ import { pathsReview } from './reach.js'
 import { linkUp, transfer } from './link.js'
 import { operator } from './operator.js'
 import { relaySettings } from './relay-settings.js'
-import { invitationPrefix, readServiceInvite, joinService, invitePerson } from './service-invite.js'
+import {
+  invitationPrefix,
+  readServiceInvite,
+  joinService,
+  invitePerson,
+  openInvitation,
+  carryInvitation,
+  invitationButton,
+} from './service-invite.js'
 import { pendingMeetings, withdrawLink } from './pending.js'
 import { polls } from './polls.js'
 import { explore } from './explore.js'
@@ -126,6 +134,7 @@ const modalViews = {
   transfer,
   operator,
   relaySettings,
+  openInvitation,
   joinService,
   invitePerson,
   profile,
@@ -654,11 +663,24 @@ async function visitLink(text = captureMeeting()) {
           : 'Create or open your profile, then review the invitation.',
       ),
       h('small', null, 'You haven’t joined or verified a link.'),
+      carryInvitation(invitation),
       btn('Dismiss invitation', dismissMeeting, 'text'),
     )
     if (gate) gate.firstElementChild.after(intro)
     else root.querySelector('.entry')?.before(intro)
     pendingService = invitation
+    meetingTimer = setTimeout(
+      () => {
+        if (pendingService !== invitation || invitation.until > Date.now()) return
+        pendingService = null
+        intro.replaceChildren(
+          strong('This invitation expired.'),
+          h('span', null, 'Ask your friend for a fresh link.'),
+          btn('Dismiss invitation', dismissMeeting, 'text'),
+        )
+      },
+      Math.min(2147483647, Math.max(0, invitation.until - Date.now() + 1)),
+    )
     return
   }
   let guest
@@ -808,6 +830,7 @@ function welcome() {
     ui.renderModal()
   }
   root.querySelector('.entry').hidden = false
+  root.querySelector('.entry').after(invitationButton(root, visitLink))
   const reader = root.querySelector('#readWriter')
   if (reader) reader.href = '#read-writer'
   root.querySelector('#begin').onclick = () => begin(false)
@@ -852,6 +875,7 @@ async function boot() {
         'gate',
         logo(),
         body,
+        invitationButton(root, visitLink),
         link('guide.html#recovery', 'Help with a lost device'),
         link('#read-writer', 'Read a writer page'),
       ),

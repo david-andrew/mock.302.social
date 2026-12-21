@@ -12,6 +12,8 @@ import {
   form,
   check,
   title,
+  tool,
+  label,
   link,
   note,
   submit,
@@ -36,6 +38,153 @@ const expires = (until) =>
 const risk =
   'The organizer and anyone admitted can copy public history, including names, links, posts, reports, blocks and message addresses. Message text stays encrypted.'
 const info = () => link('guide.html#group', 'How to start with a few friends')
+
+// A chat app may open the invitation in a browser the person won't use
+// again. Only copy on a tap. Never ask for clipboard access on entry.
+function invitationLink(invitation) {
+  const url = new URL('./', location.href)
+  url.hash = invitationText(invitation)
+  return url.href
+}
+export function carryInvitation(invitation) {
+  const fallback = div('stack')
+  const copy = btn(
+    'Copy invitation',
+    async () => {
+      const url = invitationLink(invitation)
+      try {
+        await copyText(url)
+        fallback.replaceChildren(
+          fine('Open your regular browser or the installed app and choose “I have an invitation”.'),
+        )
+      } catch {
+        const field = area('transferInvite', '', {
+          readonly: true,
+          autocomplete: 'off',
+          spellcheck: 'false',
+          value: url,
+          'aria-label': 'Private invitation link',
+          rows: 3,
+        })
+        fallback.replaceChildren(fine('Select this private link and copy it.'), field)
+        field.focus()
+        field.select()
+      }
+    },
+    'secondary compact',
+    'Copy',
+  )
+  return h(
+    'details',
+    {
+      class: 'carryInvitation',
+      ontoggle: (e) => {
+        if (!e.target.open) fallback.replaceChildren()
+      },
+    },
+    h('summary', null, 'Opening inside another app?'),
+    div(
+      'stack',
+      h(
+        'span',
+        null,
+        'Before you create a profile, copy this link. Open ',
+        strong(location.host),
+        ' in the browser or home screen app you’ll keep using. Choose “I have an invitation” and paste it there.',
+      ),
+      copy,
+      fallback,
+      fine(
+        'Use it once, before ' +
+          expires(invitation.until) +
+          '. Anyone with the link can join first. Your clipboard can keep a copy.',
+      ),
+    ),
+  )
+}
+
+function invitationForm(accept) {
+  const field = area('privateLink', 'Paste the whole link here', {
+    required: true,
+    rows: 3,
+    autocomplete: 'off',
+    autocapitalize: 'off',
+    autocorrect: 'off',
+    spellcheck: 'false',
+    autofocus: true,
+  })
+  const result = h('div', { role: 'alert', hidden: true })
+  field.addEventListener('input', () => {
+    result.hidden = true
+  })
+  return stack(
+    title('Open an invitation'),
+    p(
+      'Use the private invitation your friend sent you. You’ll see the service address and can decide whether to join.',
+    ),
+    form(
+      () => {
+        const value = field.value.trim()
+        // Only strip our own exact app URL. Never follow a pasted address
+        // or interpret a web page as an invitation provider.
+        const prefix = new URL('./', location.href).href + '#'
+        const text = value.startsWith(prefix) ? value.slice(prefix.length) : value.replace(/^#/, '')
+        let invitation
+        try {
+          if (!text.startsWith(invitationPrefix))
+            throw Error(
+              'Use a group invitation for this website. Ask for the original link if it was shortened.',
+            )
+          invitation = readServiceInvite(text)
+        } catch (error) {
+          field.value = ''
+          result.replaceChildren(warn(errorText(error)))
+          result.hidden = false
+          field.focus()
+          return
+        }
+        field.value = ''
+        accept(invitation, text)
+      },
+      label('Private invitation link', field),
+      result,
+      fine('This check stays on your device. Never enter a passphrase or recovery file here.'),
+      submit('Review invitation', 'ArrowRight'),
+    ),
+    info(),
+  )
+}
+export const openInvitation = (a) =>
+  invitationForm((invitation) => a.show('joinService', { invitation }))
+
+export function invitationButton(root, review) {
+  return btn(
+    'I have an invitation',
+    () => {
+      const dialog = h('dialog', { 'aria-label': 'Open an invitation' })
+      const close = () => {
+        dialog.close()
+        dialog.remove()
+      }
+      dialog.addEventListener('close', () => dialog.remove(), { once: true })
+      dialog.append(
+        div(
+          'dialogBody',
+          div('dialogTools', tool('Close', 'X', close)),
+          invitationForm((_, text) => {
+            close()
+            review(text)
+          }),
+        ),
+      )
+      root.append(dialog)
+      dialog.showModal()
+    },
+    'text haveInvitation',
+    'Link2',
+  )
+}
+
 export function joinService(a, m, signal) {
   const { s } = a
   const { invitation, resume } = m
@@ -179,9 +328,7 @@ export function invitePerson(a, m, signal) {
       info(),
     )
   const { until } = m.invite
-  const url = new URL('./', location.href)
-  url.hash = invitationText(m.invite)
-  const invitation = url.href
+  const invitation = invitationLink(m.invite)
   const guard = () => {
     if (signal.aborted || s.closed || s.frozen || s.offline || Date.now() >= until)
       throw Error('Check your connection and make a new invitation.')

@@ -252,6 +252,11 @@ export function settings(a) {
           : []),
         btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
         btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
+        s.browser &&
+          s.primary &&
+          !s.frozen &&
+          s.net.events.size === 1 &&
+          btn('I have an invitation', () => a.show('openInvitation'), '', 'Link2'),
         s.restricted &&
           s.primary &&
           !s.offline &&
