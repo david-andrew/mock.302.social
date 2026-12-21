@@ -877,7 +877,36 @@ async function boot() {
       else if (!current.s.frozen) current.go('Messages')
     }
   })
-  const v = await stored()
+  await openProfile(meeting)
+}
+async function openProfile(meeting) {
+  let v
+  try {
+    v = await stored()
+  } catch (e) {
+    // Keep the captured invitation here while the person retries. A reload
+    // would lose it because the address bar has already been cleared.
+    const problem = div(
+      'warning storageProblem',
+      h('p', { role: 'alert' }, errorText(e)),
+      meeting &&
+        h('p', null, 'Your invitation is still in this tab. Keep it open while you retry.'),
+      div(
+        'row wrapRow',
+        btn(
+          'Try again',
+          () => {
+            problem.remove()
+            return openProfile(meeting)
+          },
+          'text',
+        ),
+        link('guide.html#reading', 'Reading mode'),
+      ),
+    )
+    root.querySelector('main').prepend(problem)
+    return
+  }
   if (v) {
     const body = gate(v, open)
     root.className = ''

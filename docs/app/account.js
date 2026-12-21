@@ -2,7 +2,7 @@
 import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
-import { forget, lockAll } from './store.js'
+import { forget, lockAll, stored } from './store.js'
 import { leaveAlerts } from './alerts.js'
 import { backupNote } from './storage.js'
 import { readBackup, maxBackupBytes, passphraseIssue, minPassphrase } from './vault.js'
@@ -151,7 +151,12 @@ export function gate(v, open, restore = false) {
     content.setAttribute('aria-busy', 'true')
     problem.hidden = true
     try {
-      const session = await Session.resume(v, password, restore)
+      // The lock screen can stay open for days while another tab saves
+      // changes. An imported backup must stay separate from browser data.
+      const latest = restore ? v : await stored()
+      if (!latest || latest.id !== v.id)
+        throw Error('The saved profile changed. Reload this page before unlocking.')
+      const session = await Session.resume(latest, password, restore)
       if (!content.isConnected) return session.close()
       open(session)
     } catch (e) {

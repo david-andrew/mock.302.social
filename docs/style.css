@@ -2105,6 +2105,16 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
   margin: 1.5em 0 0;
 }
 .welcome .entry .primary { border-radius: 6px; font-size: inherit; }
+.welcome .storageProblem {
+  margin-bottom: 1.5rem;
+  font: 1rem/1.45 'DM Sans Variable', sans-serif;
+}
+.welcome .storageProblem p { margin: 0; }
+.welcome .storageProblem :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .welcome .haveInvitation svg { display: none; }
 .intro:has(.incomingMeeting) .pitchCopy { display: none; }
 .welcome .incomingMeeting {

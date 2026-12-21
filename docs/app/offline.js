@@ -27,7 +27,22 @@ function register() {
     }))
 }
 
+// Self-hosted sites keep their own demo. The static link also works without
+// scripts and the local copy is included in the offline cache.
+export function demoTarget(origin, online) {
+  return online && (origin === 'https://302.social' || origin === 'https://www.302.social')
+    ? 'https://mock.302.social/'
+    : 'mock/'
+}
+
 export function prepareOffline() {
+  const routeDemo = () => {
+    const link = document.querySelector('a.trySample')
+    if (link) link.href = demoTarget(location.origin, navigator.onLine)
+  }
+  routeDemo()
+  window.addEventListener('online', routeDemo)
+  window.addEventListener('offline', routeDemo)
   // Never request installation at launch. An install prompt, where supported,
   // belongs to an explicit button in the offline guide.
   window.addEventListener('beforeinstallprompt', (event) => {

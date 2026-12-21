@@ -60,7 +60,9 @@ export async function openBytes(me, file, scope) {
       decode(file.data),
     )
   } catch {
-    throw Error('This copy is damaged or belongs to a different profile.')
+    throw Error(
+      'Couldn’t verify this copy of your history. Try again. If it still won’t open, keep this copy and check your backup.',
+    )
   }
   return new Uint8Array(raw)
 }

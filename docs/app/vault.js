@@ -38,7 +38,20 @@ async function derive(password, salt) {
 async function seal(me, key, salt) {
   const iv = random(12)
   const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, utf(JSON.stringify(me)))
-  return { salt, iv: encode(iv), data: encode(new Uint8Array(data)) }
+  const item = { salt, iv: encode(iv), data: encode(new Uint8Array(data)) }
+  // Use the same read path as unlock before committing new credentials or
+  // publishing a new profile. Reuse the derived key for this local check.
+  try {
+    await readKeys(await unseal(item, key), me.id)
+  } catch {
+    throw Error(
+      'This browser couldn’t reopen the new keys. Nothing was saved. Try again or update your browser.',
+    )
+  }
+  return item
+}
+function unseal(item, key) {
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: decode(item.iv) }, key, decode(item.data))
 }
 export async function protect(me, password) {
   const problem = passphraseIssue(password)
@@ -101,15 +114,28 @@ export async function unlock(v, password) {
     password === undefined
       ? await deviceKey(v.passkey.credential, item.salt)
       : await derive(password, item.salt)
+  let raw
   try {
-    const raw = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: decode(item.iv) },
-      key,
-      decode(item.data),
+    raw = await unseal(item, key)
+  } catch {
+    throw Error(
+      password === undefined
+        ? 'Couldn’t unlock this profile with that passkey. Try your passphrase.'
+        : 'Couldn’t unlock this profile. Check your passphrase, including spaces, and try again.',
     )
+  }
+  return readKeys(raw, v.id)
+}
+async function readKeys(raw, expected) {
+  try {
     const me = JSON.parse(new TextDecoder().decode(raw))
     if (('device' in me || 'grant' in me) && (!id(me.device) || !id(me.grant))) throw Error()
-    if (me.id !== v.id || !id(me.box) || !binary(48, 96)(me.signKey) || !binary(48, 96)(me.boxKey))
+    if (
+      me.id !== expected ||
+      !id(me.box) ||
+      !binary(48, 96)(me.signKey) ||
+      !binary(48, 96)(me.boxKey)
+    )
       throw Error()
     for (const [name, field, usage, publicID] of [
       ['Ed25519', 'signKey', 'sign', me.device ?? me.id],
@@ -124,9 +150,7 @@ export async function unlock(v, password) {
     return me
   } catch {
     throw Error(
-      password === undefined
-        ? 'Couldn’t unlock this profile with that passkey. Try your passphrase.'
-        : 'Couldn’t unlock this profile. Check your passphrase, including spaces.',
+      'This browser couldn’t verify the profile keys. Try again or update your browser. Keep your profile and backups.',
     )
   }
 }

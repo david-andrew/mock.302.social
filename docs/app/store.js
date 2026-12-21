@@ -7,47 +7,85 @@ const pageRange = (end = Number.MAX_SAFE_INTEGER) => IDBKeyRange.bound(pageKey(0
 let database
 function open() {
   if (database) return database
-  database = new Promise((resolve, reject) => {
-    const req = indexedDB.open('keyval-store', 1)
+  const release = () => {
+    if (database === pending) database = null
+  }
+  const pending = new Promise((resolve, reject) => {
+    const failed = () =>
+      reject(
+        Error('Can’t open local storage. Allow site storage and try again. Keep any saved data.'),
+      )
+    let req,
+      blocked = false
+    try {
+      req = indexedDB.open('keyval-store', 1)
+    } catch {
+      return failed()
+    }
     req.onupgradeneeded = () => req.result.createObjectStore('keyval')
-    req.onerror = () =>
-      reject(Error('This browser won’t store data here. Allow site storage or use reading mode.'))
+    req.onerror = failed
+    req.onblocked = () => {
+      blocked = true
+      reject(Error('Close other 302.social tabs and try again. Keep this tab open.'))
+    }
     req.onsuccess = () => {
-      req.result.onversionchange = () => {
-        req.result.close()
-        database = null
+      const db = req.result
+      if (blocked) return db.close()
+      db.onclose = release
+      db.onversionchange = () => {
+        db.close()
+        release()
       }
-      resolve(req.result)
+      resolve(db)
     }
   })
-  return database
+  database = pending
+  pending.catch(release)
+  return pending
 }
 
-export async function readPages(count) {
-  const db = await open()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('keyval', 'readonly')
-    const request = tx.objectStore('keyval').getAll(pageRange(count - 1), count)
-    tx.oncomplete = () => resolve(request.result)
-    tx.onabort = () =>
-      reject(Error('Couldn’t read the saved history. Keep this copy and check the browser.'))
-  })
-}
-async function transaction(change, pages = []) {
-  const db = await open()
-  return new Promise((resolve, reject) => {
+async function access(write, run, retry = true) {
+  const pending = open()
+  const db = await pending
+  let tx
+  try {
     // Losing an acknowledged signing head can leave an offline device
     // about to sign a second successor. Request durable commits wherever
     // the browser supports this hint. Backups and recovery still matter.
-    const tx = change
+    tx = write
       ? db.transaction('keyval', 'readwrite', { durability: 'strict' })
       : db.transaction('keyval', 'readonly')
+  } catch (e) {
+    // A browser may have closed the connection before 'close' arrives.
+    // Only reopen before a transaction exists. Never replay a failed write.
+    if (e.name !== 'InvalidStateError' || !retry) throw e
+    if (database === pending) database = null
+    return access(write, run, false)
+  }
+  return new Promise((resolve, reject) => {
+    tx.onabort = () =>
+      reject(
+        Error(
+          write
+            ? 'Couldn’t save this change. Check available storage and try again.'
+            : 'Couldn’t read the saved profile. Keep this copy and try again.',
+        ),
+      )
+    run(tx, resolve, reject)
+  })
+}
+export function readPages(count) {
+  return access(false, (tx, resolve) => {
+    const request = tx.objectStore('keyval').getAll(pageRange(count - 1), count)
+    tx.oncomplete = () => resolve(request.result)
+  })
+}
+function transaction(change, pages = []) {
+  return access(!!change, (tx, resolve, reject) => {
     const data = tx.objectStore('keyval')
     const req = data.get(key)
     let result
     tx.oncomplete = () => resolve(result)
-    tx.onabort = () =>
-      reject(Error('Couldn’t save this change. Check available storage and try again.'))
     req.onsuccess = () => {
       try {
         result = change ? change(req.result) : req.result
