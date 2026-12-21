@@ -2833,6 +2833,19 @@ nav button[data-unread]::after, .unreadCount {
 .attachMode:hover { background: #f1f4f1; }
 .attachMode svg { width: 18px; height: 18px; }
 .mediaAudience, .privateMedia { overflow-wrap: anywhere; }
+.fileOptions {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 12px 7px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.fileOptions legend { font-size: 14px; font-weight: 600; padding: 0 5px; }
+.fileOptions .consent { align-items: start; cursor: pointer; padding: 7px 0; margin: 0; }
+.fileOptions b { font-size: 14px; }
+.fileOptions small { display: block; margin-top: 2px; font-weight: 400; }
+.privateMedia [role='status']:empty { display: none; }
 .recorder { padding: 18px; background: #f1f4f1; border-radius: 16px; }
 .recorder .row { justify-content: space-between; font-variant-numeric: tabular-nums; }
 .privateMedia { display: grid; min-width: 0; justify-items: start; gap: 6px; }

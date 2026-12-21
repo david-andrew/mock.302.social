@@ -17,7 +17,7 @@ export function usage(s) {
   }
 }
 
-const size = (n) =>
+export const size = (n) =>
   n < 1024
     ? n + ' B'
     : n < 1048576
@@ -193,6 +193,15 @@ export function storage(a, m, signal) {
           ? stack(
               measure('Shared history', shared.bytes, shared.byteLimit, size),
               measure('Shared records', shared.records, shared.recordLimit, count),
+              s.fileStorage &&
+                measure('Temporary files', s.fileStorage.bytes, s.fileStorage.byteLimit, size),
+              s.fileStorage &&
+                fine(
+                  'The service offers up to ' +
+                    s.fileStorage.days +
+                    (s.fileStorage.days === 1 ? ' day' : ' days') +
+                    ' for new files. Profile backups keep captions and descriptions. Save a separate copy of files you need.',
+                ),
               shared.near &&
                 warn(
                   shared.full

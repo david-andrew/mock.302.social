@@ -23,12 +23,15 @@ import {
 import { decode } from '../protocol/fields.js'
 import { deviceDelta, checkAudience } from '../protocol/audience.js'
 import { maxVoiceMs } from '../protocol/mail.js'
+import { MediaUnavailable } from '../protocol/relay-access.js'
+import { size } from './storage.js'
 import { recordingType, recordNote, privatePhoto } from './capture.js'
 import { displayNames } from './conversations.js'
 import { webText } from './web-links.js'
 
 const isVoice = (data) => data.mode === 'voice'
 const seconds = (ms) => Math.ceil(ms / 1000) + 's'
+const duration = (days) => days + (days === 1 ? ' day' : ' days')
 const nameOf = (data) => (isVoice(data) ? 'Voice note · ' + seconds(data.duration) : 'Photo')
 export function messageSummary(data) {
   if (data.mode === 'message') return data.text
@@ -85,9 +88,9 @@ function player(data, signal) {
 }
 export function attachmentLine(a, chat, event, data, signal) {
   const voice = isVoice(data)
-  const opened = () => {
+  const opened = (content) => {
     const file = voice ? 'voice-note.' + data.mime.split('/')[1] : 'photo.jpg'
-    const media = player(data, signal)
+    const media = player(content, signal)
     return [
       voice
         ? media
@@ -95,7 +98,7 @@ export function attachmentLine(a, chat, event, data, signal) {
             media,
             () => {
               if (!signal.aborted && a.modal === chat && a.s.canChat(chat.members))
-                a.show('photoViewer', { event })
+                a.show('photoViewer', { event, temporary: data.file ? content : undefined })
             },
             'enlargePhoto',
             null,
@@ -108,19 +111,44 @@ export function attachmentLine(a, chat, event, data, signal) {
         fine('A downloaded copy is outside this conversation and no longer encrypted.'),
         btn(
           'Download copy',
-          () => download(file, decode(data.data), data.mime),
+          () => download(file, decode(content.data), data.mime),
           'text',
           'Download',
         ),
       ),
     ]
   }
+  const status = h('small', { role: 'status' })
+  const cached = data.file ? chat.loadedFiles?.get(event.id) : data
   const toggle = btn(
     voice ? 'Open voice note' : 'Show photo',
-    () => {
-      if (signal.aborted) return
+    async () => {
+      const current = () => !signal.aborted && a.modal === chat && a.s.canChat(chat.members)
+      if (!current()) return
+      let content = cached
+      if (!content) {
+        status.textContent = 'Loading…'
+        try {
+          content = await a.s.openFile(event, signal)
+        } catch (error) {
+          if (current())
+            status.textContent =
+              error instanceof MediaUnavailable
+                ? 'File unavailable. It may have expired. You can ask for a new copy.'
+                : 'Couldn’t open this file. Check the original service and try again.'
+          return
+        }
+        if (!current()) return
+        if (!voice) {
+          // Repainting the chat and returning from zoom must never refetch.
+          const files = (chat.loadedFiles ??= new Map())
+          if (files.size >= 4) files.delete(files.keys().next().value)
+          files.set(event.id, content)
+        }
+        status.textContent = ''
+      }
       if (!voice) chat.openPhotos.add(event.id)
-      toggle.replaceWith(...opened())
+      toggle.replaceWith(...opened(content))
     },
     'secondary compact',
     voice ? 'AudioLines' : 'Image',
@@ -128,7 +156,13 @@ export function attachmentLine(a, chat, event, data, signal) {
   return div(
     'privateMedia',
     fine(voice ? seconds(data.duration) + ' · Voice note' : data.alt),
-    !voice && chat.openPhotos.has(event.id) ? opened() : toggle,
+    data.file && fine(size(data.file.bytes) + ' · Shared for up to ' + duration(data.file.days)),
+    !voice && cached && chat.openPhotos.has(event.id)
+      ? opened(cached)
+      : data.file && !a.s.restricted
+        ? fine('Open this conversation on its original service to load the file.')
+        : [toggle, data.file && fine('Your service sees when you open it.')],
+    data.file && status,
     data.text && p(webText(data.text)),
   )
 }
@@ -137,13 +171,19 @@ export function attachmentLine(a, chat, event, data, signal) {
 // been released, and a change in the current link graph can close this view.
 export function photoViewer(a, m, signal) {
   const { s } = a
+  m.dispose = () => {
+    delete m.temporary
+  }
   const record = s.net.events.get(m.event.id)
   const available = () =>
     record?.body.type === 'mail' &&
     s.canChat(record.body.members) &&
     !s.net.archived.has(record.id) &&
     !s.net.withdrawn.has(record.id)
-  if (!available()) return stack(title('Photo'), warn('Messages are unavailable.'))
+  if (!available()) {
+    m.dispose()
+    return stack(title('Photo'), warn('Messages are unavailable.'))
+  }
   m.keep = available
   const body = div('photoViewer', fine('Opening photo…'))
   void s
@@ -151,7 +191,7 @@ export function photoViewer(a, m, signal) {
     .then((data) => {
       if (signal.aborted || a.modal !== m || !available()) return
       if (data.mode !== 'photo') throw Error('Photo unavailable.')
-      const photo = player(data, signal)
+      const photo = player(data.file ? m.temporary : data, signal)
       const zoom = btn(
         'Zoom in',
         () => {
@@ -295,6 +335,48 @@ function picker(a, m, signal) {
   )
 }
 
+function fileOptions(m) {
+  const { policy, media } = m
+  if (!policy) return null
+  const bytes = Math.floor((media.data.length * 3) / 4)
+  const option = (value, label, detail) =>
+    h(
+      'label',
+      { class: 'consent' },
+      h('input', {
+        type: 'radio',
+        name: 'keepFile',
+        value,
+        checked: m.storage === value,
+        required: true,
+        onchange: () => {
+          m.storage = value
+        },
+      }),
+      div('', strong(label), fine(detail)),
+    )
+  return stack(
+    h(
+      'fieldset',
+      { class: 'fileOptions' },
+      h('legend', null, 'File storage'),
+      option(
+        'service',
+        'Load on request · up to ' + duration(policy.days),
+        size(bytes) + ' on this service. The text stays in chat.',
+      ),
+      option(
+        'inline',
+        'Keep with chat history',
+        'Adds about ' + size(Math.ceil((media.data.length * 4) / 3)) + ' to each copy and backup.',
+      ),
+    ),
+    policy.byteLimit - policy.bytes < bytes + 16
+      ? warn('This service reported too little file space. You can still send text.')
+      : policy.bytes >= 0.8 * policy.byteLimit && fine('Shared file space is at least 80% full.'),
+  )
+}
+
 export function attachment(a, m, signal) {
   const { s } = a
   const { chat, members, media } = m
@@ -305,6 +387,8 @@ export function attachment(a, m, signal) {
     delete m.media
     delete m.caption
     delete m.alt
+    delete m.policy
+    delete m.storage
   }
   if (!s.canChat(members)) {
     m.dispose()
@@ -341,6 +425,10 @@ export function attachment(a, m, signal) {
       ),
     )
   const reply = chat.draft.reply && !chat.draft.text.trim() && !chat.draft.subject.trim()
+  if (media && !m.storage) {
+    m.policy = s.fileStorage
+    m.storage = m.policy ? 'service' : 'inline'
+  }
   const startOver = () => {
     if (m.sending) return
     m.dispose()
@@ -357,7 +445,10 @@ export function attachment(a, m, signal) {
     if (members.length > 2 && chat.draft.group) data.group = chat.draft.group
     m.sending = true
     try {
-      await s.mail(members, data, view.slots)
+      if (m.policy && formData.get('keepFile') !== m.storage)
+        throw Error('Choose how to keep this file.')
+      if (m.storage === 'service') await s.sendFile(members, data, view.slots, m.policy.days)
+      else await s.mail(members, data, view.slots)
       chat.reviewed = view.slots
       chat.scrollToEnd = true
       if (reply && a.modal === m && !chat.stale()) {
@@ -403,6 +494,7 @@ export function attachment(a, m, signal) {
               },
             }),
           ),
+          fileOptions(m),
           div(
             'sendLine',
             btn(voice ? 'Record again' : 'Change photo', startOver, 'text'),

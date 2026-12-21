@@ -493,6 +493,7 @@ function initDraft(a, m, id) {
   }
   m.save = () => m.flush().catch((error) => toast(errorText(error), true))
   m.dispose = () => {
+    m.loadedFiles?.clear()
     if (!m.sending) return m.save()
   }
   m.change = (key, value) => {
@@ -982,6 +983,7 @@ export function chat(a, m, signal) {
   const members = (m.members ??= roster([s.user, m.id]))
   const id = conversationId(members)
   if (!s.canChat(members)) {
+    m.loadedFiles?.clear()
     m.keep = undefined
     if (s.offline && !s.closed && !s.frozen) {
       m.waiting = true

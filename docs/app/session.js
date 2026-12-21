@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
-import { prepareMail, openMail, roster } from '../protocol/mail.js'
+import {
+  prepareMail,
+  openMail,
+  roster,
+  prepareFileMail,
+  openFileMail,
+  canOpen,
+} from '../protocol/mail.js'
 import {
   draftChoices,
   draftRows,
@@ -582,16 +589,16 @@ export class Session {
     this.channel?.close()
     this.listeners.clear()
   }
-  async post(wire, event, draft) {
+  async post(wire, event, draft, upload) {
     const publication = draft && { id: event.id, draft }
     let response, receipt
     try {
       if (this.closed) throw Error('This profile is locked.')
       const request = this.access?.request ?? fetch
-      response = await request(this.base + '/v1/events', {
+      response = await request(this.base + (upload ? '/v1/media' : '/v1/events'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(wire),
+        body: JSON.stringify(upload ? { event: wire, ...upload } : wire),
         credentials: 'omit',
         redirect: 'error',
         referrerPolicy: 'no-referrer',
@@ -609,6 +616,8 @@ export class Session {
       throw Error(
         'The relay has too little space for this change. Ask its operator for help. Your copy is unchanged.',
       )
+    if (upload && !response.ok && receipt?.code === 'media-capacity')
+      throw Error('The shared file space is full. Nothing was sent. Send text or try again later.')
     if (!response.ok)
       throw Error(
         typeof receipt?.error === 'string'
@@ -629,10 +638,19 @@ export class Session {
     return event
   }
   send(body, as = this.me, draft) {
+    return this.#publish(
+      async () => ({ body: typeof body === 'function' ? await body() : body }),
+      as,
+      draft,
+    )
+  }
+  #publish(build, as = this.me, draft) {
     return this.serialize(async () => {
       await this.load()
       this.requireReady()
-      if (typeof body === 'function') body = await body()
+      const { body, upload } = await build()
+      if (upload && (!this.restricted || this.demo || !this.access))
+        throw Error('This file needs an invitation-only service.')
       if (draft) {
         const { key, base } = draft
         if (
@@ -657,7 +675,7 @@ export class Session {
         // Discardable exchange hints get the same treatment as in persist().
         snapshotBytes(next, this.state({ ...prefs, exchangeHints: new Map() }))
         if (this.closed) throw Error('This tab is locked.')
-        return this.post(wire, event, draft)
+        return this.post(wire, event, draft, upload)
       }
       await this.persist(next, saved)
       return event
@@ -679,10 +697,49 @@ export class Session {
       return prepareMail(this.net, this.me, group, draft, slots)
     })
   }
+  get fileStorage() {
+    if (this.restricted && !this.closed && !this.offline && !this.demo)
+      return this.serviceAccess?.media
+  }
+  async sendFile(members, data, expected, days) {
+    const group = roster(members)
+    const slots = [...expected]
+    const draft = structuredClone(data)
+    const service = this.base
+    return this.#publish(() => {
+      if (!this.canChat(group)) throw Error('Everyone needs a current link or path to talk.')
+      if (!this.fileStorage || this.fileStorage.days !== days || service !== this.base)
+        throw Error('The file storage period changed. Choose the file again to review it.')
+      return prepareFileMail(this.net, this.me, group, draft, slots, service, days)
+    })
+  }
+  async openFile(e, signal) {
+    const access = this.access
+    const available = () =>
+      access &&
+      access === this.access &&
+      canOpen(this.net, this.me, e) &&
+      this.canChat(e.body.members)
+    if (!available()) throw Error('This file needs the original conversation service.')
+    const data = await openFileMail(
+      this.net,
+      this.me,
+      e,
+      this.prefs.historyKeys.get(e.id),
+      access,
+      signal,
+    )
+    if (!available()) throw Error('This conversation is unavailable.')
+    return data
+  }
   async openMessage(e) {
     if (e.body.type === 'mail') {
       if (!this.canChat(e.body.members)) throw Error('This conversation is unavailable.')
-      return openMail(this.net, this.me, e, this.prefs.historyKeys.get(e.id))
+      const data = await openMail(this.net, this.me, e, this.prefs.historyKeys.get(e.id))
+      if (!data.file) return data
+      // Previews and search need a description, never the file key.
+      const { bytes, days } = data.file
+      return Object.freeze({ ...data, file: Object.freeze({ bytes, days }) })
     }
     const peer = e.author === this.user ? e.body.to : e.author
     if (
