@@ -43,8 +43,20 @@ export function callActions(a, m, access) {
   }
   return div(
     'row callActions',
-    btn('Voice call', () => open(false), 'secondary compact', 'Phone'),
-    btn('Video call', () => open(true), 'secondary compact', 'Video'),
+    btn(
+      h('span', null, 'Voice', h('span', null, ' call')),
+      () => open(false),
+      'secondary compact',
+      'Phone',
+      { 'aria-label': 'Voice call' },
+    ),
+    btn(
+      h('span', null, 'Video', h('span', null, ' call')),
+      () => open(true),
+      'secondary compact',
+      'Video',
+      { 'aria-label': 'Video call' },
+    ),
   )
 }
 export function placeCall(a, m, signal) {

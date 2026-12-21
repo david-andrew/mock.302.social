@@ -2778,6 +2778,46 @@ nav button[data-unread]::after, .unreadCount {
 .chatPane > h2 { margin-bottom: 0; }
 .chatPane > .bubbles { flex: 0 1 auto; min-height: min(140px, 19dvh); padding-top: 8px; border-top: 1px solid var(--line); }
 .chatPane > :not(.bubbles) { flex-shrink: 0; }
+.chatToolbar, .chatPages, .findFilters, .findMore { display: flex; align-items: center; gap: 6px; }
+.chatSettings { display: flex; flex-direction: column; gap: inherit; }
+.chatToggle { min-height: 32px; }
+.chatToolbar .callActions { flex: 1; }
+.chatToolbar .secondary { min-height: 38px; }
+.chatToolbar .secondary svg { width: 16px; height: 16px; }
+.unreadJump { min-height: 38px; border-radius: 22px; color: var(--green); background: var(--mint); padding: 6px 12px; font-size: 13px; }
+.chatPages, .findFilters, .findMore { flex-wrap: wrap; }
+.chatPages, .findMore { justify-content: space-between; }
+.chatPages .text { min-height: 32px; font-size: 13px; gap: 4px; }
+.chatStart { border-top: 1px solid var(--line); padding-block: 20px; }
+.findFilter { gap: 6px; min-height: 38px; padding: 6px 11px; border-radius: 24px; color: var(--green); font-size: 14px; }
+.findFilter svg { width: 16px; height: 16px; }
+.findFilter[aria-pressed=true] { background: var(--mint); color: #164d3e; }
+.foundList { display: grid; min-width: 0; max-height: 43dvh; overflow: auto; }
+.foundEntry { justify-content: start; align-items: start; text-align: left; padding: 13px 4px; border-top: 1px solid var(--line); gap: 10px; }
+.foundEntry svg { margin-top: 2px; color: var(--green); width: 18px; height: 18px; flex-shrink: 0; }
+.foundEntry svg:last-child { align-self: center; }
+.foundEntry:hover { background: #f8faf8; }
+.foundSummary { display: grid; gap: 4px; flex: 1; overflow-wrap: anywhere; font-weight: 420; }
+.foundSummary b { font-size: 13px; color: var(--green); }
+.foundSummary span { line-height: 1.45; }
+.foundSummary small { direction: ltr; unicode-bidi: isolate; }
+.foundMessage, .messageLine.foundMessage:focus { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 12px; }
+.messageLine .quotedMessage {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  background: #f6f8f5;
+  border-left: 3px solid var(--green);
+  border-radius: 0 9px 9px 0;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 420;
+  color: #46544d;
+  overflow-wrap: anywhere;
+}
+.quotedMessage b { color: var(--green); }
+.messageLine .quotedMessage:hover { background: #ebf5ef; }
 .chatPane > form textarea[name=text][rows="2"] { min-height: 64px; padding-block: 8px; }
 .chatPane > form .sendLine { gap: 4px; }
 .chatPane { max-height: calc(90dvh - 76px); }
@@ -2853,7 +2893,7 @@ dialog:has(.photoViewer) { width: min(96vw, 1120px); }
 .copyStatus.confirmed summary { color: var(--green); font-weight: 600; }
 .copyStatus small { display: block; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .replyAction { gap: 4px; padding: 6px 2px; color: var(--green); }
-.bubbles { padding: 4px 8px 6px 0; max-height: 39dvh; }
+.bubbles { padding: 4px 8px 6px 5px; max-height: 45dvh; }
 .messageLine p { max-width: 100%; color: var(--ink); }
 .messageLine.sent p { border-radius: 16px 16px 4px; background: var(--mint); }
 .privateLetter { padding: 12px 15px; border: 1px solid var(--line); border-radius: 15px; max-width: 100%; min-width: 0; }
@@ -2879,6 +2919,49 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .chatPresence > small { min-width: 140px; flex: 1; }
 .chatPresence .text { font-size: 13px; }
 .liveSummary { flex: 1; text-align: left; }
+
+@media(max-width:560px) {
+  dialog:has(.chatPane) { margin: 0; top: var(--chat-top,0); width: 100%; height: var(--chat-height,100dvh); max-height: 100dvh; border-radius: 0; }
+  .dialogBody:has(.chatPane) {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: max(19px, env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));
+  }
+  .dialogBody:has(.chatPane) .dialogTools { margin-right: -4px; flex-shrink: 0; }
+  .chatPane { flex: 1; min-height: 0; max-height: none; gap: 6px; }
+  .chatPane > .bubbles { flex: 1; max-height: none; min-height: min(165px, 25dvh); }
+  .chatPane > .chatStart { display: flex; flex: 1; align-items: center; justify-content: center; text-align: center; }
+  .chatStart small { max-width: 30ch; }
+  .chatPane .chatPresence small { flex: 1 1 150px; font-size: 13px; }
+  .chatToolbar .secondary { padding-inline: 12px; font-size: 13px; }
+  .chatToolbar .callActions .secondary { min-width: 86px; gap: 6px; }
+  .chatToolbar .callActions span span { display: none; }
+  .chatToolbar:has(.unreadJump:not([hidden])) .callActions .secondary { min-width: 40px; }
+  .chatToolbar:has(.unreadJump:not([hidden])) .callActions span { display: none; }
+  .chatPane:has(.chatMembers[open]) { min-height: max-content; }
+  .chatMembers summary { min-height: 30px; }
+  .chatPane .chatInfo .deviceLine { min-height: 30px; }
+  .chatPane .composeTools { gap: 4px; }
+  .chatPane .replyAction { min-height: 33px; padding: 5px 6px; }
+  .chatPane > form textarea[name=text][rows="2"] { min-height: 54px; }
+  .chatPane .messageLine { max-width: 96%; }
+  .chatPane .chatPages { gap: 1px 5px; }
+  .chatPane .chatPages .text { font-size: 12px; }
+  dialog[data-compact] .dialogBody { padding-block: 14px 8px; }
+  dialog[data-compact] .chatPane { gap: 3px; }
+  dialog[data-compact] .chatPane h2 { min-height: 30px; font-size: 20px; }
+  dialog[data-compact] .chatPane form { gap: 4px; }
+  dialog[data-compact] .chatPane .bubbles { min-height: min(70px, 15dvh); }
+  dialog[data-compact] .chatPane textarea[name=text][rows="2"] { height: 40px; min-height: 40px; }
+  dialog[data-compact] .chatPane textarea[name=text][rows="7"] { height: 100px; min-height: 70px; }
+  dialog[data-compact] .chatPane .chatMembers summary { min-height: 25px; }
+  dialog[data-compact] .chatPane .chatPages .text { min-height: 28px; }
+}
+@media(max-width:365px) {
+  .chatToolbar .secondary { padding-inline: 6px; }
+  .chatToolbar .callActions .secondary { min-width: 76px; }
+}
 
 .audioRack, .callDock:empty { display: none; }
 .callDock { position: sticky; top: 68px; z-index: 5; }

@@ -68,6 +68,7 @@ import { debate, idea, related, withdrawPoint } from './consensus.js'
 import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from './translations.js'
 import { inbox, chat, newGroup, letterView, reviewDrafts } from './talk.js'
 import { attachment, photoViewer } from './attachments.js'
+import { findInChat } from './chat-find.js'
 import { devices, addDevice, sendDevice, receiveDevice, removeDevice } from './devices.js'
 import { audience, deviceWords, lostDevice, replacement } from './audience.js'
 import { readInvitation } from '../protocol/encounter.js'
@@ -156,6 +157,7 @@ const modalViews = {
   reviewDrafts,
   attachment,
   photoViewer,
+  findInChat,
   newGroup,
   letterView,
   photo: (_, m) => h('img', { class: 'largePhoto', src: m.src, alt: m.alt }),
@@ -263,6 +265,7 @@ class App {
           'reviewDrafts',
           'attachment',
           'photoViewer',
+          'findInChat',
           'delivery',
           'letterView',
           'placeCall',

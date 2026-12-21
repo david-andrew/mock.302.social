@@ -33,9 +33,12 @@ import { draftRows, draftStamp, draftChoices } from './drafts.js'
 import { chatDevices } from './audience.js'
 import { attachmentLine, messageSummary } from './attachments.js'
 import { webText } from './web-links.js'
+import { jumpTo, stamp } from './chat-find.js'
 import {
   unreadLabel,
   threadOf,
+  conversationPage,
+  pageSize,
   displayNames,
   readLine,
   blankDraft,
@@ -43,8 +46,6 @@ import {
   savedDraft,
 } from './conversations.js'
 
-const stamp = (e) =>
-  new Date(e.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const stillHere = (node, s, members) => node.isConnected && s.canChat(members)
 function peopleFor(s) {
   const paths = s.paths
@@ -380,6 +381,31 @@ export function newGroup(a, m) {
 // Seeing a message is a private preference. Never mark an entire conversation
 // from its newest timestamp. Older messages may arrive after a second device
 // syncs, or still be waiting above the fold.
+function unreadJump(a, m, id, signal) {
+  const unread = () => a.threads.get(id)?.unread
+  const jump = btn(
+    '',
+    () => {
+      const first = unread()?.[0]
+      if (!first || signal.aborted || a.modal !== m || !a.s.canChat(m.members)) return
+      jumpTo(m, first.id)
+      a.renderModal(true)
+    },
+    'unreadJump',
+    null,
+    { 'aria-label': 'Go to first unread', title: 'Go to first unread' },
+  )
+  const render = () => {
+    const n = unread()?.length ?? 0
+    jump.hidden = !n
+    jump.textContent = (n > 99 ? '99+' : n) + ' new'
+    jump.setAttribute('aria-description', unreadLabel(n))
+  }
+  render()
+  const remove = a.s.subscribe(render)
+  signal.addEventListener('abort', remove, { once: true })
+  return jump
+}
 function reading(a, m, signal, thread) {
   const { s } = a
   if (!thread?.unread.length) return
@@ -402,15 +428,18 @@ function reading(a, m, signal, thread) {
         for (const id of ids) pending.add(id)
       })
   }
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      const id = lines.get(entry.target)
-      if (entry.isIntersecting && entry.intersectionRect.height > 0) visible.add(id)
-      else visible.delete(id)
-    }
-    clearTimeout(timer)
-    timer = setTimeout(save, 120)
-  })
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const id = lines.get(entry.target)
+        if (entry.isIntersecting && entry.intersectionRect.height > 0) visible.add(id)
+        else visible.delete(id)
+      }
+      clearTimeout(timer)
+      timer = setTimeout(save, 120)
+    },
+    { threshold: [0, 0.001] },
+  )
   signal.addEventListener(
     'abort',
     () => {
@@ -575,7 +604,7 @@ function replyTo(a, m, e, data) {
   a.renderModal(true)
   a.dialog.querySelector('[name=text]')?.focus()
 }
-function bubble(a, m, signal, body, e, observe) {
+function bubble(a, m, signal, body, e, read) {
   const { s } = a
   const mine = e.author === a.me
   const name = mine ? 'You' : s.person(e.author).name
@@ -586,8 +615,8 @@ function bubble(a, m, signal, body, e, observe) {
   )
   line.dataset.entry = e.id
   body.append(line)
-  return readLine(s, e)
-    .then((data) => {
+  return read(e)
+    .then(async (data) => {
       if (signal.aborted || !stillHere(line, s, m.members)) return
       if (data.group && e === m.last && !m.draft.group) {
         m.draft.group = data.group
@@ -596,6 +625,27 @@ function bubble(a, m, signal, body, e, observe) {
       const letter = data.mode === 'letter'
       const reply = data.reply && s.net.events.get(data.reply)
       const replyName = reply && (reply.author === s.user ? 'you' : s.person(reply.author).name)
+      let context
+      if (reply) {
+        const source = await read(reply).catch(() => null)
+        if (signal.aborted || !stillHere(line, s, m.members)) return
+        context = source
+          ? btn(
+              [
+                strong('In reply to ' + replyName),
+                h('span', null, messageSummary(source).replace(/\s+/gu, ' ').slice(0, 115)),
+              ],
+              () => {
+                if (signal.aborted || a.modal !== m || !s.canChat(m.members)) return
+                jumpTo(m, reply.id, e.id)
+                a.renderModal(true)
+              },
+              'quotedMessage',
+              null,
+              { title: 'Show original message' },
+            )
+          : fine('In reply to ' + replyName + ' · Original unavailable here')
+      }
       const content = letter
         ? h(
             'details',
@@ -636,11 +686,11 @@ function bubble(a, m, signal, body, e, observe) {
       const saved = mine && copyStatus(a, e, signal)
       line.replaceChildren(
         div('messageHead', fine(name + ' · ' + stamp(e)), action),
-        ...(reply ? [fine('In reply to ' + replyName)] : []),
+        ...(context ? [context] : []),
         content,
         ...(saved ? [saved] : []),
       )
-      observe?.(line, e.id)
+      return line
     })
     .catch(() => {
       if (!signal.aborted)
@@ -653,13 +703,18 @@ function bubble(a, m, signal, body, e, observe) {
 // return from a letter can replace every visible line in one render.
 function showMessages(a, m, signal, thread, body, visible) {
   const observe = reading(a, m, signal, thread)
-  if (m.firstNew === undefined)
-    m.firstNew = thread?.unread.find((e) => visible.includes(e))?.id ?? null
+  const opened = new Map()
+  const read = (e) => {
+    if (!opened.has(e.id)) opened.set(e.id, readLine(a.s, e))
+    return opened.get(e.id)
+  }
   const loaded = visible.map((e) => {
     if (e.id === m.firstNew) body.append(div('unreadBoundary', 'New messages'))
-    return bubble(a, m, signal, body, e, observe)
+    return bubble(a, m, signal, body, e, read)
   })
   const forced = m.scrollToEnd
+  const target = m.target
+  delete m.target
   delete m.scrollToEnd
   let moved = false
   for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown'])
@@ -687,8 +742,22 @@ function showMessages(a, m, signal, thread, body, visible) {
     },
     { once: true },
   )
-  void Promise.all(loaded).then(() => {
-    if (moved || signal.aborted || !body.isConnected) return
+  void Promise.all(loaded).then((lines) => {
+    if (signal.aborted || !body.isConnected) return
+    // Measure visibility only after the chosen page has found its position.
+    // Otherwise the first few decrypted lines can be marked seen in transit.
+    if (observe) for (const line of lines) if (line) observe(line, line.dataset.entry)
+    if (moved) return
+    if (target) {
+      const found = body.querySelector('[data-entry="' + CSS.escape(target) + '"]')
+      if (found) {
+        found.classList.add('foundMessage')
+        found.tabIndex = -1
+        body.scrollTop += found.getBoundingClientRect().top - top() - 12
+        found.focus({ preventScroll: true })
+        return
+      }
+    }
     const prior = m.position
     const anchor = prior
       ? body.querySelector('[data-entry="' + CSS.escape(prior.id) + '"]')
@@ -865,6 +934,49 @@ function composer(a, m, id, access) {
   )
   return write
 }
+// Some keyboards shrink only the visible part of the page. Keep typing and
+// sending together. Leave pinch zoom alone and keep device warnings visible.
+function chatControls(a, m, signal, body, ...parts) {
+  const { dialog } = a
+  const row = div('chatSettings', parts)
+  const toggle = btn(
+    'Chat controls',
+    () => {
+      m.showControls = !m.showControls
+      draw()
+    },
+    'text chatToggle',
+    'MoreHorizontal',
+  )
+  const viewport = window.visualViewport
+  function draw() {
+    const fit = viewport && Math.abs(viewport.scale - 1) < 0.01
+    const height = fit ? viewport.height : innerHeight
+    const compact = innerWidth <= 560 && height < 620
+    const end = body.clientHeight > 0 && body.scrollHeight - body.clientHeight - body.scrollTop < 6
+    dialog.style.setProperty('--chat-height', height + 'px')
+    dialog.style.setProperty('--chat-top', (fit ? viewport.offsetTop : 0) + 'px')
+    dialog.toggleAttribute('data-compact', compact)
+    if (!compact) m.showControls = false
+    toggle.hidden = !compact
+    row.hidden = compact && !m.showControls
+    toggle.setAttribute('aria-expanded', String(!row.hidden))
+    if (end) body.scrollTop = body.scrollHeight
+  }
+  draw()
+  for (const target of [window, viewport]) target?.addEventListener('resize', draw, { signal })
+  viewport?.addEventListener('scroll', draw, { signal })
+  signal.addEventListener(
+    'abort',
+    () => {
+      dialog.style.removeProperty('--chat-height')
+      dialog.style.removeProperty('--chat-top')
+      dialog.removeAttribute('data-compact')
+    },
+    { once: true },
+  )
+  return [toggle, row]
+}
 export function chat(a, m, signal) {
   const { s } = a
   const members = (m.members ??= roster([s.user, m.id]))
@@ -919,8 +1031,51 @@ export function chat(a, m, signal) {
   const body = div('bubbles')
   body.setAttribute('role', 'log')
   body.setAttribute('aria-label', 'Conversation')
-  const limit = m.limit ?? 40
-  const visible = events.slice(-limit)
+  if (m.scrollToEnd) delete m.returnTo
+  const { visible, start, end } = conversationPage(m, thread)
+  const move = (until) => {
+    m.pageEnd = until < events.length ? events[until - 1].id : null
+    m.scrollToEnd = false
+    if (until > end) m.target = events[end]?.id
+    delete m.returnTo
+    a.renderModal(true)
+  }
+  const controls = chatControls(
+    a,
+    m,
+    signal,
+    body,
+    div(
+      'chatInfo',
+      !access.changed && access.info,
+      fine('Encrypted content. Participants, times and sizes are public.'),
+    ),
+    div(
+      'chatDelivery',
+      conversationStatus(a, m, signal),
+      s.browser &&
+        !s.demo &&
+        btn(
+          'Send via another app',
+          () =>
+            access.changed
+              ? access.review()
+              : a.show('delivery', { members, expected: access.slots }),
+          'text',
+          'Share2',
+        ),
+    ),
+    (events.length > 0 || !s.demo) &&
+      div(
+        'chatToolbar',
+        events.length > 0 &&
+          btn('Find', () => a.show('findInChat', { chat: m }), 'secondary compact', 'Search', {
+            'aria-label': 'Find in chat',
+          }),
+        events.length > 0 && unreadJump(a, m, id, signal),
+        callActions(a, m, access),
+      ),
+  )
   showMessages(a, m, signal, thread, body, visible)
   return div(
     'stack chatPane',
@@ -945,40 +1100,40 @@ export function chat(a, m, signal) {
           'UsersRound',
         ),
       ),
-    div(
-      'chatInfo',
-      access.info,
-      fine('Encrypted content. Participants, times and sizes are public.'),
-    ),
-    div(
-      'chatDelivery',
-      conversationStatus(a, m, signal),
-      s.browser &&
-        !s.demo &&
-        btn(
-          'Send via another app',
-          () =>
-            access.changed
-              ? access.review()
-              : a.show('delivery', { members, expected: access.slots }),
-          'text',
-          'Share2',
-        ),
-    ),
-    callActions(a, m, access),
-    events.length > limit &&
-      btn(
-        'Earlier messages',
-        () => {
-          m.limit = limit + 40
-          m.scrollToEnd = false
-          a.renderModal(true)
-        },
-        'text',
+    access.changed && access.info,
+    controls,
+    (start > 0 || end < events.length || m.returnTo) &&
+      div(
+        'chatPages',
+        start > 0 && btn('Earlier messages', () => move(start), 'text', 'ArrowUp'),
+        m.returnTo &&
+          btn(
+            'Back to reply',
+            () => {
+              jumpTo(m, m.returnTo)
+              a.renderModal(true)
+            },
+            'text',
+            'Reply',
+          ),
+        end < events.length && [
+          btn('Newer messages', () => move(end + pageSize), 'text', 'ArrowDown'),
+          btn(
+            'Latest',
+            () => {
+              m.scrollToEnd = true
+              a.renderModal(true)
+            },
+            'text',
+          ),
+        ],
       ),
     events.length
       ? body
-      : fine('Start with a quick note or write a longer letter. Switch as you write.'),
+      : div(
+          'chatStart',
+          fine('Start with a quick note or write a longer letter. Switch as you write.'),
+        ),
     m.conflict ? reviewPrompt(a, m) : composer(a, m, id, access),
   )
 }

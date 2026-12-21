@@ -88,3 +88,24 @@ export async function readLine(s, e) {
     return data
   return { ...data, reply: null }
 }
+
+// Keep at most one page of decrypted content in the conversation. An anchor
+// is a signed ID instead of a mutable index, so late arrivals don't change it.
+export const pageSize = 40
+export function conversationPage(m, thread) {
+  const events = thread?.items ?? []
+  if (m.firstNew === undefined) m.firstNew = thread?.unread[0]?.id ?? null
+  const first = m.position === undefined && !m.pageEnd && !m.scrollToEnd
+  const id = m.target ?? (first ? m.firstNew : null)
+  let end =
+    m.pageEnd && !m.scrollToEnd ? events.findIndex((e) => e.id === m.pageEnd) + 1 : events.length
+  if (!end) end = events.length
+  if (id) {
+    const i = events.findIndex((e) => e.id === id)
+    if (i >= 0 && (i < end - pageSize || i >= end))
+      end = Math.min(events.length, Math.max(pageSize, i + pageSize - 4))
+  }
+  const start = Math.max(0, end - pageSize)
+  m.pageEnd = end < events.length ? events[end - 1]?.id : null
+  return { visible: events.slice(start, end), start, end }
+}
