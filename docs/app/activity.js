@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { h, div, row, btn, fine, p, age, face, strong, sub, title, icon } from './dom.js'
-import { activeThreads } from './conversations.js'
 import { languageName } from './translations.js'
 import { due } from './reviews.js'
 
@@ -177,9 +176,7 @@ export function activity(a, m) {
         else prefs.seenActivity.add(item.id)
       }
     })
-  const unread = [...activeThreads(s).values()].filter(
-    (t) => t.unread && !t.others.some((id) => s.prefs.muted.has(id) || v.pause(id)),
-  ).length
+  const unread = a.unread.length
   const checks = [...(s.net.edges.get(a.me) ?? [])].filter(
     (id) => v.linked(id) && due(a, id),
   ).length

@@ -24,6 +24,7 @@ import { deviceDelta, checkAudience } from '../protocol/audience.js'
 import { maxVoiceMs } from '../protocol/mail.js'
 import { recordingType, recordNote, privatePhoto } from './capture.js'
 import { displayNames } from './conversations.js'
+import { webText } from './web-links.js'
 
 const isVoice = (data) => data.mode === 'voice'
 const seconds = (ms) => Math.ceil(ms / 1000) + 's'
@@ -111,7 +112,7 @@ export function attachmentLine(data, signal) {
     'privateMedia',
     fine(voice ? seconds(data.duration) + ' · Voice note' : data.alt),
     toggle,
-    data.text && p(data.text),
+    data.text && p(webText(data.text)),
   )
 }
 function recorder(a, m, signal) {

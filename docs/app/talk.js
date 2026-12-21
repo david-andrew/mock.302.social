@@ -32,8 +32,9 @@ import { callActions } from './call-view.js'
 import { draftRows, draftStamp, draftChoices } from './drafts.js'
 import { chatDevices } from './audience.js'
 import { attachmentLine, messageSummary } from './attachments.js'
+import { webText } from './web-links.js'
 import {
-  activeThreads,
+  unreadLabel,
   threadOf,
   displayNames,
   readLine,
@@ -60,6 +61,7 @@ function preview(a, t) {
   const name = displayNames(s, t.others)
   const groupLabel = t.draft?.group || name
   const header = strong(groupLabel)
+  const participants = t.group && fine(t.members.length + ' people · ' + name)
   const detail = fine(
     t.conflict
       ? 'Review drafts from different devices'
@@ -77,8 +79,17 @@ function preview(a, t) {
   const button = btn(
     [
       t.group ? div('groupFace', icon('UsersRound')) : face(s, t.others[0], 46),
-      div('threadPreview', header, detail),
-      div('threadTime', date, t.unread && h('span', { class: 'newDot', 'aria-label': 'Unread' })),
+      div('threadPreview', header, participants, detail),
+      div(
+        'threadTime',
+        date,
+        !!t.unread.length &&
+          h(
+            'span',
+            { class: 'unreadCount', 'aria-hidden': 'true' },
+            t.unread.length > 99 ? '99+' : t.unread.length,
+          ),
+      ),
     ],
     () =>
       a.show('chat', {
@@ -87,7 +98,10 @@ function preview(a, t) {
       }),
     'openChat',
     null,
-    { 'aria-label': t.group ? 'Open group with ' + name : 'Message ' + name },
+    {
+      'aria-label': t.group ? 'Open group with ' + name : 'Message ' + name,
+      'aria-description': t.unread.length ? unreadLabel(t.unread.length) : null,
+    },
   )
   if (t.latest && a.v.pause(t.latest.author) && !t.draft) {
     detail.textContent = 'Preview paused · Open to read'
@@ -111,7 +125,7 @@ function preview(a, t) {
 export function inbox(a) {
   const { s } = a
   const people = peopleFor(s)
-  const threads = [...activeThreads(s).values()].sort(
+  const threads = [...a.threads.values()].sort(
     (x, y) => (y.latest?.time ?? 0) - (x.latest?.time ?? 0),
   )
   const limit = a.messageLimit ?? 20
@@ -196,8 +210,14 @@ export function inbox(a) {
 }
 export function newGroup(a, m) {
   const { s, me } = a
+  const adding = !!m.expand
+  if (adding && !s.canChat(m.members))
+    return stack(
+      title('Add people'),
+      warn('Check your links. The original group can no longer reach everyone.'),
+    )
   const selection = (m.selection ??= new Set((m.members ?? []).filter((id) => id !== me)))
-  const people = peopleFor(s)
+  const people = peopleFor(s).filter((id) => !adding || !m.members.includes(id))
   const search = input('filter', 'Find people', {
     type: 'search',
     'aria-label': 'Find group members',
@@ -206,35 +226,59 @@ export function newGroup(a, m) {
   const list = div('groupPicker')
   const status = h('small', { 'aria-live': 'polite' })
   const count = h('div', { class: 'selectedPeople' })
-  const open = submit('Start conversation', 'ArrowRight')
+  const open = submit(adding ? 'Continue with this group' : 'Start conversation', 'ArrowRight')
+  const explain = h('p', { class: 'notice' })
+  const groupName = label(
+    'Group name (optional)',
+    input('group', 'For example, Sunday walkers', {
+      maxlength: 64,
+      value: m.group ?? '',
+      oninput: (e) => {
+        m.group = e.target.value
+      },
+    }),
+  )
   const render = () => {
     count.replaceChildren(
-      ...[...selection].map((id) =>
-        btn(
-          [s.person(id)?.name ?? 'Unavailable', icon('X')],
-          () => {
-            selection.delete(id)
-            render()
-          },
-          'chosen',
-          null,
-          { 'aria-label': 'Remove ' + s.person(id)?.name },
+      ...[...selection]
+        .filter((id) => !adding || !m.members.includes(id))
+        .map((id) =>
+          btn(
+            [s.person(id)?.name ?? 'Unavailable', icon('X')],
+            () => {
+              selection.delete(id)
+              render()
+            },
+            'chosen',
+            null,
+            { 'aria-label': 'Remove ' + s.person(id)?.name },
+          ),
         ),
-      ),
     )
     const members = [me, ...selection]
-    const valid = selection.size >= 2 && selection.size < maxMembers && s.canChat(members)
+    const waiting = adding && members.length === m.members.length
+    const valid =
+      !waiting && selection.size >= 2 && selection.size < maxMembers && s.canChat(members)
+    const known = valid && a.threads.get(conversationId(members))
     open.disabled = !valid
+    if (adding) {
+      explain.textContent = known
+        ? 'You already have a conversation with these people. Open it to see its own history and drafts.'
+        : 'Your earlier chat stays separate. New people won’t receive its messages or drafts. Everyone here will see the group name when you send your first message.'
+      groupName.hidden = !!known
+    }
     status.textContent =
       members.length +
       ' of ' +
       maxMembers +
       ' people, including you. ' +
-      (selection.size < 2
-        ? 'Choose at least two others.'
-        : !valid
-          ? 'Everyone needs a path to everyone else.'
-          : 'Everyone can reach each other.')
+      (waiting
+        ? 'Choose someone to add.'
+        : selection.size < 2
+          ? 'Choose at least two others.'
+          : !valid
+            ? 'Everyone needs a path to everyone else.'
+            : 'Everyone can reach each other.')
     const shown = people.filter((id) =>
       s
         .person(id)
@@ -275,7 +319,14 @@ export function newGroup(a, m) {
           'text',
         ),
       )
-    if (!shown.length) list.append(fine('No matching people in your network.'))
+    if (!shown.length)
+      list.append(
+        fine(
+          adding && !people.length
+            ? 'Everyone you can reach is here. Link up with another friend to include them.'
+            : 'No matching people in your network.',
+        ),
+      )
   }
   search.oninput = (e) => {
     m.query = e.target.value
@@ -284,22 +335,38 @@ export function newGroup(a, m) {
   }
   render()
   return stack(
-    title('New group'),
-    p(
-      'Choose who can read and reply. If this group has talked before, you’ll return to its conversation. Other groups keep their own history.',
-    ),
+    title(adding ? 'Add people' : 'New group'),
+    adding
+      ? [
+          fine(
+            'The new group includes ' +
+              new Intl.ListFormat('en').format([
+                'you',
+                ...m.members.filter((id) => id !== me).map((id) => s.person(id).name),
+              ]) +
+              '.',
+          ),
+          explain,
+        ]
+      : p(
+          'Choose who can read and reply. If this group has talked before, you’ll return to its conversation. Other groups keep their own history.',
+        ),
     form(
       (d) => {
         const members = roster([me, ...selection])
-        if (members.length < 3 || !s.canChat(members))
+        if (
+          members.length < 3 ||
+          !s.canChat(members) ||
+          (adding &&
+            (members.length <= m.members.length ||
+              m.members.some((id) => !members.includes(id)) ||
+              !s.canChat(m.members)))
+        )
           throw Error('Check that everyone can still reach each other.')
-        const group = d.get('group').trim()
+        const group = adding && a.threads.has(conversationId(members)) ? '' : d.get('group').trim()
         a.show('chat', { members, group })
       },
-      label(
-        'Group name (optional)',
-        input('group', 'For example, Sunday walkers', { maxlength: 64 }),
-      ),
+      groupName,
       fine('The name is encrypted. People who receive network history can see the participants.'),
       search,
       count,
@@ -310,12 +377,53 @@ export function newGroup(a, m) {
   )
 }
 
-function markRead(s, m, id, time) {
-  if (time && (s.prefs.read.get(id) ?? 0) < time && m.mark !== time) {
-    m.mark = time
+// Seeing a message is a private preference. Never mark an entire conversation
+// from its newest timestamp. Older messages may arrive after a second device
+// syncs, or still be waiting above the fold.
+function reading(a, m, signal, thread) {
+  const { s } = a
+  if (!thread?.unread.length) return
+  const pending = new Set(thread.unread.map((e) => e.id))
+  const visible = new Set()
+  const lines = new Map()
+  let timer
+  function save() {
+    clearTimeout(timer)
+    if (document.hidden || signal.aborted || a.modal !== m || !s.canChat(m.members)) return
+    const ids = [...visible].filter((id) => pending.has(id))
+    if (!ids.length) return
+    for (const id of ids) pending.delete(id)
     void s
-      .changePreferences((prefs) => prefs.read.set(id, Math.max(prefs.read.get(id) ?? 0, time)))
-      .catch(() => {})
+      .changePreferences((prefs) => {
+        if (!s.canChat(m.members)) return
+        for (const id of ids) prefs.seenActivity.add(id)
+      })
+      .catch(() => {
+        for (const id of ids) pending.add(id)
+      })
+  }
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const id = lines.get(entry.target)
+      if (entry.isIntersecting && entry.intersectionRect.height > 0) visible.add(id)
+      else visible.delete(id)
+    }
+    clearTimeout(timer)
+    timer = setTimeout(save, 120)
+  })
+  signal.addEventListener(
+    'abort',
+    () => {
+      observer.disconnect()
+      clearTimeout(timer)
+    },
+    { once: true },
+  )
+  document.addEventListener('visibilitychange', save, { signal })
+  return (line, id) => {
+    if (!pending.has(id)) return
+    lines.set(line, id)
+    observer.observe(line)
   }
 }
 function initDraft(a, m, id) {
@@ -467,7 +575,7 @@ function replyTo(a, m, e, data) {
   a.renderModal(true)
   a.dialog.querySelector('[name=text]')?.focus()
 }
-function bubble(a, m, signal, body, e) {
+function bubble(a, m, signal, body, e, observe) {
   const { s } = a
   const mine = e.author === a.me
   const name = mine ? 'You' : s.person(e.author).name
@@ -476,8 +584,9 @@ function bubble(a, m, signal, body, e) {
     fine(name + ' · ' + stamp(e)),
     p('Opening…'),
   )
+  line.dataset.entry = e.id
   body.append(line)
-  void readLine(s, e)
+  return readLine(s, e)
     .then((data) => {
       if (signal.aborted || !stillHere(line, s, m.members)) return
       if (data.group && e === m.last && !m.draft.group) {
@@ -506,7 +615,7 @@ function bubble(a, m, signal, body, e) {
               'text',
               'BookOpen',
             ),
-            p(data.text),
+            p(webText(data.text)),
             btn(
               'Save a text copy',
               () =>
@@ -521,7 +630,7 @@ function bubble(a, m, signal, body, e) {
             fine('A downloaded copy is plain text.'),
           )
         : data.mode === 'message'
-          ? p(data.text)
+          ? p(webText(data.text))
           : attachmentLine(data, signal)
       const action = btn('Reply', () => replyTo(a, m, e, data), 'replyAction', 'Reply')
       const saved = mine && copyStatus(a, e, signal)
@@ -531,7 +640,7 @@ function bubble(a, m, signal, body, e) {
         content,
         ...(saved ? [saved] : []),
       )
-      if (m.scrollToEnd) body.scrollTop = body.scrollHeight
+      observe?.(line, e.id)
     })
     .catch(() => {
       if (!signal.aborted)
@@ -539,6 +648,55 @@ function bubble(a, m, signal, body, e) {
           fine('Can’t open this entry. Older messages may need a sync from the original device.'),
         )
     })
+}
+// Capture only an ID and an offset. A new message, a changed audience, or a
+// return from a letter can replace every visible line in one render.
+function showMessages(a, m, signal, thread, body, visible) {
+  const observe = reading(a, m, signal, thread)
+  if (m.firstNew === undefined)
+    m.firstNew = thread?.unread.find((e) => visible.includes(e))?.id ?? null
+  const loaded = visible.map((e) => {
+    if (e.id === m.firstNew) body.append(div('unreadBoundary', 'New messages'))
+    return bubble(a, m, signal, body, e, observe)
+  })
+  const forced = m.scrollToEnd
+  delete m.scrollToEnd
+  let moved = false
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown'])
+    body.addEventListener(
+      type,
+      () => {
+        moved = true
+      },
+      { signal, passive: true },
+    )
+  const top = () => body.getBoundingClientRect().top
+  signal.addEventListener(
+    'abort',
+    () => {
+      if (!body.isConnected) return
+      const y = top()
+      const anchor = [...body.querySelectorAll('[data-entry]')].find(
+        (el) => el.getBoundingClientRect().bottom > y,
+      )
+      m.position = anchor && {
+        id: anchor.dataset.entry,
+        offset: anchor.getBoundingClientRect().top - y,
+        end: body.scrollHeight - body.clientHeight - body.scrollTop < 6,
+      }
+    },
+    { once: true },
+  )
+  void Promise.all(loaded).then(() => {
+    if (moved || signal.aborted || !body.isConnected) return
+    const prior = m.position
+    const anchor = prior
+      ? body.querySelector('[data-entry="' + CSS.escape(prior.id) + '"]')
+      : body.querySelector('.unreadBoundary')
+    if (forced === false) body.scrollTop = 0
+    else if (forced === true || prior?.end || !anchor) body.scrollTop = body.scrollHeight
+    else body.scrollTop += anchor.getBoundingClientRect().top - top() - (prior?.offset ?? 0)
+  })
 }
 function composer(a, m, id, access) {
   const { s } = a
@@ -724,14 +882,13 @@ export function chat(a, m, signal) {
   m.keep = () =>
     s.canChat(members) && (m.sending || (s.net.tip === tip && (m.dirty || m.saving || !m.stale())))
   m.openLetters ??= new Set()
-  m.scrollToEnd ??= true
   m.heading = title(m.draft.group || names)
   const body = div('bubbles')
   body.setAttribute('role', 'log')
   body.setAttribute('aria-label', 'Conversation')
   const limit = m.limit ?? 40
-  for (const e of events.slice(-limit)) bubble(a, m, signal, body, e)
-  markRead(s, m, id, m.last?.time)
+  const visible = events.slice(-limit)
+  showMessages(a, m, signal, thread, body, visible)
   return div(
     'stack chatPane',
     m.heading,
@@ -741,6 +898,13 @@ export function chat(a, m, signal) {
         { class: 'chatMembers' },
         h('summary', null, icon('UsersRound'), members.length + ' people · ' + names),
         others.map((id) => person(a, id)),
+        members.length < maxMembers &&
+          btn(
+            'Add people',
+            () => a.show('newGroup', { members, group: m.draft.group, expand: true }),
+            'secondary compact',
+            'UserRoundPlus',
+          ),
         btn(
           'Choose a different group',
           () => a.show('newGroup', { members }),
@@ -798,7 +962,7 @@ export function letterView(a, m, signal) {
       pane.replaceChildren(
         title(data.subject),
         fine(author + ' · ' + stamp(event)),
-        h('p', { class: 'fullLetter' }, data.text),
+        h('p', { class: 'fullLetter' }, webText(data.text)),
         btn(
           'Reply',
           () => {

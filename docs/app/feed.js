@@ -29,6 +29,8 @@ import {
   link,
 } from './dom.js'
 import { photo } from './capture.js'
+import { webText } from './web-links.js'
+import { unreadLabel, displayNames } from './conversations.js'
 import { translationLink, translationMatches } from './translations.js'
 import { subscriptions } from './authors.js'
 import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
@@ -102,6 +104,58 @@ export function topics(a) {
         )
       : p('Topics appear here as people post.'),
     btn(['Topics and places', icon('ChevronRight')], () => a.show('allGuides'), 'text viewGuides'),
+  )
+}
+// A new network can be busy in private long before anyone posts in public.
+function firstConversation(a, people) {
+  const { s, unread } = a
+  const one = unread.length === 1 ? unread[0] : null
+  const total = unread.reduce((n, t) => n + t.unread.length, 0)
+  const single = people.length === 1
+  const direct = single && !s.prefs.muted.has(people[0]) && !a.v.pause(people[0])
+  const message = direct && !a.threads.size
+  const start = !single && !a.threads.size
+  const label = one
+    ? 'Open conversation'
+    : message
+      ? 'Message ' + s.person(people[0]).name
+      : start
+        ? 'Start a group chat'
+        : 'Open Messages'
+  return empty(
+    'MessageCircle',
+    total
+      ? unreadLabel(total)
+      : direct
+        ? 'You’re linked with ' + s.person(people[0]).name
+        : 'Your network is taking shape',
+    one
+      ? 'With ' + displayNames(s, one.others)
+      : total
+        ? 'Across ' + unread.length + ' conversations.'
+        : s.browser
+          ? s.prefs.live
+            ? 'Keep both screens open to catch up. Send a file if you miss each other.'
+            : 'Posts and messages stay on this device until you exchange updates or share live.'
+          : 'No public posts yet. Your shared relay keeps messages for friends who open the app later.',
+    [
+      btn(
+        label,
+        () =>
+          one
+            ? a.show('chat', { members: one.members })
+            : message
+              ? a.show('chat', { id: people[0] })
+              : start
+                ? a.show('newGroup')
+                : a.go('Messages'),
+        'primary',
+        'MessageCircle',
+      ),
+      s.browser &&
+        !s.prefs.live &&
+        btn('Set up live sharing', () => a.show('live'), 'text', 'Radio'),
+    ],
   )
 }
 export function feed(a) {
@@ -214,6 +268,13 @@ export function feed(a) {
     )
   if (!items.length) {
     const fresh = !saved && !q && tab === 'Network'
+    if (fresh && !s.demo && !s.frozen && !s.offline) {
+      const people = [...(s.net.edges.get(s.user) ?? [])].filter((id) => s.canTalk(id))
+      if (people.length) {
+        result.append(firstConversation(a, people))
+        return result
+      }
+    }
     result.append(
       empty(
         saved ? 'Bookmark' : fresh ? 'UsersRound' : 'Search',
@@ -396,7 +457,7 @@ export function post(a, e, expanded = false) {
     'article',
     { class: 'panel post', 'data-post': e.id },
     byline(a, e),
-    expanded || outside
+    expanded || outside || /https?:\/\//iu.test(e.body.text)
       ? pText(e.body.text)
       : h(
           'button',
@@ -414,7 +475,7 @@ export function post(a, e, expanded = false) {
     actions,
   )
 }
-const pText = (text) => h('p', { class: 'postText' }, text)
+const pText = (text) => h('p', { class: 'postText' }, webText(text))
 
 function replyBox(a, m, parent) {
   const editor = editorFor(a, m, 'reply.' + parent.id, { text: '' })
@@ -545,7 +606,7 @@ export function thread(a, m) {
         fine(age(e.time)),
         collapsed && fine('· ' + children.length + ' below'),
       ),
-      !collapsed && p(e.body.text),
+      !collapsed && p(webText(e.body.text)),
     )
     if (!collapsed) {
       const rate = allowed && (e.author === a.me || s.canTalk(e.author))
@@ -797,7 +858,13 @@ export function compose(a, m) {
           parent.query = ''
           a.back()
         } else if (a.modal === m) a.go('Home')
-        toast(a.s.browser ? 'Saved here. Exchange updates to share.' : 'Posted.')
+        toast(
+          !a.s.browser
+            ? 'Posted.'
+            : a.s.prefs.live
+              ? 'Saved here. Live sharing is on.'
+              : 'Saved here. Exchange updates to share.',
+        )
       },
       text,
       image,

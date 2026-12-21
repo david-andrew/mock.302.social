@@ -37,11 +37,22 @@ export function activeThreads(s) {
   for (const thread of all.values()) {
     thread.items.sort((a, b) => a.time - b.time || (a.id > b.id ? 1 : -1))
     thread.latest = thread.items.at(-1)
-    thread.unread = thread.items.some(
-      (e) => e.author !== s.user && e.time > (s.prefs.read.get(thread.id) ?? 0),
+    // Older clients saved a time per conversation. For new arrivals use
+    // exact IDs, so late updates and clocks a few minutes apart still count.
+    const last = s.prefs.read.get(thread.id) ?? 0
+    thread.unread = thread.items.filter(
+      (e) => e.author !== s.user && e.time > last && !s.prefs.seenActivity.has(e.id),
     )
   }
   return all
+}
+export function unreadThreads(s, view, threads) {
+  return [...threads.values()].filter(
+    (t) => t.unread.length && !t.others.some((id) => s.prefs.muted.has(id) || view.pause(id)),
+  )
+}
+export function unreadLabel(n) {
+  return n === 1 ? '1 unread message' : n.toLocaleString() + ' unread messages'
 }
 export function threadOf(s, members) {
   const key = conversationId(members)

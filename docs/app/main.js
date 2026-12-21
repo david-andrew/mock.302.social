@@ -19,6 +19,7 @@ import {
   errorText,
 } from './dom.js'
 import { Session } from './session.js'
+import { activeThreads, unreadThreads, unreadLabel } from './conversations.js'
 import { recovery, checkBackup } from './recovery.js'
 import { delivery, inboxFile } from './carrier.js'
 import { stored } from './store.js'
@@ -251,6 +252,7 @@ class App {
           'operator',
           'relaySettings',
           'recovery',
+          'newGroup',
           'chat',
           'reviewDrafts',
           'attachment',
@@ -428,6 +430,9 @@ class App {
     this.pageLifetime = new AbortController()
     const s = this.s
     this.v = view(s)
+    this.threads = activeThreads(s)
+    this.unread = unreadThreads(s, this.v, this.threads)
+    const count = this.unread.reduce((n, t) => n + t.unread.length, 0)
     this.top.replaceChildren(
       tool('Open search', 'Search', () => this.show('find'), 'icon mobile'),
       btn('Link up', () => this.show('link'), 'secondary linkButton', 'QrCode'),
@@ -443,7 +448,20 @@ class App {
       'nav',
       { 'aria-label': 'Your space' },
       nav.map(([name, symbol]) =>
-        btn(name, () => this.go(name), this.page === name && !this.query ? 'active' : '', symbol),
+        btn(
+          name,
+          () => this.go(name),
+          this.page === name && !this.query ? 'active' : '',
+          symbol,
+          name === 'Messages' && count
+            ? {
+                'aria-label': name,
+                'aria-description': unreadLabel(count),
+                'data-unread': count > 99 ? '99+' : count,
+                title: unreadLabel(count),
+              }
+            : {},
+        ),
       ),
     )
     this.left.replaceChildren(
