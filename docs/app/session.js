@@ -35,6 +35,7 @@ function personal(state = {}) {
     muted: list('muted'),
     hidden: list('hidden'),
     cards: new Map(state.cards ?? []),
+    options: new Map(state.options ?? []),
     live: state.live === true,
   }
 }
@@ -233,6 +234,7 @@ export class Session {
   send(body, as = this.me) {
     return this.serialize(async () => {
       await this.load()
+      if (typeof body === 'function') body = body()
       const wire = await this.net.make(as, body)
       const next = this.net.copy()
       const event = await next.ingest(wire, true)

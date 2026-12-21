@@ -161,6 +161,8 @@ export function settings(a) {
     )
   links.append(
     btn('Edit profile', () => a.show('edit'), '', 'Pencil'),
+    btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
+    btn('Translations', () => a.go('Explore', 'Translations'), '', 'Globe'),
     btn('Network polls', () => a.show('polls'), '', 'ChartNoAxesColumn'),
     btn('Copy public profile key', () => copyText(s.user), '', 'Copy'),
   )

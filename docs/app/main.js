@@ -26,12 +26,16 @@ import { feed, topics, compose, thread, removeDialog } from './feed.js'
 import { network, networkCard, profile, report, cut } from './people.js'
 import { linkUp, transfer } from './link.js'
 import { polls } from './polls.js'
+import { explore } from './explore.js'
+import { debate, idea, related, withdrawPoint } from './consensus.js'
+import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from './translations.js'
 import { inbox, chat, newGroup } from './talk.js'
 
 const nav = [
   ['Home', 'House'],
   ['My network', 'UsersRound'],
   ['Messages', 'MessageCircle'],
+  ['Explore', 'Compass'],
   ['Saved', 'Bookmark'],
   ['Profile', 'UserRound'],
 ]
@@ -52,6 +56,15 @@ const modalViews = {
   post: thread,
   remove: removeDialog,
   polls,
+  debate,
+  idea,
+  related,
+  withdrawPoint,
+  translate,
+  offer,
+  languageDialog,
+  withdrawVersion,
+  suggestAxis,
   chat,
   newGroup,
   photo: (_, m) => h('img', { class: 'largePhoto', src: m.src, alt: m.alt }),
@@ -122,9 +135,18 @@ class App {
       this.render()
       if (
         this.modal &&
-        ['link', 'transfer', 'chat', 'profile', 'post', 'polls', 'settings'].includes(
-          this.modal.kind,
-        )
+        [
+          'link',
+          'transfer',
+          'chat',
+          'profile',
+          'post',
+          'polls',
+          'settings',
+          'debate',
+          'related',
+          'translate',
+        ].includes(this.modal.kind)
       )
         this.renderModal(true)
     })
@@ -138,6 +160,8 @@ class App {
   go(page, tab = 'Network') {
     this.dismiss()
     this.page = page
+    this.exploreQuery = ''
+    this.exploreLimit = 6
     this.tab = tab
     this.offset = 0
     this.query = this.searchField.value = ''
@@ -290,9 +314,11 @@ class App {
         ? network(this)
         : this.page === 'Messages'
           ? inbox(this)
-          : this.page === 'Profile'
-            ? profile(this, { id: this.me })
-            : feed(this)
+          : this.page === 'Explore'
+            ? explore(this)
+            : this.page === 'Profile'
+              ? profile(this, { id: this.me })
+              : feed(this)
     this.main.replaceChildren(...notices, body)
     this.right.replaceChildren(
       networkCard(this),

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Never infer an introduction from a subscription. Only the explicit author's
 // own top-level posts can cross into Following or a saved-post view.
+import { discussions } from '../protocol/consensus.js'
+import { translations } from '../protocol/translations.js'
 export function view(session) {
   const { net, user, following, prefs } = session
   const paths = net.paths(user)
@@ -62,7 +64,14 @@ export function view(session) {
     const n = paths.get(id).length - 1
     return n === 1 ? 'Direct link' : n + ' links away'
   }
+  let debates, languages
   return {
+    get debates() {
+      return (debates ??= discussions(net, user, prefs))
+    },
+    get languages() {
+      return (languages ??= translations(net, user, prefs, this.debates))
+    },
     paths,
     posts,
     available,

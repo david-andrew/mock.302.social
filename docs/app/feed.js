@@ -27,6 +27,7 @@ import {
   download,
   link,
 } from './dom.js'
+import { translationLink } from './translations.js'
 
 const follow = (a, id) =>
   btn(
@@ -262,6 +263,7 @@ export function post(a, e, expanded = false) {
   const count = v.count(e)
   const replyText = count + ' ' + (count === 1 ? 'reply' : 'replies')
   const actions = div('postActions')
+  const extras = div('row wrapRow extras')
   if (!outside && (e.author === a.me || s.canTalk(e.author))) {
     actions.append(vote(a, e, 1), vote(a, e, -1))
     if (!expanded)
@@ -269,6 +271,20 @@ export function post(a, e, expanded = false) {
         btn(replyText, open, '', 'MessageCircle', { 'aria-label': 'Open ' + replyText }),
       )
     else actions.append(fine(replyText))
+    const translated = translationLink(a, e.id, expanded)
+    if (translated) extras.append(translated)
+    const claims =
+      v.debates.attached.get(e.id)?.filter((root) => root.value.type === 'claim' && !root.withdrawn)
+        .length ?? 0
+    if (expanded || claims)
+      extras.append(
+        btn(
+          claims ? 'Consensus · ' + claims : 'Check a claim',
+          () => a.show('related', { id: e.id }),
+          'text',
+          'MessagesSquare',
+        ),
+      )
   } else if (outside) actions.append(fine('Reading only'))
   actions.append(
     btn(null, () => s.toggle('saved', e.id), saved ? 'marked' : '', 'Bookmark', {
@@ -291,6 +307,7 @@ export function post(a, e, expanded = false) {
         'picture',
       ),
     tag(a, e.body),
+    !!extras.childElementCount && extras,
     actions,
   )
 }
@@ -407,6 +424,8 @@ export function thread(a, m) {
               'Reply',
             ),
           e.author === a.me && btn('Remove', () => a.show('remove', { id: e.id }), 'subtle'),
+          rate && translationLink(a, e.id, true),
+          rate && btn('Check a claim', () => a.show('related', { id: e.id }), 'subtle'),
         ),
       )
       if (m.reply === e.id && rate) comment.append(replyBox(a, m, e))

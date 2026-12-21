@@ -293,7 +293,12 @@ function concerns(a, id) {
       person(
         a,
         r.author,
-        null,
+        a.v.debates.reports.has(r.author + '/' + id) &&
+          btn(
+            'Review together',
+            () => a.show('debate', { id: a.v.debates.reports.get(r.author + '/' + id).id }),
+            'secondary compact',
+          ),
         r.reason +
           ' · ' +
           (r.weight
@@ -302,7 +307,9 @@ function concerns(a, id) {
       ),
     ),
     fine(
-      'Closer reports weigh more. Each first link can count only once. Shared routes and coordinated claims can mislead. Check with someone you trust.',
+      id === me
+        ? 'You can respond to each report. No ratings are calculated through the person under review.'
+        : 'Closer reports weigh more. Each first link can count only once. Shared routes and coordinated claims can mislead. Check with someone you trust.',
     ),
   )
 }
@@ -376,6 +383,17 @@ export function profile(a, m, signal) {
       ),
     ),
     user.bio && p(user.bio),
+    !outside &&
+      a.v.languages.credits.has(id) &&
+      fine(
+        'Readers thanked ' +
+          (own ? 'you' : user.name) +
+          ' for ' +
+          a.v.languages.credits.get(id).size +
+          ' distinct ' +
+          (a.v.languages.credits.get(id).size === 1 ? 'translation' : 'translations') +
+          ' in your network.',
+      ),
     h(
       'details',
       { class: 'profileCode' },
@@ -387,6 +405,8 @@ export function profile(a, m, signal) {
     ),
   )
   if (own) {
+    const aboutYou = concerns(a, id)
+    if (aboutYou) summary.append(aboutYou)
     summary.append(
       btn('Edit profile', () => a.show('edit'), 'secondary', 'Pencil'),
       btn('Account settings', () => a.show('settings'), 'text', 'Settings'),
@@ -414,7 +434,7 @@ export function profile(a, m, signal) {
         if (due(a, id))
           summary.append(
             note(
-              'It’s been a while. Next time you meet, ask if they still use this device and compare codes again.',
+              'It’s been a while. Next time you meet, ask if they still use this device and compare words again.',
             ),
           )
       }

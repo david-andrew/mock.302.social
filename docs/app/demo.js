@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { identity, encrypt } from '../protocol/events.js'
 import { Network } from '../protocol/network.js'
+import { consensus } from '../protocol/consensus.js'
+import { translation } from '../protocol/translations.js'
 
 export const names = [
   'Alex Morgan',
@@ -162,12 +164,14 @@ export async function example() {
       3200,
     ],
   ]
+  const posted = []
   for (const [n, [i, text, topic, place, minutes, scene, alt]] of posts.entries()) {
     const post = await add(
       i,
       { type: 'post', text, topic, place, ...(alt ? { alt } : {}) },
       minutes * mins,
     )
+    posted.push(post.id)
     if (scene) art.set(post.id, 'art/scene' + scene + '.jpg')
     for (const j of [3, 4, 5, 6, 7, 8, 9, 10].slice(0, 8 - (n % 6)))
       if (j !== i) await add(j, { type: 'vote', parent: post.id, value: 1 }, (minutes - 1) * mins)
@@ -231,5 +235,127 @@ export async function example() {
     { type: 'post', topic: 'Garden', place: '', text: 'The first lemons of the season are here.' },
     16 * mins,
   )
+  const claim = (i, value, minutes) => add(i, consensus.event(value), minutes * mins)
+  const vote = (i, point, position) =>
+    claim(i, { type: 'stance', point: point.id, position, revision: 1 }, 1)
+  const reading = await claim(
+    7,
+    {
+      type: 'claim',
+      text: 'The upstairs reading room stays open until 8 on weekdays.',
+      target: posted[7],
+      source: 'The weekly schedule by the entrance.',
+    },
+    130,
+  )
+  const exception = await claim(
+    3,
+    {
+      type: 'point',
+      relation: 'challenge',
+      parent: reading.id,
+      text: 'It closes at 5 on Fridays. I arrived at 5:30 last Friday and the stairs were roped off.',
+      source: 'Friday’s notice at the foot of the stairs.',
+    },
+    106,
+  )
+  await claim(
+    6,
+    {
+      type: 'point',
+      relation: 'steelman',
+      parent: exception.id,
+      text: 'There may be two schedules here. The building stays open later than the upstairs room.',
+    },
+    95,
+  )
+  await claim(
+    2,
+    {
+      type: 'point',
+      relation: 'support',
+      parent: reading.id,
+      text: 'I stayed until 8 twice this week, on Tuesday and Thursday.',
+    },
+    88,
+  )
+  await claim(
+    1,
+    {
+      type: 'point',
+      relation: 'alternative',
+      parent: reading.id,
+      text: 'A narrower claim we can check is whether the room stays open until 8 Monday through Thursday.',
+    },
+    80,
+  )
+  const repair = await claim(
+    2,
+    {
+      type: 'claim',
+      target: posted[1],
+      text: 'Taking walk-ins alongside bookings would make the repair café easier to use.',
+      source: 'Last month, several people left when they saw a full sign-up sheet.',
+    },
+    21,
+  )
+  await claim(
+    9,
+    {
+      type: 'point',
+      relation: 'challenge',
+      parent: repair.id,
+      text: 'People on a lunch break need to know when a repair will start. Could we reserve half the slots?',
+    },
+    18,
+  )
+  for (const [p, agree, unsure, disagree] of [
+    [reading, [2, 4], [9], [1, 6]],
+    [exception, [1, 2, 4, 9], [5], []],
+    [repair, [1, 4, 6, 9], [7], [3]],
+  ]) {
+    for (const [position, group] of [
+      ['agree', agree],
+      ['unsure', unsure],
+      ['disagree', disagree],
+    ])
+      for (const i of group) await vote(i, p, position)
+  }
+  const trans = (i, value) => add(i, translation.event(value), 2 * mins)
+  for (const [index, language, requesters] of [
+    [0, 'es', [3, 5, 7]],
+    [1, 'fr', [1, 8]],
+    [7, 'zh-Hans', [2]],
+  ]) {
+    for (const i of requesters)
+      await trans(i, {
+        type: 'request',
+        target: posted[index],
+        language,
+        active: true,
+        revision: 1,
+      })
+  }
+  const spanish = await trans(4, {
+    type: 'version',
+    target: posted[0],
+    language: 'es',
+    text: 'Me levanté a las cuatro para ver la primera luz del día en el valle de Yosemite. Durante unos diez minutos tuvimos todo este recodo del río para nosotros solos.',
+  })
+  await trans(5, {
+    type: 'version',
+    target: posted[0],
+    language: 'es',
+    text: 'Madrugué a las cuatro para ver amanecer en el valle de Yosemite. Por unos diez minutos, ese recodo del río fue solo nuestro.',
+    note: 'A more conversational version.',
+  })
+  for (const i of [1, 3])
+    await trans(i, { type: 'thanks', version: spanish.id, active: true, revision: 1 })
+  const axis = await claim(
+    2,
+    { type: 'axis', target: spanish.id, text: 'Keeps the quiet, personal tone' },
+    1,
+  )
+  for (const i of [1, 3, 6]) await vote(i, axis, 'agree')
   return { net, keys, photos, art, me }
 }
