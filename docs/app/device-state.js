@@ -7,7 +7,16 @@ import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
 import { validGuide } from './discovery.js'
 
-const lists = ['saved', 'following', 'muted', 'hidden', 'reviewed', 'pinnedTools']
+const lists = [
+  'saved',
+  'following',
+  'muted',
+  'hidden',
+  'reviewed',
+  'pinnedTools',
+  'watching',
+  'seenActivity',
+]
 const synced = [...lists, 'labels', 'options', 'drafts', 'read', 'cards', 'reminders', 'guides']
 const maps = [
   ...synced.slice(lists.length),

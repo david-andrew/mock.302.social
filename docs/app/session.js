@@ -110,8 +110,8 @@ export class Session {
     this.queue = job.catch(() => {})
     return job
   }
-  notify() {
-    for (const fn of this.listeners) fn()
+  notify(options = {}) {
+    for (const fn of this.listeners) fn(options)
   }
   subscribe(fn) {
     this.listeners.add(fn)
@@ -123,7 +123,7 @@ export class Session {
       output[key] = typeof value === 'boolean' ? value : [...value]
     return output
   }
-  async persist(net, prefs = this.prefs) {
+  async persist(net, prefs = this.prefs, options) {
     if (this.closed) throw Error('This tab is locked.')
     if (!this.demo) {
       const history = await snapshot(this.me, net, this.state(prefs))
@@ -136,15 +136,15 @@ export class Session {
     }
     if (this.net !== net) this.net.replace(net)
     this.prefs = prefs
-    this.notify()
+    this.notify(options)
   }
-  changePreferences(change) {
+  changePreferences(change, options) {
     return this.serialize(async () => {
       await this.readDevice()
       const prefs = personal(this.state())
       await change(prefs)
       versionChanges(this.prefs, prefs, this.me)
-      await this.persist(this.net, prefs)
+      await this.persist(this.net, prefs, options)
     })
   }
   toggle(key, id) {
@@ -167,18 +167,21 @@ export class Session {
     })
   }
   saveAuthor(page, source, refresh = false) {
-    return this.changePreferences(async (prefs) => {
-      const id = page.author
-      if (this.user === id || this.net.blocked(this.user, id))
-        throw Error('Choose another available writer.')
-      if (refresh && (!prefs.following.has(id) || prefs.sources.get(id) !== source))
-        throw Error('Your subscription changed. The update was cancelled.')
-      const checked = await updateAuthor(prefs.cards.get(id), page)
-      if (checked.author !== id) throw Error('This writer changed while you were reading.')
-      prefs.following.add(id)
-      prefs.cards.set(id, checked)
-      if (source) prefs.sources.set(id, source)
-    })
+    return this.changePreferences(
+      async (prefs) => {
+        const id = page.author
+        if (this.user === id || this.net.blocked(this.user, id))
+          throw Error('Choose another available writer.')
+        if (refresh && (!prefs.following.has(id) || prefs.sources.get(id) !== source))
+          throw Error('Your subscription changed. The update was cancelled.')
+        const checked = await updateAuthor(prefs.cards.get(id), page)
+        if (checked.author !== id) throw Error('This writer changed while you were reading.')
+        prefs.following.add(id)
+        prefs.cards.set(id, checked)
+        if (source) prefs.sources.set(id, source)
+      },
+      { revealPosts: true },
+    )
   }
   async readDevice() {
     if (this.demo || this.fresh) return
@@ -391,7 +394,7 @@ export class Session {
       if (!this.browser && records.length)
         throw Error('Sync your public history through the same relay first.')
       const { prefs, changes } = await importPrivate(next, this.me, this.prefs, applicationData)
-      if (records.length || changes) await this.persist(next, prefs)
+      if (records.length || changes) await this.persist(next, prefs, { revealPosts: !expectedSlot })
       return { from, count: records.length + changes }
     })
   }
@@ -471,8 +474,8 @@ export class Session {
         const prefs = personal(this.state())
         prefs.recovery.set('sender', sender)
         prefs.recovery.set('comparison', result)
-        await this.persist(next, prefs)
-      } else if (records.length) await this.persist(next)
+        await this.persist(next, prefs, { revealPosts: true })
+      } else if (records.length) await this.persist(next, undefined, { revealPosts: true })
       return { sender, count: records.length, members: remote.members }
     })
   }
@@ -494,7 +497,7 @@ export class Session {
     await s.send({ type: 'profile', kind: 'person', name, box: me.box, bio: '' })
     return s
   }
-  static async install(approval, password, address = '') {
+  static async install(approval, password, address = '', signal) {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const { me, net, applicationData } = approval
     const relay = relayOrigin(address)
@@ -502,6 +505,7 @@ export class Session {
     const { prefs } = await importPrivate(net, me, s.prefs, applicationData)
     if (relay) await sync(net, relay, net.events.size)
     if (!canSign(net, me)) throw Error('This device no longer has access.')
+    signal?.throwIfAborted()
     approval.confirm()
     s.fresh = true
     await s.persist(net, prefs)

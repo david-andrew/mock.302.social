@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { startPairing, inspectDevice, inspectApproval, maxDeviceFile } from '../protocol/pairing.js'
 import { devicesFor, maxDevices } from '../protocol/devices.js'
+import { receiveApproval, sendApproval } from '../protocol/device-return.js'
+import { service, stun } from './live.js'
 import { Session } from './session.js'
 import { comparison } from './compare.js'
 import { shareTextFile } from './carrier.js'
@@ -26,6 +28,7 @@ import {
   submit,
   toast,
   warn,
+  errorText,
   note,
   icon,
   link,
@@ -134,6 +137,81 @@ export async function newDevice(a, m) {
   m.pending = pending
   a.renderModal()
 }
+
+// A direct return and a file carry exactly the same signed approval.
+// Closing either screen releases the connection, including while waiting.
+function directReturn(a, m, signal) {
+  if (!window.RTCPeerConnection || !window.WebSocket || navigator.onLine === false) return null
+  const sending = !!m.sent
+  const pane = div('stack directReturn')
+  const idle = (error) => {
+    const run = async (data) => {
+      const stop = new AbortController()
+      const cancel = () => stop.abort()
+      const state = h(
+        'span',
+        { role: 'status' },
+        sending ? 'Finding your new device…' : 'Opening a return path…',
+      )
+      pane.replaceChildren(note(state), btn('Cancel transfer', cancel, 'text', 'X'))
+      signal.addEventListener('abort', cancel, { once: true })
+      window.addEventListener('pagehide', cancel, { once: true })
+      const options = {
+        url: service,
+        signal: stop.signal,
+        iceServers: data.get('stun') ? [{ urls: stun }] : [],
+        ready: () => {
+          state.textContent = 'Waiting for your original device. Choose Send directly there.'
+        },
+        connected: () => {
+          state.textContent = sending
+            ? 'Sending your encrypted approval…'
+            : 'Checking your encrypted approval…'
+        },
+      }
+      try {
+        if (sending) {
+          await a.s.refresh()
+          stop.signal.throwIfAborted()
+          if (a.s.frozen) throw Error('This device is currently paused.')
+          await sendApproval(a.s.net, a.s.me, m.grant, m.invite.code, m.sent.file, options)
+          if (!signal.aborted)
+            pane.replaceChildren(
+              note('Approval received. Compare the new words, then finish on your other screen.'),
+            )
+        } else {
+          const approved = await receiveApproval(m.pending, options)
+          if (signal.aborted || stop.signal.aborted) return
+          m.approved = approved
+          a.renderModal()
+        }
+      } catch (e) {
+        if (!signal.aborted) idle(stop.signal.aborted ? null : errorText(e))
+      } finally {
+        signal.removeEventListener('abort', cancel)
+        window.removeEventListener('pagehide', cancel)
+      }
+    }
+    pane.replaceChildren(
+      form(
+        run,
+        error && warn(error),
+        fine(
+          sending
+            ? 'Choose Receive directly on your new device first.'
+            : 'On the same Wi-Fi? Receive the approval without moving a file.',
+        ),
+        fine(
+          'Sloppy helps the devices find each other. It sees your network addresses. Live sharing stays unchanged.',
+        ),
+        check('stun', 'Use Google STUN across networks. It sees my network address.'),
+        submit(sending ? 'Send directly' : 'Receive directly', 'Wifi', 'secondary'),
+      ),
+    )
+  }
+  idle()
+  return pane
+}
 // This runs before opening a profile. Keep pending private keys only in
 // the active welcome dialog. The request QR contains public material only.
 export function enrollment(a, m, newPassphrase) {
@@ -153,6 +231,7 @@ export function enrollment(a, m, newPassphrase) {
       comparison(pending.print, (m.words ??= {}), signal),
       sub('Get your approval'),
       p('After you compare the words, your original device will make an approval. Open it here.'),
+      directReturn(a, m, signal),
       receive(signal, 'approval', async (raw) => {
         const approved = await inspectApproval(raw, pending)
         if (signal.aborted) return
@@ -175,7 +254,7 @@ export function enrollment(a, m, newPassphrase) {
         const address = d.get('relay').trim()
         if (address && !d.get('publish'))
           throw Error('Confirm the relay address on your original device.')
-        const session = await Session.install(approved, d.get('password'), address)
+        const session = await Session.install(approved, d.get('password'), address, signal)
         if (signal.aborted) return session.close()
         a.open(session)
         toast('Device linked. You can sync again in Settings → Devices.')
@@ -308,21 +387,74 @@ export function addDevice(a, m, signal) {
   const { s } = a
   if (!s.primary || s.frozen)
     return stack(title('Add device'), warn('Use your original device to add another.'))
-  if (m.sent)
+  if (m.grant) {
+    const active = () => s.net.devices.get(m.grant)?.state === 'active'
+    const current = () => !s.frozen && active() && m.invite.request.until > Date.now()
+    const remove = btn(
+      'Remove unfinished device',
+      () => a.show('removeDevice', { slot: m.grant, setup: true }),
+      'text danger',
+      'Trash2',
+    )
+    if (!current())
+      return stack(
+        title('Approval unavailable'),
+        warn(
+          active()
+            ? 'This request expired. The device still has access. Remove it here if you didn’t finish.'
+            : 'This device no longer has access.',
+        ),
+        active() && remove,
+        btn('Back to devices', () => a.back(), 'secondary'),
+      )
+    const checkStatus = () => {
+      if (!current() && !signal.aborted) a.renderModal()
+    }
+    const watch = s.subscribe(checkStatus)
+    const expiry = setTimeout(checkStatus, m.invite.request.until - Date.now() + 10)
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(expiry)
+        watch()
+      },
+      { once: true },
+    )
+    if (!m.sent)
+      return stack(
+        title('Device approved'),
+        warn(
+          'This device has permission, but its transfer isn’t ready. Remove the device if you don’t finish.',
+        ),
+        m.problem && p(m.problem),
+        btn(
+          'Try without older messages',
+          async () => {
+            m.sent = await s.privateUpdate(m.grant, { request: m.invite.code, history: false })
+            if (!signal.aborted) a.renderModal()
+          },
+          'secondary',
+          'RefreshCw',
+        ),
+        remove,
+      )
     return stack(
       title('Open this approval on your new device'),
       until(m.invite.request),
       p(
-        'Transfer this file to your new device. Check that these new words match there before finishing.',
+        'Send this approval directly or transfer the file. Check that these new words match there before finishing.',
       ),
       comparison(m.sent.print, (m.words ??= {}), signal),
+      directReturn(a, m, signal),
       showCode(m.sent.file, 'Approval'),
       !s.browser && note('For automatic updates, enter ' + s.base + ' on the new device.'),
       fine(
-        'Already authorized. If you don’t finish linking, remove this device from Settings → Devices.',
+        'This device has permission. Cancelling the transfer keeps that permission in place. If you don’t finish, remove it here or in Settings → Devices.',
       ),
       btn('Done', () => a.back(), 'primary', 'Check'),
+      remove,
     )
+  }
   if (!m.invite)
     return stack(
       title('Add device'),
@@ -356,12 +488,26 @@ export function addDevice(a, m, signal) {
         if (!d.get('matches')) throw Error('Compare the words first.')
         const label = d.get('label').trim()
         if (!label || invalidLabel(label)) throw Error('Choose a short name for this device.')
-        m.grant ??= await s.grant(m.invite, label)
-        m.sent = await s.privateUpdate(m.grant, {
-          request: m.invite.code,
-          history: !!d.get('history'),
-        })
+        try {
+          m.grant = await s.grant(m.invite, label)
+          if (!signal.aborted)
+            m.sent = await s.privateUpdate(m.grant, {
+              request: m.invite.code,
+              history: !!d.get('history'),
+            })
+        } catch (e) {
+          m.grant ??= devicesFor(s.net, s.user).find(
+            (d) =>
+              d.key === m.invite.request.key &&
+              d.box === m.invite.request.box &&
+              d.state === 'active',
+          )?.grant
+          if (!m.grant) throw e
+          m.problem = errorText(e)
+        }
         if (a.modal === m) a.renderModal()
+        else if (!s.closed)
+          toast('Device approved. Remove it under Settings → Devices if you didn’t finish.')
       },
       compareStep(m, signal, m.invite.print, approve),
       label(
@@ -440,7 +586,14 @@ export function removeDevice(a, m) {
         'Send the new public history to your contacts and other devices. They can enforce the removal once they receive it.',
       ),
       s.browser && btn('Exchange updates', () => a.show('transfer'), 'primary', 'RefreshCw'),
-      btn('Done', () => a.back(), 'text'),
+      btn(
+        'Done',
+        () => {
+          a.back()
+          if (m.setup && a.modal?.kind === 'addDevice') a.back()
+        },
+        'text',
+      ),
     )
   return stack(
     title('Remove ' + deviceName(s, m.slot) + '?'),

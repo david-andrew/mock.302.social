@@ -37,8 +37,9 @@ import {
   forgetDialog,
   changePassphrase,
 } from './account.js'
-import { feed, topics, compose, thread, removeDialog } from './feed.js'
+import { feed, topics, compose, thread, removeDialog, readingPosition } from './feed.js'
 import { guide, allGuides } from './guides.js'
+import { activity } from './activity.js'
 import {
   writer,
   writerSource,
@@ -107,6 +108,7 @@ const modalViews = {
   post: thread,
   guide,
   allGuides,
+  activity,
   remove: removeDialog,
   polls,
   makeList,
@@ -208,8 +210,11 @@ class App {
       const label = this.main.querySelector('.liveSummary')
       if (label) label.textContent = sharingLabel(this.live)
     })
-    this.unsubscribe = s.subscribe(() => {
+    this.unsubscribe = s.subscribe(({ revealPosts }) => {
+      if (revealPosts) this.reading = null
+      const restore = !this.modal ? readingPosition(this.main) : null
       this.render()
+      restore?.()
       if (
         this.modal &&
         !this.modal.keep?.() &&
@@ -227,6 +232,7 @@ class App {
           'post',
           'guide',
           'allGuides',
+          'activity',
           'polls',
           'sharedList',
           'myEntries',
@@ -253,6 +259,8 @@ class App {
   }
   go(page, tab = 'Network') {
     this.dismiss()
+    this.reading = null
+    this.waitingPosts = 0
     this.page = page
     this.exploreQuery = ''
     this.exploreLimit = 6
@@ -265,6 +273,8 @@ class App {
   }
   search(query) {
     this.dismiss()
+    this.reading = null
+    this.waitingPosts = 0
     this.page = 'Home'
     this.query = this.searchField.value = query
     this.offset = 0

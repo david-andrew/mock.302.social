@@ -31,6 +31,32 @@ import { translationLink } from './translations.js'
 import { subscriptions } from './authors.js'
 import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
 import { guideKey, replyContext, fold } from './discovery.js'
+import { watchDiscussion, catchUpButton, readingWindow } from './activity.js'
+
+// The DOM is replaced on an incoming update. Keep the visible post in
+// place and restore a focused action only if that action still exists.
+export function readingPosition(main) {
+  const cards = main.querySelectorAll('.feed article[data-post]')
+  if (!cards.length) return null
+  const active = document.activeElement
+  const focused = active.closest('article[data-post]')
+  const action = active.dataset.action
+  const anchor =
+    window.scrollY > 0 && [...cards].find((card) => card.getBoundingClientRect().bottom > 90)
+  const top = anchor && anchor.getBoundingClientRect().top
+  const find = (card) =>
+    main.querySelector('article[data-post="' + CSS.escape(card.dataset.post) + '"]')
+  return () => {
+    if (action && focused && active !== document.activeElement && !active.isConnected)
+      find(focused)
+        ?.querySelector('[data-action="' + CSS.escape(action) + '"]')
+        ?.focus({ preventScroll: true })
+    if (anchor) {
+      const next = find(anchor)
+      if (next) window.scrollBy(0, next.getBoundingClientRect().top - top)
+    }
+  }
+}
 
 const follow = (a, id) =>
   btn(
@@ -74,7 +100,12 @@ export function feed(a) {
   const q = a.query.trim()
   const saved = a.page === 'Saved'
   const tab = saved ? 'Saved' : q ? 'Search' : a.tab
-  const items = a.v.results(tab, q)
+  const entries = a.v.results(tab, q)
+  const home = !q && !saved
+  const held = home ? readingWindow(a.reading, entries, ({ post }) => post.id) : null
+  const items = held?.items ?? entries
+  a.reading = held?.ids
+  a.waitingPosts = held?.waiting ?? 0
   const result = div('feed')
   const heading = q ? 'Search results' : saved ? 'Saved posts' : 'Your feed'
   const sort = btn(
@@ -88,7 +119,9 @@ export function feed(a) {
     'ArrowUpDown',
     { 'aria-label': 'Change order, ' + (a.latestFirst ? 'latest first' : 'oldest first') },
   )
-  result.append(div('feedHead', h('h1', null, heading), sort))
+  result.append(
+    div('feedHead', h('h1', null, heading), row(home && catchUpButton(a, a.waitingPosts), sort)),
+  )
   if (saved) result.append(savedGuides(a))
   if (q)
     result.append(
@@ -239,7 +272,9 @@ export function feed(a) {
             'secondary',
             'ChevronRight',
           )
-        : fine('You’re all caught up.'),
+        : a.waitingPosts
+          ? btn('Show new posts', () => a.go('Home', a.tab), 'secondary', 'RefreshCw')
+          : fine('You’re all caught up.'),
     ),
   )
   return result
@@ -268,7 +303,7 @@ function vote(a, e, value) {
     () => a.s.send({ type: 'vote', parent: e.id, value: active ? 0 : value }),
     active ? 'liked' : '',
     value > 0 ? 'ArrowUp' : 'ArrowDown',
-    { 'aria-label': name, title: name, 'aria-pressed': String(active) },
+    { 'aria-label': name, title: name, 'aria-pressed': String(active), 'data-action': name },
   )
 }
 function byline(a, e) {
@@ -312,11 +347,15 @@ export function post(a, e, expanded = false) {
     actions.append(vote(a, e, 1), vote(a, e, -1))
     if (!expanded)
       actions.append(
-        btn(replyText, open, '', 'MessageCircle', { 'aria-label': 'Open ' + replyText }),
+        btn(replyText, open, '', 'MessageCircle', {
+          'aria-label': 'Open ' + replyText,
+          'data-action': 'replies',
+        }),
       )
     else actions.append(fine(replyText))
     const translated = translationLink(a, e.id, expanded)
     if (translated) extras.append(translated)
+    if (expanded) extras.append(watchDiscussion(a, e))
     const claims =
       v.debates.attached.get(e.id)?.filter((root) => root.value.type === 'claim' && !root.withdrawn)
         .length ?? 0
@@ -333,17 +372,22 @@ export function post(a, e, expanded = false) {
   actions.append(
     btn(null, () => s.toggle('saved', e.id), saved ? 'marked' : '', 'Bookmark', {
       'aria-label': saved ? 'Remove bookmark' : 'Bookmark',
+      'data-action': 'bookmark',
       'aria-pressed': String(saved),
       title: saved ? 'Remove bookmark' : 'Bookmark',
     }),
   )
   return h(
     'article',
-    { class: 'panel post' },
+    { class: 'panel post', 'data-post': e.id },
     byline(a, e),
     expanded || outside
       ? pText(e.body.text)
-      : h('button', { class: 'postText openPost', type: 'button', onclick: open }, e.body.text),
+      : h(
+          'button',
+          { class: 'postText openPost', type: 'button', onclick: open, 'data-action': 'open' },
+          e.body.text,
+        ),
     image &&
       btn(
         h('img', { src: image, alt: e.body.alt || 'Post photo', loading: 'lazy' }),
@@ -428,7 +472,7 @@ export function thread(a, m) {
       ),
     focus
       ? row(
-          sub('Matching reply'),
+          sub(m.fromActivity ? 'Reply' : 'Matching reply'),
           btn(
             'Show all replies',
             () => {

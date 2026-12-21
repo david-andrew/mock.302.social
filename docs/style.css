@@ -2655,6 +2655,10 @@ button:disabled {
 .deviceScanner > button { width: 100%; }
 .deviceInput .localSetup form, .exchange textarea { margin-top: 12px; }
 .deviceInput textarea, .exchange textarea { overflow-wrap: anywhere; }
+.directReturn { padding: 15px; background: #f5f8f5; border-radius: 15px; }
+.directReturn form { gap: 10px; }
+.directReturn .consent { margin: 2px 0; font-size: 13px; }
+.directReturn .notice { padding: 0; }
 
 /* Conversations, from a one-line note to a letter */
 .threadList { padding: 5px 18px; min-width: 0; }
@@ -2947,3 +2951,27 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .matchedReply > .row, .matchedReply .ratings { flex-wrap: wrap; }
 .parentReply { margin-top: 0; overflow-wrap: anywhere; }
 .parentReply p { margin: 6px 0 0; white-space: pre-wrap; }
+
+.feedHead > .row { gap: 16px; }
+.catchUp { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-size: 14px; font-weight: 650; }
+.catchUp svg { width: 18px; height: 18px; }
+.catchUp small { color: inherit; font-size: 13px; }
+.activity .tabs { margin: 0; }
+.activityCard { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; border-top: 1px solid var(--line); text-align: left; padding: 14px 0 0; overflow-wrap: anywhere; }
+.activityCard .row, .activity .pager { flex-wrap: wrap; }
+.activityCard .row > small { font-size: 13px; }
+.activityCard > span { font-size: 14px; color: var(--muted); font-weight: 490; }
+.activityCard .excerpt { color: var(--ink); font-size: 16px; line-height: 1.5; }
+.activityCard .text { display: inline-flex; gap: 4px; align-items: center; color: var(--green); font-weight: 620; }
+.activityCard svg { width: 15px; height: 15px; }
+.activityCard:hover .text { text-decoration: underline; }
+.watchDiscussion[aria-pressed=true] { color: var(--green); }
+@media(max-width: 490px) {
+  .feedHead > .row { gap: 10px; }
+  .catchUp { position: relative; }
+  .catchUp small { position: absolute; top: 100%; right: 0; white-space: nowrap; font-size: 11px; }
+}
+@media(max-width: 360px) {
+  .feedHead h1 { font-size: 22px; }
+  .catchUp svg { display: none; }
+}
