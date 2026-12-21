@@ -53,7 +53,10 @@ export function by(a, item) {
   )
 }
 function totals(s) {
-  return number(s.count, 'response') + ' · ' + number(s.branches, 'first link')
+  return (
+    number(s.count, 'response') +
+    (s.branches ? ' · via ' + number(s.branches, 'direct contact') : '')
+  )
 }
 export function meter(score) {
   const { agreement, weight, weighted } = score
@@ -66,11 +69,11 @@ export function meter(score) {
           ? score.count
             ? score.mine && score.count === 1
               ? 'Only your response so far'
-              : 'No contributing routes'
+              : 'No responses count toward your score yet'
             : 'No responses yet'
-          : percent(agreement) + ' agreement',
+          : percent(agreement) + ' weighted agreement',
       ),
-      fine(totals(score)),
+      score.count > 0 && fine(totals(score)),
     ),
     weight > 0 &&
       div(
@@ -95,7 +98,7 @@ export function meter(score) {
           ),
         ),
       ),
-    score.branches === 1 && fine('All the weight comes through one direct link.'),
+    score.mine && fine('Your response is public and stays out of your score.'),
   )
 }
 function breakdown(a, m, item, score) {
@@ -107,16 +110,16 @@ function breakdown(a, m, item, score) {
     div(
       'stack',
       p('Raw responses · ' + positions.map((v) => labels[v] + ' ' + score.raw[v]).join(' · ')),
-      fine('Percentages are rounded. An apparent consensus can still be wrong.'),
+      fine('Percentages are rounded. Even unanimous agreement can be wrong.'),
       p(
-        'Your own response appears here and stays out of your weighted result. Each direct link gets at most one share. Every extra step halves its weight. Different views can share a route.',
+        'Your own response is left out of the percentages. People closer to you count more. Each direct contact gets at most one share, even when many people respond through them. Every extra step halves the weight.',
       ),
       item.subject &&
         p(
           'A path through the person under review adds no weight. Anyone may respond to the concern.',
         ),
       (score.excluded &&
-        fine(number(score.excluded, 'response') + ' without a contributing route.')) ||
+        fine(number(score.excluded, 'response') + ' with no weight in your score.')) ||
         null,
       div('reviewSources'),
       h(

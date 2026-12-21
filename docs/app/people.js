@@ -464,7 +464,7 @@ export function profile(a, m, signal) {
     if (outside)
       summary.append(
         note(
-          'You have no path to this person. Anyone can choose this name. You can follow their posts for reading only.',
+          'Anyone can choose this name. You can follow their public posts, but neither of you can message the other.',
         ),
         writerControls(a, id) ?? '',
       )

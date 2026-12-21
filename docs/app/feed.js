@@ -256,7 +256,7 @@ export function feed(a) {
     div(
       'panel composer',
       face(s, a.me, 42),
-      btn('What’s on your mind?', () => a.show('write')),
+      btn('Write a public post', () => a.show('write')),
       tool('Add a photo', 'Image', () => a.show('write', { photo: true })),
       tool('Add a place', 'MapPin', () => a.show('write', { place: true })),
       writingButton(a),
@@ -472,6 +472,16 @@ function byline(a, e) {
       : tool('Post options', 'Ellipsis', () => a.show('remove', { id: e.id }), 'icon more'),
   )
 }
+// Keep a real discussion visible. Starting a new one belongs in the menu,
+// so ordinary questions and replies don't all look like disputed facts.
+function attachedClaims(a, id) {
+  const count = a.v.debates.attached
+    .get(id)
+    ?.filter((root) => root.value.type === 'claim' && !root.withdrawn).length
+  return count
+    ? btn('Consensus · ' + count, () => a.show('related', { id }), 'text', 'MessagesSquare')
+    : null
+}
 export function post(a, e, expanded = false) {
   const { s, v } = a
   const open = () => a.show('post', { id: e.id })
@@ -495,18 +505,8 @@ export function post(a, e, expanded = false) {
     const translated = translationLink(a, e.id, expanded)
     if (translated) extras.append(translated)
     if (expanded) extras.append(watchDiscussion(a, e))
-    const claims =
-      v.debates.attached.get(e.id)?.filter((root) => root.value.type === 'claim' && !root.withdrawn)
-        .length ?? 0
-    if (expanded || claims)
-      extras.append(
-        btn(
-          claims ? 'Consensus · ' + claims : 'Check a claim',
-          () => a.show('related', { id: e.id }),
-          'text',
-          'MessagesSquare',
-        ),
-      )
+    const claims = attachedClaims(a, e.id)
+    if (claims) extras.append(claims)
   } else if (outside) actions.append(fine('Reading only'))
   actions.append(
     btn(null, () => s.toggle('saved', e.id), saved ? 'marked' : '', 'Bookmark', {
@@ -544,7 +544,8 @@ function replyBox(a, m, parent) {
   const editor = editorFor(a, m, 'reply.' + parent.id, { text: '' })
   if (editor.conflict) return writingConflict(a, editor)
   const text = area('reply', 'Write a public reply…', {
-    rows: 2,
+    rows: parent.id === m.id ? 1 : 2,
+    'aria-label': 'Public reply',
     required: true,
     maxlength: 2000,
     value: editor.value.text,
@@ -562,7 +563,7 @@ function replyBox(a, m, parent) {
     text,
     writingControls(a, m, editor),
     row(
-      submit('Send', 'Send'),
+      submit('Post reply', 'Send'),
       parent.id !== m.id &&
         btn(
           'Back to discussion',
@@ -656,6 +657,7 @@ export function thread(a, m) {
       a.renderModal(true)
     }
     const children = sort(v.children(e))
+    const rate = allowed && (e.author === a.me || s.canTalk(e.author))
     const comment = div(
       'comment' + (m.focus === e.id ? ' matchedReply' : ''),
       row(
@@ -668,11 +670,13 @@ export function thread(a, m) {
         btn(s.person(e.author).name, () => a.show('profile', { id: e.author }), 'author'),
         fine(age(e.time)),
         collapsed && fine('· ' + children.length + ' below'),
+        !collapsed &&
+          (rate || e.author === a.me) &&
+          tool('Reply options', 'Ellipsis', () => a.show('remove', { id: e.id }), 'icon more'),
       ),
       !collapsed && p(webText(e.body.text)),
     )
     if (!collapsed) {
-      const rate = allowed && (e.author === a.me || s.canTalk(e.author))
       comment.append(
         div(
           'ratings row',
@@ -689,9 +693,8 @@ export function thread(a, m) {
               'text',
               'Reply',
             ),
-          e.author === a.me && btn('Remove', () => a.show('remove', { id: e.id }), 'subtle'),
           rate && translationLink(a, e.id, true),
-          rate && btn('Check a claim', () => a.show('related', { id: e.id }), 'subtle'),
+          rate && attachedClaims(a, e.id),
         ),
       )
       if (m.reply === e.id && rate) {
@@ -775,23 +778,31 @@ export function readingCopy(e, name) {
 export function removeDialog(a, m) {
   const e = a.s.net.events.get(m.id)
   if (!e) return warn('That post is unavailable.')
+  const reply = e.body.type === 'reply'
+  const checkClaim =
+    a.v.languages.originals.has(e.id) &&
+    (e.author === a.me || a.s.canTalk(e.author)) &&
+    btn('Check a claim', () => a.show('related', { id: e.id }), 'secondary', 'MessagesSquare')
   if (e.author !== a.me)
     return stack(
-      title('Post options'),
-      btn(
-        'Hide this post on my device',
-        async () => {
-          await a.s.toggle('hidden', e.id)
-          a.dismiss()
-        },
-        'secondary',
-        'EyeOff',
-      ),
+      title(reply ? 'Reply options' : 'Post options'),
+      checkClaim,
+      !reply &&
+        btn(
+          'Hide this post on my device',
+          async () => {
+            await a.s.toggle('hidden', e.id)
+            a.dismiss()
+          },
+          'secondary',
+          'EyeOff',
+        ),
       btn('Open profile', () => a.show('profile', { id: e.author }), 'secondary', 'UserRound'),
       btn('Report', () => a.show('report', { id: e.author }), 'text danger', 'Flag'),
     )
   return stack(
     title(e.body.type === 'post' ? 'Your post' : 'Your reply'),
+    checkClaim,
     e.body.type === 'post' &&
       btn(
         'Save a reading copy',
@@ -854,6 +865,8 @@ export function compose(a, m) {
         ? h('img', { src: editor.image, alt: 'New photo', class: 'preview' })
         : warn('Photos stay out of drafts. Add the photo again or remove it before posting.'),
       label('Image description', alt),
+      editor.image &&
+        fine('Photos stay out of drafts. Posting removes the file’s camera and location details.'),
       btn('Remove photo', remove, 'text'),
     )
   }
@@ -870,7 +883,8 @@ export function compose(a, m) {
       editor.preparing = false
     }
   })
-  const text = area('text', 'What’s on your mind?', {
+  const text = area('text', 'What would you like to share?', {
+    'aria-label': 'Post text',
     rows: 6,
     maxlength: 4000,
     required: true,
@@ -898,8 +912,20 @@ export function compose(a, m) {
   return stack(
     title(m.resuming ? 'Continue post' : 'New post'),
     a.s.canJoinInvitation &&
-      fine(
-        'Joining a group? Use your invitation before you publish, or save this as a private draft. Joining later shares earlier posts too.',
+      div(
+        'joinFirst',
+        fine(
+          'Joining a group? Use your invitation before you publish. Joining later shares earlier posts too.',
+        ),
+        btn(
+          'I have an invitation',
+          async () => {
+            if (editor.publishing || editor.preparing) return
+            await editor.flush()
+            if (a.modal === m && !editor.stale()) a.show('openInvitation')
+          },
+          'text',
+        ),
       ),
     !m.resuming && writingButton(a, m.key),
     form(
@@ -940,14 +966,16 @@ export function compose(a, m) {
       },
       text,
       image,
-      label('Topic', topic),
-      label('Place', place),
+      label('Topic (optional)', topic),
+      label('Place (optional)', place),
       picker,
-      fine(
-        'Public once posted. Anyone with a copy can pass it on. Text drafts save privately. Photos stay out of drafts and lose their metadata when posted.',
-      ),
       writingControls(a, m, editor),
-      submit('Post', 'Send'),
+      fine(
+        a.s.browser && !a.s.prefs.live
+          ? 'This post stays here until you share updates. Anyone with a copy can pass it on.'
+          : 'Anyone with a copy can pass this post on.',
+      ),
+      submit('Post publicly', 'Send'),
     ),
   )
 }

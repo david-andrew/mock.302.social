@@ -79,9 +79,9 @@ function details(page, signal) {
   return stack(
     title(page.profile.name),
     page.profile.bio && p(page.profile.bio),
-    fine('Signature checked · ' + count(page.posts.length) + ' · ' + date(page.issued)),
+    fine(count(page.posts.length) + ' · ' + date(page.issued)),
     note(
-      'Anyone can choose this name. The signature checks which key shared these posts. It can’t tell you who holds that key.',
+      'Anyone can choose this name. We checked that the posts haven’t changed since they were signed. Ask the writer to confirm this page is theirs.',
     ),
     h(
       'details',
@@ -164,6 +164,7 @@ export function writer(a, m, signal) {
   const { page, source } = m
   const id = page.author
   const current = a.s.prefs.cards.get(id)
+  const updates = source || a.s.prefs.sources.get(id)
   if (id === a.me) return stack(title('Your writer page'), details(page, signal))
   if (a.s.net.blocked(a.me, id))
     return stack(title('Writer unavailable'), p('You can’t follow this account.'))
@@ -181,16 +182,17 @@ export function writer(a, m, signal) {
   return stack(
     h('small', { class: 'outside' }, 'Outside your network · Reading only'),
     details(page, signal),
-    source &&
-      fine(
-        'Check ' +
-          new URL(source).hostname +
-          ' for updates on this device only. You choose when to check.',
-      ),
+    fine(
+      updates
+        ? 'You choose when to check ' +
+            new URL(updates).hostname +
+            ' for new posts. That site can see each visit.'
+        : 'This is a copy. Open a newer link or file to get more posts.',
+    ),
     current && fine('This replaces the selection you saved on ' + date(current.issued) + '.'),
     btn(current ? 'Save this edition' : 'Add to Following', save, 'primary', 'BookOpen'),
     fine(
-      'Only this writer’s posts appear in Following. This gives neither of you a link or permission to send messages.',
+      'Following is private. You’ll see only this writer’s posts. Neither of you can message the other.',
     ),
   )
 }

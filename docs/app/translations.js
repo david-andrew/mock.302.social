@@ -382,7 +382,7 @@ function versionPanel(a, m, v) {
       own
         ? btn('Withdraw translation', () => a.show('withdrawVersion', { id: v.id }), 'subtle')
         : btn(
-            thanked ? 'Thanked' : 'Helpful',
+            thanked ? 'Undo thanks' : 'Thank publicly',
             () => {
               return a.s.send(() => {
                 const latest = a.v.languages.versions.get(v.id)

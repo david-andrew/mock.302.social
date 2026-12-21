@@ -150,7 +150,13 @@ function directReturn(a, m, signal) {
         { role: 'status' },
         sending ? 'Finding your new device…' : 'Opening a return path…',
       )
-      pane.replaceChildren(note(state), btn('Cancel transfer', cancel, 'text', 'X'))
+      pane.replaceChildren(
+        note(state),
+        btn('Cancel transfer', cancel, 'text', 'X'),
+        fine(
+          'Cancelling only stops the transfer. To take back approval, use Settings → Devices on the original device.',
+        ),
+      )
       signal.addEventListener('abort', cancel, { once: true })
       window.addEventListener('pagehide', cancel, { once: true })
       const options = {
@@ -506,6 +512,9 @@ export function addDevice(a, m, signal) {
         'Send this approval directly or transfer the file. Check that these new words match there before finishing.',
       ),
       comparison(m.sent.print, (m.words ??= {}), signal),
+      fine(
+        'The new device already has permission. If you don’t finish, remove it here or in Settings → Devices.',
+      ),
       directReturn(a, m, signal),
       showCode(m.sent.file, 'Approval', signal),
       m.service
@@ -515,9 +524,6 @@ export function addDevice(a, m, signal) {
             ' before connecting.',
           )
         : !s.browser && note('For automatic updates, enter ' + s.base + ' on the new device.'),
-      fine(
-        'This device has permission. Cancelling the transfer keeps that permission in place. If you don’t finish, remove it here or in Settings → Devices.',
-      ),
       btn('Done', () => a.back(), 'primary', 'Check'),
       remove,
     )

@@ -934,6 +934,13 @@ dialog:has(.largePhoto) {
   box-shadow: none;
   border: none;
 }
+.thread > form textarea[name=reply] { min-height: 44px; }
+.thread > form textarea[name=reply]:is(:focus, :not(:placeholder-shown)) {
+  min-height: 5.5rem;
+}
+.thread > form:not(:focus-within):has(textarea[name=reply]:placeholder-shown) > .row {
+  display: none;
+}
 dialog .post {
   padding: 14px;
 }
@@ -967,7 +974,12 @@ dialog .post {
 }
 .comment .author {
   font-size: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
+.comment > .row { flex-wrap: wrap; }
+.comment .more { margin-left: auto; }
+.comment .ratings { flex-wrap: wrap; gap: 2px 12px; }
 .comment small {
   white-space: nowrap;
 }
@@ -1633,6 +1645,29 @@ button[data-progress][aria-busy='true'] {
 .actions {
   display: grid;
   gap: 2px;
+  overflow-wrap: anywhere;
+}
+.actions + .actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.actions h3 {
+  font-family: var(--book);
+  font-size: 21px;
+  letter-spacing: -.015em;
+  margin-bottom: 5px;
+}
+.actions > a, .actions > details, .actions > small {
+  padding: 8px;
+  justify-self: start;
+  text-align: left;
+}
+.actions > details summary {
+  cursor: pointer;
+}
+.actions code {
+  display: block;
+  margin-top: 10px;
 }
 .actions button {
   justify-content: start;
@@ -3182,6 +3217,7 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   color: var(--green);
 }
 .network > :is(.reviewLink, .pathButton) .stack { gap: 3px; }
+.reviewLink .stack { overflow-wrap: anywhere; }
 .network > :is(.reviewLink, .pathButton) > svg:last-child { margin-left: auto; }
 .reviewPost { padding: 20px; }
 .reportSummary { display: flex; gap: 14px; }
@@ -3285,6 +3321,9 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .guides .tabs { margin: 0; }
 .guideResults { scroll-margin-block: 20px; }
 .guideResults .pager, .guideResults .row { flex-wrap: wrap; }
+.guideIndex { display: grid; gap: 3px; }
+.guideIndex h2 { margin: 0; font: 650 21px/1.3 var(--title); }
+.guideIndex .guideRow { min-height: 46px; }
 .guideRow { display: flex; align-items: center; gap: 8px; text-align: left; overflow-wrap: anywhere; padding-block: 10px; border-bottom: 1px solid var(--line); }
 .guideRow > span { margin-right: auto; }
 .guideRow svg, .guideRow:hover, .guideSummary:hover > span { color: var(--green); }

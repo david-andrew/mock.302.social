@@ -11,6 +11,7 @@ import {
   input,
   strong,
   fine,
+  empty,
   p,
   age,
   face,
@@ -121,6 +122,83 @@ function putResults(node, content, focus) {
   }
 }
 
+function guideRow(a, key, item) {
+  const n = a.v.guides.get(key)?.posts.length ?? 0
+  return btn(
+    [
+      h('span', null, item.name),
+      a.s.prefs.guides.has(key) && icon('Bookmark'),
+      fine(count(n, 'post')),
+      icon('ChevronRight'),
+    ],
+    () => openGuide(a, item.kind, item.name),
+    'guideRow',
+    symbol(item.kind),
+    { 'aria-label': nameFor(item) },
+  )
+}
+
+// A short index, with the complete paged directory one tap away.
+export function browseGuides(a) {
+  if (!a.v.guides.size)
+    return empty(
+      'Compass',
+      'No topics or places yet',
+      'Add a topic or place to a public post so friends can find it here.',
+      !a.s.frozen && btn('Write a public post', () => a.show('write'), 'secondary', 'Pencil'),
+    )
+  const entries = [...a.v.guides].sort(
+    ([, x], [, y]) => y.posts.length - x.posts.length || x.name.localeCompare(y.name),
+  )
+  const results = div('guideResults stack')
+  const query = input('browse', 'Find a topic or place', {
+    type: 'search',
+    'aria-label': 'Find a topic or place',
+    value: a.exploreQuery ?? '',
+  })
+  function draw() {
+    a.exploreQuery = query.value
+    const term = fold(query.value)
+    results.replaceChildren()
+    for (const [kind, tab] of [
+      ['topic', 'Topics'],
+      ['place', 'Places'],
+    ]) {
+      const matches = entries.filter(
+        ([, item]) => item.kind === kind && fold(item.name).includes(term),
+      )
+      if (!matches.length) continue
+      results.append(
+        h(
+          'section',
+          { class: 'guideIndex' },
+          row(
+            title(tab),
+            matches.length > 4 &&
+              btn(
+                'See all ' + matches.length + ' ' + tab.toLowerCase(),
+                () => a.show('allGuides', { tab, query: query.value }),
+                'text push',
+              ),
+          ),
+          matches.slice(0, 4).map(([key, item]) => guideRow(a, key, item)),
+        ),
+      )
+    }
+    if (!results.childElementCount)
+      results.append(
+        h('small', { role: 'status' }, 'No matching topics or places. Try another name.'),
+      )
+  }
+  query.oninput = draw
+  draw()
+  return stack(
+    div('search', icon('Search'), query),
+    fine('From public posts in your network.'),
+    results,
+  )
+}
+
 export function allGuides(a, m) {
   m.tab ??= 'Places'
   const results = h('div', { class: 'guideResults', tabindex: -1 })
@@ -149,24 +227,7 @@ export function allGuides(a, m) {
                 ? 'Save a topic or place to find it here.'
                 : 'These appear as people in your network post.',
         ),
-        slice(
-          m,
-          items,
-          ({ item, key, n }) =>
-            btn(
-              [
-                h('span', null, item.name),
-                saved.has(key) && icon('Bookmark'),
-                fine(count(n, 'post')),
-                icon('ChevronRight'),
-              ],
-              () => openGuide(a, item.kind, item.name),
-              'guideRow',
-              symbol(item.kind),
-              { 'aria-label': nameFor(item) },
-            ),
-          render,
-        ),
+        slice(m, items, ({ item, key }) => guideRow(a, key, item), render),
       ),
       focus,
     )

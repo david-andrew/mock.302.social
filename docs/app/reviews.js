@@ -39,10 +39,12 @@ const openReview = (a) => () => a.show('reviews')
 
 export function reviewLink(a, friends) {
   const pending = a.v.pending.size
-  const older = friends.filter((id) => due(a, id)).length
+  const checks = friends.filter((id) => due(a, id))
   const message = [
     pending && plural(pending, 'profile') + ' with new reports',
-    older && plural(older, 'link') + ' to check again',
+    checks.length === 1
+      ? 'Check in with ' + a.s.person(checks[0]).name
+      : checks.length && plural(checks.length, 'link') + ' to check again',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -392,6 +394,9 @@ export function reportReview(a, id) {
     groups,
     pending.length
       ? [
+          fine(
+            'Only you see this choice. Marking these reports as reviewed clears the reminder and any pause they caused. Your links and the reports stay the same.',
+          ),
           btn(
             ids.length > 6 ? 'Mark all ' + ids.length + ' as reviewed' : 'Mark as reviewed',
             () =>
@@ -400,9 +405,6 @@ export function reportReview(a, id) {
               }),
             'secondary compact',
             'Check',
-          ),
-          fine(
-            'Private to your profile. This clears the reminder and any pause for these reports. It leaves the reports and your links unchanged.',
           ),
         ]
       : records.some((r) => r.author !== me) &&

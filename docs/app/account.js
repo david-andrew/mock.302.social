@@ -22,6 +22,7 @@ import {
   form,
   label,
   title,
+  sub,
   link,
   check,
   note,
@@ -279,25 +280,44 @@ export function start(a, m) {
     link('guide.html#safety', 'What’s shared and what stays private?'),
   )
 }
+function settingsGroup(name, ...choices) {
+  if (!choices.some(Boolean)) return null
+  return h('section', { class: 'actions' }, sub(name), choices)
+}
+
 export function settings(a) {
   const s = a.s
-  const links = div('actions')
-  if (s.demo) links.append(a.startButton())
-  else
-    links.append(
-      ...[
-        ...(s.restoring
-          ? [
-              btn(
-                s.moving ? 'Review changes' : 'Finish restoring',
-                () => a.show('recovery'),
-                '',
-                'History',
-              ),
-            ]
-          : []),
+  return stack(
+    title('Settings'),
+    s.demo && a.startButton(),
+    settingsGroup(
+      s.person(a.me).name,
+      !s.demo &&
+        s.restoring &&
+        btn(
+          s.moving ? 'Review changes' : 'Finish restoring',
+          () => a.show('recovery'),
+          '',
+          'History',
+        ),
+      s.primary
+        ? btn('Edit profile', () => a.show('edit'), '', 'Pencil')
+        : fine(
+            'Use your original device to edit your profile, block people or verify for another app.',
+          ),
+      !s.demo && btn('Lock this device', lockAll, '', 'Lock'),
+    ),
+    !s.demo &&
+      settingsGroup(
+        'Devices and backups',
         btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
+        btn('Back up profile', () => a.show('backup'), '', 'Download'),
+        btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
         btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
+      ),
+    !s.demo &&
+      settingsGroup(
+        'Chats and sharing',
         s.canJoinInvitation &&
           btn('I have an invitation', () => a.show('openInvitation'), '', 'Link2'),
         s.restricted &&
@@ -306,18 +326,26 @@ export function settings(a) {
           !s.frozen &&
           s.access?.canInvite &&
           btn('Invite a friend', () => a.show('invitePerson'), '', 'UserRoundPlus'),
-        s.restricted && btn('Service status', () => a.show('serviceStatus'), '', 'Radio'),
-        (!s.frozen || !s.browser) &&
-          btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
-        ...(!s.frozen ? [btn('Live sharing', () => a.show('live'), '', 'Radio')] : []),
-        btn('Back up profile', () => a.show('backup'), '', 'Download'),
-        btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
         s.restricted &&
           (s.serviceAccess?.alerts || globalThis.Notification?.permission === 'granted') &&
           btn('Chat alerts', () => a.show('chatAlerts'), '', 'Bell'),
-        btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
-        !s.vault.passkey
-          ? btn(
+        !s.frozen && btn('Live sharing', () => a.show('live'), '', 'Radio'),
+        s.browser &&
+          !s.frozen &&
+          btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw'),
+        s.restricted && btn('Service status', () => a.show('serviceStatus'), '', 'Radio'),
+        (!s.frozen || !s.browser) &&
+          btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
+        !s.browser && fine((s.restricted ? 'Invitation-only relay · ' : 'Relay · ') + s.base),
+      ),
+    settingsGroup(
+      s.demo ? 'Privacy' : 'Privacy and sign-in',
+      btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
+      !s.demo && btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
+      !s.demo &&
+        (s.vault.passkey
+          ? note('Passkey unlock is set up.')
+          : btn(
               'Set up passkey',
               async () => {
                 await s.usePasskey()
@@ -325,43 +353,35 @@ export function settings(a) {
               },
               '',
               'Fingerprint',
-            )
-          : note('Passkey unlock is set up.'),
-        ...(!s.browser
-          ? [fine((s.restricted ? 'Invitation-only relay · ' : 'Relay · ') + s.base)]
-          : s.frozen
-            ? []
-            : [btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw')]),
-        s.primary
-          ? btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck')
-          : fine(
-              'Use the original device for profile changes, blocking and verification for other apps.',
-            ),
-      ].filter(Boolean),
-    )
-  if (s.primary) links.append(btn('Edit profile', () => a.show('edit'), '', 'Pencil'))
-  links.append(
-    btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
-    btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
-    btn('Translations', () => a.go('Explore', 'Translations'), '', 'Globe'),
-    btn('Network polls', () => a.show('polls'), '', 'ChartNoAxesColumn'),
-    btn('Copy public profile key', () => copyText(s.user), '', 'Copy'),
-  )
-  if (!s.demo)
-    links.append(
-      btn('Lock this device', lockAll, '', 'Lock'),
-      btn('Forget this profile', () => a.show('forget'), 'danger', 'Trash2'),
-    )
-  return stack(
-    title('Settings'),
-    strong(s.person(a.me).name),
-    links,
-    fine('Public profile key'),
-    h('code', { class: 'selectable' }, s.user),
-    link('guide.html#safety', 'Privacy, device loss and passkeys'),
-    link('guide.html#about', 'Why 302?'),
-    link('protocol/protocol.md', 'Read the open protocol ↗'),
-    link('source.html', 'Source & licenses'),
+            )),
+      link('guide.html#safety', 'Privacy, device loss and passkeys'),
+    ),
+    settingsGroup(
+      'Explore',
+      btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
+      btn('Translations', () => a.go('Explore', 'Translations'), '', 'Globe'),
+      btn('Network polls', () => a.show('polls'), '', 'ChartNoAxesColumn'),
+    ),
+    settingsGroup(
+      'Other apps',
+      !s.demo &&
+        s.primary &&
+        btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck'),
+      btn('Copy public profile key', () => copyText(s.user), '', 'Copy'),
+      h(
+        'details',
+        null,
+        h('summary', null, 'View public profile key'),
+        h('code', { class: 'selectable' }, s.user),
+      ),
+    ),
+    settingsGroup(
+      'About 302.social',
+      link('guide.html#about', 'Why 302?'),
+      link('protocol/protocol.md', 'Read the open protocol ↗'),
+      link('source.html', 'Source & licenses'),
+    ),
+    !s.demo && btn('Forget this profile', () => a.show('forget'), 'text danger', 'Trash2'),
   )
 }
 export function changePassphrase(a, m) {

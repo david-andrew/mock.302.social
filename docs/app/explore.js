@@ -1,38 +1,53 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { h, div, row, stack, p, btn, input, icon, title, empty, fine, link } from './dom.js'
+import { h, div, p, btn, input, icon, empty, fine, link } from './dom.js'
+import { browseGuides } from './guides.js'
 import { claimCard } from './consensus.js'
 import { requests, translationMatches } from './translations.js'
 import { fold, matchingVersions } from './discovery.js'
 import { toolDirectory } from './tools.js'
 
 export function explore(a) {
-  const section = ['Translations', 'Tools'].includes(a.tab) ? a.tab : 'Consensus'
+  const sections = ['Browse', 'Consensus', 'Translations', 'Tools']
+  const section = sections.includes(a.tab) ? a.tab : 'Browse'
   const tabs = div(
     'tabs',
-    ['Consensus', 'Translations', 'Tools'].map((name) =>
+    sections.map((name) =>
       btn(name, () => a.go('Explore', name), name === section ? 'selected' : '', null, {
         'aria-pressed': String(name === section),
       }),
     ),
-    btn('Polls', () => a.show('polls'), 'push', 'ChartNoAxesColumn'),
   )
+  if (section === 'Browse')
+    return div(
+      'explore',
+      div(
+        'feedHead',
+        h('h1', null, 'Explore'),
+        btn('Polls', () => a.show('polls'), 'text', 'ChartNoAxesColumn'),
+      ),
+      tabs,
+      browseGuides(a),
+    )
   if (section === 'Tools') return toolDirectory(a, tabs)
   const languages = a.tab === 'Translations',
     view = a.v.debates
   const content = div('stack')
-  const query = input(
-    'explore',
-    languages ? 'Search requests by language or topic' : 'Search claims, sources and arguments',
-    { type: 'search', 'aria-label': 'Filter discussions', value: a.exploreQuery ?? '' },
-  )
+  const query = input('explore', languages ? 'Language or topic' : 'Search discussions', {
+    type: 'search',
+    'aria-label': languages
+      ? 'Search requests by language or topic'
+      : 'Search claims, sources and arguments',
+    value: a.exploreQuery ?? '',
+  })
+  const hasClaims = view.roots.some((root) => root.descendants || !root.withdrawn)
   const minimum = h(
     'select',
-    { 'aria-label': 'Minimum contributing first links' },
+    { 'aria-label': 'Minimum number of direct contacts connecting you to responses' },
     [0, 2, 3, 5].map((n) =>
       h(
         'option',
         { value: String(n), selected: n === (a.minimum ?? 0) },
-        n ? 'At least ' + n + ' first links' : 'All discussions',
+        n ? 'Via ' + n + '+ contacts' : 'All discussions',
       ),
     ),
   )
@@ -41,7 +56,7 @@ export function explore(a) {
     { 'aria-label': 'Order discussions' },
     [
       ['new', 'Latest first'],
-      ['wide', 'Most first links'],
+      ['wide', 'Most contacts'],
       ['agreement', 'Most agreement'],
     ].map(([k, text]) => h('option', { value: k, selected: a.claimOrder === k }, text)),
   )
@@ -85,13 +100,9 @@ export function explore(a) {
       items.sort((x, y) => rank(y) - rank(x))
     }
     content.replaceChildren(
-      div('row wrapRow', sort, minimum),
-      ...(a.minimum > 0
-        ? [
-            fine(
-              'This filter only changes your list. A first link is a direct contact through whom responses reach you.',
-            ),
-          ]
+      ...(hasClaims || a.minimum ? [div('row wrapRow', sort, minimum)] : []),
+      ...(a.minimum > 0 || (hasClaims && a.claimOrder === 'wide')
+        ? [fine('This counts how many of your direct contacts connect you to the responses.')]
         : []),
       ...items.slice(0, limit).map((root) => {
         const card = claimCard(a, root)
@@ -106,7 +117,7 @@ export function explore(a) {
           term || a.minimum ? 'No matching claims' : 'No claims yet',
           term || a.minimum
             ? 'Try different words or include all discussions.'
-            : 'Start with a statement people can check and invite the strongest counterargument.',
+            : 'Start with a statement others can check. They can share evidence for and against it.',
         ),
       )
     if (items.length > limit)
@@ -138,11 +149,13 @@ export function explore(a) {
     div(
       'stack',
       !languages &&
+        hasClaims &&
         p(
-          'Compare the strongest arguments on each side. Agreement depends on who responded and how you’re linked. ',
+          'Compare both sides. Responses from people closer to you count more. ',
           link('guide.html#agreement', 'How it works'),
         ),
-      div('search', icon('Search'), query),
+      ((languages ? a.v.languages.requested.length > 0 : hasClaims) || !!query.value) &&
+        div('search', icon('Search'), query),
       content,
     ),
   )
