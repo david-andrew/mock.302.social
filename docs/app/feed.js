@@ -274,6 +274,25 @@ export function feed(a) {
         result.append(firstConversation(a, people))
         return result
       }
+      if (!s.browser) {
+        const host = s.restricted && s.primary && s.access?.canInvite
+        result.append(
+          empty(
+            host ? 'UserRoundPlus' : 'QrCode',
+            host ? 'Bring a friend along' : 'You’re ready to link up',
+            host
+              ? 'Invite each friend separately. When you’re together, choose Link up on both screens.'
+              : 'Meet a friend who uses the same service. Choose Link up on both screens and compare the words in person.',
+            [
+              host &&
+                btn('Invite a friend', () => a.show('invitePerson'), 'primary', 'UserRoundPlus'),
+              btn('Link up', () => a.show('link'), host ? 'secondary' : 'primary', 'QrCode'),
+              link('guide.html#group', 'How to start a group chat'),
+            ],
+          ),
+        )
+        return result
+      }
     }
     result.append(
       empty(

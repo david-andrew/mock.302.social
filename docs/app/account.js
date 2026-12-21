@@ -176,7 +176,7 @@ export function start(a, m) {
   const signup = form(
     async (d) => {
       if (!d.get('consent')) throw Error('Confirm this is your personal profile.')
-      const relay = d.get('relay').trim()
+      const relay = m.invited ? '' : d.get('relay').trim()
       if (relay && !d.get('publish')) throw Error('Review the sharing terms for this relay.')
       const session = await Session.create(d.get('name').trim(), d.get('password'), relay)
       a.open(session, true)
@@ -189,29 +189,34 @@ export function start(a, m) {
       'This is my personal profile. I understand that people who receive my updates can copy my profile, links and public activity.',
       { required: true },
     ),
-    h(
-      'details',
-      { class: 'localSetup' },
-      h('summary', null, 'Optional shared relay'),
-      p(
-        'Leave blank to keep your network in this browser. Or choose a shared LLAP server to publish and receive updates automatically.',
+    !m.invited &&
+      h(
+        'details',
+        { class: 'localSetup' },
+        h('summary', null, 'Optional shared relay'),
+        p(
+          'Leave blank to keep your network in this browser. Or choose a shared LLAP server to publish and receive updates automatically.',
+        ),
+        label(
+          'Relay address',
+          input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' }),
+        ),
+        check(
+          'publish',
+          'I trust this relay with public history, reports, block choices and message addresses. Anyone can download those records.',
+        ),
       ),
-      label(
-        'Relay address',
-        input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' }),
-      ),
-      check(
-        'publish',
-        'I trust this relay with public history, reports, block choices and message addresses. Anyone can download those records.',
-      ),
-    ),
     submit('Create my network', 'ArrowRight'),
   )
   return stack(
     title(m.existing ? 'Bring your profile here' : 'Start my network'),
     m.existing
       ? p('Have your original device? Link this one to use both. Each can work offline.')
-      : p('You’re the first person in it. Add someone you’ve met when you’re ready.'),
+      : m.invited
+        ? p(
+            'Create your profile here first. You’ll review your friend’s invitation before sharing anything.',
+          )
+        : p('You’re the first person in it. Add someone you’ve met when you’re ready.'),
     m.existing && btn('Link this device', () => newDevice(a, m), 'primary', 'MonitorSmartphone'),
     m.existing &&
       fine(
@@ -245,6 +250,12 @@ export function settings(a) {
         : []),
       btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
       btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
+      s.restricted &&
+        s.primary &&
+        !s.offline &&
+        !s.frozen &&
+        s.access?.canInvite &&
+        btn('Invite a friend', () => a.show('invitePerson'), '', 'UserRoundPlus'),
       (!s.frozen || !s.browser) &&
         btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
       ...(!s.frozen ? [btn('Live sharing', () => a.show('live'), '', 'Radio')] : []),
@@ -263,7 +274,7 @@ export function settings(a) {
           )
         : note('Passkey unlock is set up.'),
       ...(!s.browser
-        ? [fine('Relay · ' + s.base)]
+        ? [fine((s.restricted ? 'Invitation-only relay · ' : 'Relay · ') + s.base)]
         : s.frozen
           ? []
           : [btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw')]),

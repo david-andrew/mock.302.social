@@ -27,7 +27,7 @@ const count = (n) => n.toLocaleString() + (n === 1 ? ' signed change' : ' signed
 const address = (value) => h('bdi', { dir: 'ltr', class: 'selectable' }, value)
 const privacy = () =>
   warn(
-    'Anyone who can reach the relay can download public history, including old posts, links, reports, blocks and message addresses. Your private keys and drafts stay here.',
+    'Anyone with relay access can download public history, including old posts, links, reports, blocks and message addresses. Your private keys and drafts stay here.',
   )
 const otherTabs = () =>
   fine(
@@ -42,7 +42,16 @@ export function relaySettings(a, m, signal) {
   if (!s.browser)
     return stack(
       title('Shared relay'),
-      note(strong('Connected service'), p(address(s.base || location.origin))),
+      note(
+        strong(s.restricted ? 'Invitation-only service' : 'Connected service'),
+        p(address(s.base || location.origin)),
+      ),
+      s.restricted &&
+        s.primary &&
+        !offline &&
+        !s.frozen &&
+        s.access?.canInvite &&
+        btn('Invite a friend', () => a.show('invitePerson'), 'primary', 'UserRoundPlus'),
       offline
         ? warn(
             'We can’t confirm the latest history here. Check with a contact before publishing elsewhere.',
@@ -163,7 +172,7 @@ export function relaySettings(a, m, signal) {
         ],
     form(
       async (d) => {
-        const plan = await s.checkRelay(d.get('server').trim())
+        const plan = await s.checkRelay(d.get('server').trim(), !!d.get('restricted'), signal)
         if (signal.aborted || a.modal !== m) return
         m.plan = plan
         a.renderModal()
@@ -179,8 +188,18 @@ export function relaySettings(a, m, signal) {
           oninput: (e) => (m.address = e.target.value),
         }),
       ),
+      check(
+        'restricted',
+        'I already joined this invitation-only service. Sign in with my device to check it.',
+        {
+          checked: m.restricted,
+          onchange: (e) => {
+            m.restricted = e.target.checked
+          },
+        },
+      ),
       fine(
-        'Checking downloads public records. The service will see your internet address. Nothing from your profile is uploaded.',
+        'Checking downloads public records. The service sees your internet address. Signing in also identifies your profile. No history is uploaded.',
       ),
       submit('Check relay', 'Search', 'secondary'),
     ),

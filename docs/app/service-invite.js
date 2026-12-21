@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { invitationText, readRelayInvitation, invitationPrefix } from '../protocol/relay-access.js'
+import { qr } from './qr.js'
+import {
+  h,
+  btn,
+  p,
+  stack,
+  div,
+  form,
+  check,
+  title,
+  link,
+  note,
+  submit,
+  strong,
+  fine,
+  warn,
+  area,
+  copyText,
+  errorText,
+} from './dom.js'
+
+export { invitationPrefix }
+export function readServiceInvite(text) {
+  const invitation = readRelayInvitation(text)
+  if (location.protocol === 'https:' && !invitation.origin.startsWith('https:'))
+    throw Error('Choose an invitation for a secure relay.')
+  return invitation
+}
+const originLabel = (origin) => h('bdi', { class: 'selectable', dir: 'ltr' }, origin)
+const expires = (until) =>
+  new Date(until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const risk =
+  'The organizer and anyone admitted can copy public history, including names, links, posts, reports, blocks and message addresses. Message text stays encrypted.'
+const info = () => link('guide.html#group', 'How to start with a few friends')
+export function joinService(a, m, signal) {
+  const { s } = a
+  const { invitation } = m
+  const { origin, until } = invitation
+  const label = note(strong('Invitation-only service'), p(originLabel(origin)))
+  const done = () => {
+    a.dismiss()
+    if (m.fresh) a.show('backup', { fresh: true })
+  }
+  if (!s.browser || s.frozen || !s.primary || s.net.events.size !== 1) {
+    return stack(
+      title(s.restricted && s.base === origin ? 'You’re already here' : 'Keep this profile'),
+      label,
+      s.restricted && s.base === origin
+        ? p(
+            'No need to join again. Meet in person to make a link, then choose who can join your conversation.',
+          )
+        : warn(
+            'This invitation is for a new profile on its original device. Your existing history stays here. Ask the organizer before moving it.',
+          ),
+      btn('Done', done, 'primary'),
+      info(),
+    )
+  }
+  if (until <= Date.now())
+    return stack(
+      title('Invitation expired'),
+      p('Your profile is saved here. Ask for a fresh invitation and open it in this browser.'),
+      btn('Done', done, 'primary'),
+    )
+  const timer = setTimeout(
+    () => {
+      if (!m.busy && a.modal === m) a.renderModal()
+    },
+    Math.min(until - Date.now() + 10, 86400000),
+  )
+  signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+  m.keep = () => m.busy
+  return stack(
+    title('Join your friends?'),
+    label,
+    m.error &&
+      warn(m.error + ' Your profile is saved in this browser. Use this same profile to try again.'),
+    p(
+      'Check the address with your friend. This service saves updates for people who open the app at different times.',
+    ),
+    p(risk),
+    note(
+      'You’ll join as ',
+      strong(h('bdi', null, s.person(s.user).name)),
+      '. To start talking, meet someone and confirm a link.',
+    ),
+    fine('For one person. Expires ' + expires(until) + '.'),
+    form(
+      async (d) => {
+        if (m.busy || !d.get('agree')) return
+        m.busy = true
+        try {
+          const next = await s.joinInvitation(invitation, signal)
+          a.open(next, m.fresh)
+        } catch (e) {
+          if (!signal.aborted && a.modal === m) {
+            m.error = errorText(e)
+            a.renderModal()
+          }
+        } finally {
+          m.busy = false
+        }
+      },
+      check('agree', 'I trust this service to receive my profile and future public updates.', {
+        required: true,
+      }),
+      submit('Join this service', 'Network'),
+    ),
+    btn('Keep this profile in my browser', done, 'text'),
+    info(),
+  )
+}
+
+export function invitePerson(a, m, signal) {
+  const { s } = a
+  if (s.offline || s.frozen || !s.access?.canInvite || !s.primary)
+    return stack(
+      title('Invitations unavailable'),
+      warn('Open the organizer’s original device and check your connection.'),
+      info(),
+    )
+  if (m.invite?.until <= Date.now()) delete m.invite
+  if (!m.invite)
+    return stack(
+      title('Invite one friend'),
+      note(originLabel(s.base)),
+      p(
+        'Send a separate invitation to each friend. The first person to use it can join this service. It expires after 24 hours.',
+      ),
+      p(risk),
+      fine('An invitation doesn’t verify anyone or add them to a group chat.'),
+      btn(
+        'Make one invitation',
+        async () => {
+          const invite = await s.access.invite(signal)
+          if (signal.aborted || a.modal !== m) return
+          m.invite = invite
+          a.renderModal()
+        },
+        'primary',
+        'Link2',
+      ),
+      info(),
+    )
+  const { until } = m.invite
+  const url = new URL('./', location.href)
+  url.hash = invitationText(m.invite)
+  const invitation = url.href
+  const guard = () => {
+    if (signal.aborted || s.closed || s.frozen || s.offline || Date.now() >= until)
+      throw Error('Check your connection and make a new invitation.')
+  }
+  const timer = setTimeout(
+    () => {
+      if (a.modal === m) {
+        delete m.invite
+        a.renderModal()
+      }
+    },
+    Math.max(0, until - Date.now() + 1),
+  )
+  signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+  return stack(
+    title('For one friend'),
+    fine('Send this privately. Expires ' + expires(until) + '.'),
+    div('serviceInviteCode', qr(invitation, 'One-use invitation to the service')),
+    note(
+      'Ask your friend to open the link in their usual browser. Then use Link up together in person.',
+    ),
+    navigator.share &&
+      btn(
+        'Share invitation',
+        async () => {
+          guard()
+          try {
+            await navigator.share({ title: 'Join me on 302.social', url: invitation })
+          } catch (e) {
+            if (e.name !== 'AbortError') throw Error('Use Copy invitation instead.')
+          }
+        },
+        'primary',
+        'Share2',
+      ),
+    btn(
+      'Copy invitation',
+      () => {
+        guard()
+        return copyText(invitation)
+      },
+      navigator.share ? 'secondary' : 'primary',
+      'Copy',
+    ),
+    h(
+      'details',
+      { class: 'localSetup' },
+      h('summary', null, 'Select the link manually'),
+      area('invitationUrl', '', {
+        value: invitation,
+        readonly: true,
+        rows: 4,
+        autocomplete: 'off',
+        spellcheck: 'false',
+        'aria-label': 'Private invitation URL',
+      }),
+    ),
+    fine(
+      'The messaging app and your clipboard can keep copies. Closing this screen leaves the invitation valid.',
+    ),
+    btn('Done', () => a.dismiss(), 'secondary', 'Check'),
+  )
+}

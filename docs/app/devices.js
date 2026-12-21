@@ -250,7 +250,13 @@ export function enrollment(a, m, newPassphrase) {
         const address = d.get('relay').trim()
         if (address && !d.get('publish'))
           throw Error('Confirm the relay address on your original device.')
-        const session = await Session.install(approved, d.get('password'), address, signal)
+        const session = await Session.install(
+          approved,
+          d.get('password'),
+          address,
+          signal,
+          !!d.get('restricted'),
+        )
         if (signal.aborted) return session.close()
         a.open(session)
         toast('Device linked. You can sync again in Settings → Devices.')
@@ -269,9 +275,10 @@ export function enrollment(a, m, newPassphrase) {
           'Relay address',
           input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' }),
         ),
+        check('restricted', 'My relay is invitation-only. Sign in with this linked device.'),
         check(
           'publish',
-          'I checked this address in Settings. Anyone can read public history and message addresses on this relay.',
+          'I checked this address in Settings. Anyone with relay access can read public history and message addresses.',
         ),
       ),
       finish,

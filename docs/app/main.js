@@ -59,6 +59,7 @@ import { pathsReview } from './reach.js'
 import { linkUp, transfer } from './link.js'
 import { operator } from './operator.js'
 import { relaySettings } from './relay-settings.js'
+import { invitationPrefix, readServiceInvite, joinService, invitePerson } from './service-invite.js'
 import { pendingMeetings, withdrawLink } from './pending.js'
 import { polls } from './polls.js'
 import { explore } from './explore.js'
@@ -119,6 +120,8 @@ const modalViews = {
   transfer,
   operator,
   relaySettings,
+  joinService,
+  invitePerson,
   profile,
   reviews,
   reportPreview,
@@ -251,6 +254,8 @@ class App {
           'transfer',
           'operator',
           'relaySettings',
+          'joinService',
+          'invitePerson',
           'recovery',
           'newGroup',
           'chat',
@@ -537,11 +542,13 @@ class App {
       notices.push(
         div(
           'warning',
-          s.refreshIssue === 'storage'
-            ? 'This device couldn’t save your latest network. Messages and calls are paused. '
-            : s.refreshIssue === 'relay'
-              ? 'The relay sent more data than this device can accept in one update. Contact its operator. '
-              : 'These links may be out of date. ',
+          s.refreshIssue === 'access'
+            ? 'This service couldn’t confirm access. Check with the organizer or check your device in Settings. '
+            : s.refreshIssue === 'storage'
+              ? 'This device couldn’t save your latest network. Messages and calls are paused. '
+              : s.refreshIssue === 'relay'
+                ? 'The relay sent more data than this device can accept in one update. Contact its operator. '
+                : 'These links may be out of date. ',
           s.refreshIssue === 'storage' && btn('Review storage', () => this.show('storage'), 'text'),
           btn('Try again', () => s.refresh(), 'text'),
           !s.browser && !s.demo && btn('Shared relay', () => this.show('relaySettings'), 'text'),
@@ -572,15 +579,18 @@ class App {
 }
 let current, requestedWriter
 let pendingMeeting,
+  pendingService,
   meetingTimer,
   requestNumber = 0
 function dismissMeeting() {
   clearTimeout(meetingTimer)
   pendingMeeting = null
+  pendingService = null
   root.querySelector('.incomingMeeting')?.remove()
 }
 function captureMeeting() {
-  if (!location.hash.startsWith('#llap:meet:')) return null
+  if (!location.hash.startsWith('#llap:meet:') && !location.hash.startsWith('#' + invitationPrefix))
+    return null
   const text = location.hash.slice(1)
   history.replaceState(history.state, '', location.origin + location.pathname + location.search)
   return text
@@ -590,6 +600,42 @@ async function visitLink(text = captureMeeting()) {
   if (text === null) return visitWriter(request)
   dismissMeeting()
   requestedWriter = null
+  if (text.startsWith(invitationPrefix)) {
+    let invitation
+    try {
+      invitation = readServiceInvite(text)
+    } catch (e) {
+      toast(errorText(e), true)
+      return
+    }
+    if (document.querySelector('dialog[open]')) {
+      toast('Finish what you’re doing, then open the invitation again.')
+      return
+    }
+    if (current && !current.s.closed) {
+      current.show('joinService', { invitation })
+      return
+    }
+    const gate = root.querySelector('.gate')
+    const intro = div(
+      'notice incomingMeeting',
+      strong('An invitation to join friends'),
+      h('bdi', { dir: 'ltr', class: 'selectable' }, invitation.origin),
+      h(
+        'span',
+        null,
+        gate
+          ? 'Unlock to review the invitation.'
+          : 'Create or open your profile, then review the invitation.',
+      ),
+      h('small', null, 'You haven’t joined or verified a link.'),
+      btn('Dismiss invitation', dismissMeeting, 'text'),
+    )
+    if (gate) gate.firstElementChild.after(intro)
+    else root.querySelector('.entry')?.before(intro)
+    pendingService = invitation
+    return
+  }
   let guest
   try {
     guest = await readInvitation(text)
@@ -668,6 +714,7 @@ async function visitWriter(request) {
 function open(s, fresh = false) {
   current?.destroy()
   const guest = pendingMeeting
+  const invitation = pendingService
   dismissMeeting()
   current = new App(s)
   const page = requestedWriter
@@ -678,6 +725,7 @@ function open(s, fresh = false) {
     else if (page) current.show('writer', { page })
   }
   if (s.restoring) current.show('recovery', { dispose: () => queueMicrotask(offer) })
+  else if (invitation) current.show('joinService', { invitation, fresh })
   else if (fresh) current.show('backup', { fresh: true, dispose: () => queueMicrotask(offer) })
   else offer()
 }
@@ -729,7 +777,7 @@ function welcome() {
     },
   }
   const begin = (existing) => {
-    m = { existing }
+    m = { existing, invited: !!pendingService }
     ui.renderModal()
   }
   root.querySelector('.entry').hidden = false
@@ -765,7 +813,9 @@ async function boot() {
     )
   } else welcome()
   window.addEventListener('hashchange', () => void visitLink())
-  await visitLink(meeting)
+  // A short link can arrive while IndexedDB is opening, before hashchange
+  // has a listener. Prefer the most recent link on this visit.
+  await visitLink(location.hash ? captureMeeting() : meeting)
   prepareOffline()
 }
 boot().catch((e) => {

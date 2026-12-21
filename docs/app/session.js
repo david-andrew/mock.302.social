@@ -39,7 +39,8 @@ import {
   privateChanges,
   withReceipt,
 } from './device-state.js'
-import { Network } from '../protocol/network.js'
+import { Network, wireOf } from '../protocol/network.js'
+import { RelayAccess, RelayDenied } from '../protocol/relay-access.js'
 import { RelayView } from '../protocol/relay-view.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
 import { parseJson, readBounded, TransferLimit } from '../protocol/codec.js'
@@ -106,6 +107,15 @@ export class Session {
   }
   get base() {
     return this.vault?.relay ?? ''
+  }
+  get restricted() {
+    return !this.browser && this.prefs.transport.has('authorizedOrigin')
+  }
+  get access() {
+    if (!this.restricted || this.closed) return
+    if (this.prefs.transport.get('authorizedOrigin') !== this.base)
+      throw new RelayDenied('The saved invitation does not match this service. Check your profile.')
+    return (this.serviceAccess ??= new RelayAccess(this.base, this.me))
   }
   get frozen() {
     return this.restoring || !canSign(this.net, this.me)
@@ -288,7 +298,7 @@ export class Session {
     await this.readDevice()
     if (!this.browser && !this.demo) {
       try {
-        const source = (this.relayView ??= new RelayView(this.base))
+        const source = (this.relayView ??= new RelayView(this.base, this.access))
         const { next, position } = await source.refresh(
           this.net,
           this.prefs.transport.get('relayPosition'),
@@ -317,11 +327,13 @@ export class Session {
         // contact until the verified copy (including any cuts) is durable.
         this.offline = true
         this.refreshIssue =
-          error instanceof TransferLimit
-            ? 'relay'
-            : error instanceof SnapshotLimit || error?.name === 'QuotaExceededError'
-              ? 'storage'
-              : null
+          error instanceof RelayDenied
+            ? 'access'
+            : error instanceof TransferLimit
+              ? 'relay'
+              : error instanceof SnapshotLimit || error?.name === 'QuotaExceededError'
+                ? 'storage'
+                : null
         this.notify()
         throw error
       }
@@ -330,26 +342,79 @@ export class Session {
   refresh() {
     return this.serialize(() => this.load())
   }
-  async relayHistory(address) {
+  async relayHistory(address, access) {
     if (!this.browser || !address || this.demo) throw Error('Choose a shared relay address.')
     if (!this.net.tip) throw Error('Check your local history before switching.')
-    return new RelayView(address).join(this.net)
+    return new RelayView(address, access).join(this.net)
   }
-  checkRelay(address) {
+  checkRelay(address, restricted = false, signal) {
     const base = relayOrigin(address)
     return this.serialize(async () => {
       await this.readDevice()
-      const { next, position, tip } = await this.relayHistory(base)
-      return Object.freeze({
-        base,
-        tip: this.net.tip,
-        target: tip,
-        differentOrder: !!position,
-        added: next.events.size - this.net.events.size,
-        active: canSign(next, this.me),
-        changed: signingHead(next, this.user, this.slot) !== this.signingHead,
-      })
+      const access = restricted ? new RelayAccess(base, this.me) : undefined
+      try {
+        if (access) await access.connect(null, signal)
+        const { next, position, tip } = await this.relayHistory(base, access)
+        return Object.freeze({
+          base,
+          restricted: !!restricted,
+          tip: this.net.tip,
+          target: tip,
+          differentOrder: !!position,
+          added: next.events.size - this.net.events.size,
+          active: canSign(next, this.me),
+          changed: signingHead(next, this.user, this.slot) !== this.signingHead,
+        })
+      } finally {
+        access?.close()
+      }
     })
+  }
+  // Only the exact, already saved first profile can be submitted on joining.
+  // Re-send those same signed bytes on retry. Never expose other local history
+  // or silently turn an existing set of offline changes into public records.
+  async joinInvitation(invitation, signal) {
+    const base = relayOrigin(invitation.origin)
+    const access = new RelayAccess(base, this.me)
+    try {
+      const plan = await this.serialize(async () => {
+        await this.readDevice()
+        const profile = [...this.net.events.values()][0]
+        if (
+          !this.browser ||
+          this.demo ||
+          this.frozen ||
+          !this.primary ||
+          this.net.events.size !== 1 ||
+          profile?.author !== this.user ||
+          profile?.body.type !== 'profile'
+        )
+          throw Error(
+            'Use the original device with just your first profile. Keep any other history and check with the organizer.',
+          )
+        const tip = this.net.tip
+        await access.connect(invitation, signal)
+        signal?.throwIfAborted()
+        if (this.closed) throw Error('Unlock this profile again.')
+        const response = await access.request(base + '/v1/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(wireOf(profile)),
+          signal: AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]),
+        })
+        const receipt = parseJson(await readBounded(response.body, 4096), 4096)
+        if (!response.ok || receipt?.id !== profile.id)
+          throw Error(
+            'Couldn’t confirm the profile on this relay. Keep this copy and check with the organizer.',
+          )
+        const { tip: target } = await this.relayHistory(base, access)
+        return { base, tip, target, restricted: true }
+      }, true)
+      return await this.moveRelay(plan.tip, plan, signal, access)
+    } catch (error) {
+      access.close()
+      throw error
+    }
   }
   // A restored or disconnected profile can check a relay without choosing
   // it as a destination or making any signed changes.
@@ -359,7 +424,15 @@ export class Session {
       if (!this.restoring || plan.tip !== this.net.tip)
         throw Error('Check your latest history again.')
       const address = relayOrigin(plan.base)
-      const { next, tip } = await this.relayHistory(address)
+      const access = plan.restricted ? new RelayAccess(address, this.me) : undefined
+      let result
+      try {
+        if (access) await access.connect(null, signal)
+        result = await this.relayHistory(address, access)
+      } finally {
+        access?.close()
+      }
+      const { next, tip } = result
       if (tip !== plan.target) throw Error('The relay changed. Check its history again.')
       signal?.throwIfAborted()
       const prefs = personal(this.state())
@@ -369,7 +442,7 @@ export class Session {
       await this.persist(next, prefs)
     })
   }
-  moveRelay(tip, plan, signal) {
+  moveRelay(tip, plan, signal, existing) {
     return this.serialize(async () => {
       await this.readDevice()
       if (
@@ -381,46 +454,56 @@ export class Session {
       )
         throw Error('Your profile changed. Review the move again.')
       const base = plan ? relayOrigin(plan.base) : ''
-      const {
-        next: net,
-        tip: target,
-        position,
-      } = plan ? await this.relayHistory(base) : { next: this.net }
-      if (plan && (tip !== plan.tip || target !== plan.target))
-        throw Error('The relay changed. Check its history again.')
-      const prefs = afterBlocks(net, this.me, personal(this.state()))
-      prefs.live = false
-      prefs.transport.delete('devices')
-      prefs.transport.delete('confirmSaves')
-      if (position) prefs.transport.set('relayPosition', position)
-      else prefs.transport.delete('relayPosition')
-      prefs.exchangeHints.clear()
-      if (
-        canSign(net, this.me) &&
-        (!plan || signingHead(net, this.user, this.slot) !== this.signingHead)
-      ) {
-        prefs.recovery.clear()
-        prefs.recovery.set('restoring', this.signingHead)
-        prefs.recovery.set('move', plan ? 'joined' : 'left')
+      const access = plan?.restricted ? (existing ?? new RelayAccess(base, this.me)) : undefined
+      if (access) await access.connect(null, signal)
+      try {
+        const {
+          next: net,
+          tip: target,
+          position,
+        } = plan ? await this.relayHistory(base, access) : { next: this.net }
+        if (plan && (tip !== plan.tip || target !== plan.target))
+          throw Error('The relay changed. Check its history again.')
+        const prefs = afterBlocks(net, this.me, personal(this.state()))
+        prefs.live = false
+        prefs.transport.delete('devices')
+        prefs.transport.delete('confirmSaves')
+        if (access) prefs.transport.set('authorizedOrigin', base)
+        else prefs.transport.delete('authorizedOrigin')
+        if (position) prefs.transport.set('relayPosition', position)
+        else prefs.transport.delete('relayPosition')
+        prefs.exchangeHints.clear()
+        if (
+          canSign(net, this.me) &&
+          (!plan || signingHead(net, this.user, this.slot) !== this.signingHead)
+        ) {
+          prefs.recovery.clear()
+          prefs.recovery.set('restoring', this.signingHead)
+          prefs.recovery.set('move', plan ? 'joined' : 'left')
+        }
+        // Update the server choice, encrypted history and read-only marker
+        // atomically. Keep passphrase, passkey and independent device identity.
+        const history = await snapshot(this.me, net, this.state(prefs))
+        signal?.throwIfAborted()
+        if (this.closed) throw Error('This tab is locked.')
+        const vault = await replace(this.vault, {
+          ...this.vault,
+          browser: !plan,
+          relay: base,
+          history,
+        })
+        if (this.closed) throw Error('Unlock the profile again to review your relay.')
+        this.channel?.postMessage('lock')
+        this.close()
+        const next = new Session(this.me, vault)
+        next.net = net
+        next.prefs = prefs
+        next.serviceAccess = access
+        return next
+      } catch (error) {
+        access?.close()
+        throw error
       }
-      // Update the server choice, encrypted history and read-only marker
-      // atomically. Keep passphrase, passkey and independent device identity.
-      const history = await snapshot(this.me, net, this.state(prefs))
-      signal?.throwIfAborted()
-      if (this.closed) throw Error('This tab is locked.')
-      const vault = await replace(this.vault, {
-        ...this.vault,
-        browser: !plan,
-        relay: base,
-        history,
-      })
-      if (this.closed) throw Error('Unlock the profile again to review your relay.')
-      this.channel?.postMessage('lock')
-      this.close()
-      const next = new Session(this.me, vault)
-      next.net = net
-      next.prefs = prefs
-      return next
     }, true)
   }
   watch() {
@@ -431,7 +514,7 @@ export class Session {
     if (channel)
       channel.onmessage = (event) => {
         if (event.data === 'lock') {
-          this.closed = true
+          this.close()
           location.reload()
           return
         }
@@ -441,20 +524,27 @@ export class Session {
         })
       }
     if (!this.browser) {
-      this.stream = new EventSource(this.base + '/v1/updates')
-      this.stream.onmessage = (e) => {
-        if (this.offline || Number(e.data) !== this.net.events.size)
-          void this.refresh().catch(() => {})
+      const changed = (count) => {
+        if (this.offline || count !== this.net.events.size) void this.refresh().catch(() => {})
       }
-      this.stream.onerror = () => {
+      const paused = (error) => {
+        if (error instanceof RelayDenied) this.refreshIssue = 'access'
         this.offline = true
         this.notify()
+      }
+      if (this.restricted) {
+        this.stream = this.access.watch(changed, paused)
+      } else {
+        this.stream = new EventSource(this.base + '/v1/updates')
+        this.stream.onmessage = (e) => changed(Number(e.data))
+        this.stream.onerror = paused
       }
     }
   }
   close() {
     this.closed = true
     this.stream?.close()
+    this.serviceAccess?.close()
     this.channel?.close()
     this.listeners.clear()
   }
@@ -462,7 +552,9 @@ export class Session {
     const publication = draft && { id: event.id, draft }
     let response, receipt
     try {
-      response = await fetch(this.base + '/v1/events', {
+      if (this.closed) throw Error('This profile is locked.')
+      const request = this.access?.request ?? fetch
+      response = await request(this.base + '/v1/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(wire),
@@ -779,14 +871,19 @@ export class Session {
     await s.send({ type: 'profile', kind: 'person', name, box: me.box, bio: '' })
     return s
   }
-  static async install(approval, password, address = '', signal) {
+  static async install(approval, password, address = '', signal, restricted = false) {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const { me, net, applicationData } = approval
     const relay = relayOrigin(address)
     const s = new Session(me, { ...(await protect(me, password)), browser: !relay, relay })
     const { prefs } = await importPrivate(net, me, s.prefs, applicationData)
     if (relay) {
-      const { next, position } = await new RelayView(relay).join(net)
+      if (restricted) {
+        prefs.transport.set('authorizedOrigin', relay)
+        s.serviceAccess = new RelayAccess(relay, me)
+        await s.serviceAccess.connect(null, signal)
+      }
+      const { next, position } = await new RelayView(relay, s.serviceAccess).join(net)
       net.replace(next)
       if (position) prefs.transport.set('relayPosition', position)
     }
@@ -811,6 +908,7 @@ export class Session {
         s.prefs.transport.delete('devices')
         s.prefs.transport.delete('confirmSaves')
         s.prefs.transport.delete('relayPosition')
+        s.prefs.transport.delete('authorizedOrigin')
         s.prefs.recovery.clear()
         s.prefs.recovery.set('restoring', s.signingHead)
         s.fresh = true
