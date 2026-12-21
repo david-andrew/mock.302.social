@@ -223,12 +223,25 @@ export function start(a, m) {
     autocomplete: 'nickname',
     autofocus: true,
   })
+  const problem = h('div', { class: 'warning', role: 'alert', hidden: true })
   const signup = form(
     async (d) => {
-      if (!d.get('consent')) throw Error('Confirm this is your personal profile.')
-      const relay = m.invited ? '' : d.get('relay').trim()
-      if (relay && !d.get('publish')) throw Error('Review the sharing terms for this relay.')
-      const session = await Session.create(d.get('name').trim(), d.get('password'), relay)
+      problem.hidden = true
+      let session
+      try {
+        const displayName = d.get('name').trim()
+        if (!displayName) throw Error('Enter a name your friends will recognize.')
+        if (!d.get('consent')) throw Error('Confirm this is your personal profile.')
+        const relay = m.invited ? '' : d.get('relay').trim()
+        if (relay && !d.get('publish')) throw Error('Review the sharing terms for this relay.')
+        session = await Session.create(displayName, d.get('password'), relay)
+      } catch (e) {
+        if (!problem.isConnected) throw e
+        problem.textContent = errorText(e)
+        problem.hidden = false
+        problem.scrollIntoView({ block: 'nearest' })
+        return
+      }
       a.open(session, true)
     },
     label('Your name', name),
@@ -256,8 +269,12 @@ export function start(a, m) {
           'I understand anyone can download my public posts, links, reports and blocks from this relay and see who messaged whom.',
         ),
       ),
+    problem,
     submit('Create profile', 'ArrowRight', 'primary', 'Creating profile…'),
   )
+  signup.addEventListener('input', () => {
+    problem.hidden = true
+  })
   return stack(
     title(m.existing ? 'Bring your profile here' : 'Create a profile'),
     m.existing

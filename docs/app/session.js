@@ -1080,7 +1080,12 @@ export class Session {
   static async create(name, password, address = '') {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const relay = relayOrigin(address)
-    const me = await identity()
+    const me = await identity().catch((error) => {
+      if (error?.name !== 'OperationError') throw error
+      throw Error(
+        'Your browser couldn’t create this profile. Nothing was saved. Try again or update your browser.',
+      )
+    })
     const protectedKeys = await protect(me, password)
     const s = new Session(me, { ...protectedKeys, browser: !relay, relay })
     s.fresh = true
