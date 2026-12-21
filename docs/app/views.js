@@ -5,6 +5,7 @@ import { discussions } from '../protocol/consensus.js'
 import { translations } from '../protocol/translations.js'
 import { reviewIndex, separatePaths } from '../protocol/review.js'
 import { toolbox } from '../protocol/tools.js'
+import { circles } from '../protocol/reach.js'
 export function view(session) {
   const { net, user, following, prefs } = session
   const paths = net.paths(user)
@@ -74,9 +75,12 @@ export function view(session) {
     const n = paths.get(id).length - 1
     return n === 1 ? 'Direct link' : n + ' links away'
   }
-  let debates, languages, reports, pending, tools
+  let debates, languages, reports, pending, tools, reach
   const paused = new Map()
   return {
+    get circles() {
+      return (reach ??= circles(net, user))
+    },
     get tools() {
       return (tools ??= toolbox(net, user, prefs))
     },

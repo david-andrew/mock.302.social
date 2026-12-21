@@ -20,6 +20,7 @@ import {
 } from './dom.js'
 import { Session } from './session.js'
 import { recovery, checkBackup } from './recovery.js'
+import { delivery, inboxFile } from './carrier.js'
 import { stored } from './store.js'
 import { Live } from './live.js'
 import { Calls } from './calls.js'
@@ -49,6 +50,7 @@ import {
 } from './authors.js'
 import { network, networkCard, profile, report, cut } from './people.js'
 import { reviews } from './reviews.js'
+import { pathsReview } from './reach.js'
 import { linkUp, transfer } from './link.js'
 import { polls } from './polls.js'
 import { explore } from './explore.js'
@@ -68,6 +70,8 @@ const nav = [
 ]
 const root = document.getElementById('app')
 const modalViews = {
+  delivery,
+  inboxFile,
   recovery,
   checkBackup,
   writer,
@@ -95,6 +99,7 @@ const modalViews = {
   transfer,
   profile,
   reviews,
+  pathsReview,
   report,
   cut,
   write: compose,
@@ -205,10 +210,13 @@ class App {
           'link',
           'transfer',
           'chat',
+          'delivery',
           'letterView',
           'placeCall',
           'profile',
           'reviews',
+          'pathsReview',
+          'cut',
           'post',
           'polls',
           'sharedList',
@@ -265,11 +273,14 @@ class App {
         'idea',
         'offer',
         'report',
+        'cut',
         'verify',
         'addDevice',
         'sendDevice',
         'newGroup',
         'transfer',
+        'delivery',
+        'inboxFile',
         'shareWriter',
         'receiveDevice',
         'addEntry',

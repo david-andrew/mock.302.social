@@ -157,6 +157,12 @@ Use a unit-capacity edge between the entry and exit of every remaining vertex ex
 
 The routes show how the viewer could reach separate reporters. A shared intermediary is a dependency worth checking in person. Reports never change graph membership, and connectivity alone cannot establish independent testimony. Optional display preferences are private to each reader.
 
+### First-link alternatives and change previews
+
+To describe the consequences of losing one direct link, start with the current viewer’s reachable graph. Remove the viewer and find its remaining connected components. Count the viewer’s original direct neighbors in each. If a component has two or more, any one **direct link from the viewer** can disappear without costing the viewer access to anyone in that component. With one neighbor, losing that link disconnects the whole component. A new mutual link to a second member would add another way in. This measure says nothing about losing an intermediary or several links at once.
+
+For a private preview of a specific cut, remove the undirected edge on a temporary graph and set only the viewer’s block flag as requested. Preserve any reciprocal block. Compare reachable profiles before and after. Check conversation eligibility from every member’s viewpoint on both graphs. The viewer can still reach a person whose path back is missing. Do not publish a prediction, substitute it for a verified event or treat it as permission to communicate. A replica with different information may see different results.
+
 ## Consensus extension
 
 Consensus describes agreement visible from one profile. It never establishes truth, grants a capability, or imposes a penalty. A client can ignore this entire extension. A conforming participant uses signed `app` events with namespace `llap.consensus.v1` and a JSON object in data. Apply the same unambiguous parsing and length rules as for other records. Ignore unknown and invalid shapes. The entire serialized data string must fit 4,096 UTF-16 code units.
@@ -238,6 +244,17 @@ Apply X25519 using the sender and receiver message keys. Derive an AES-256-GCM k
 
 This pilot uses static message keys. It lacks forward secrecy, post-compromise recovery, key rotation and metadata hiding. A stolen key or malicious web client may expose past messages and enable impersonation. Serve a trusted client over HTTPS. A compromised device calls for a new profile and fresh links. A backup restores the same authority and does not revoke the original.
 
+## Encrypted delivery through another channel
+
+For a private carrier file, start from an existing group of 2–8 people with paths between every pair. The group includes the sender. Obtain consent to share all signed public history with the other members. A full transfer lets them check individual events and their ancestors. It includes link history, public reports, and encrypted mail with public addresses. It excludes the device’s secret keys, drafts and private settings. Avoid carriers that truncate, rewrite or publicly post a file.
+
+1. Create an ordinary signed transfer at a single log tip. Make a receipt with exactly `{v:1,sender,slot,tip,members,sig}`. Sender is the same profile, slot is its primary key or sending device grant, and members is the exact roster in ascending ASCII order. The same signing device signs UTF-8 of `llap.delivery.v1`, LF and canonical receipt without sig.
+2. Gzip the UTF-8 JSON object `{receipt,transfer}` with no other fields. Limit the raw transfer to 24 MiB, raw object to 24 MiB plus 4,096 bytes and compressed bytes to 25 MiB.
+3. Seal those bytes with the mail envelope rules using context `{purpose:"delivery",v:1}`. Use all active slots for every other member and no sender slots, at most 63. Abort if the log changed during preparation. Write the ASCII prefix `llap:delivery:1:` followed by the canonical JSON envelope, up to 35 MiB. A text file can carry these bytes. The carrier can observe recipient slot IDs, timing and size.
+4. Require an active, addressed recipient. Authenticate and open the envelope before bounded decompression. Check the receipt, corresponding transfer signature, device authority, roster, slot set, log tip and every event. Require a different sender, the receiver in the roster and paths between every pair on both replicas. Reject a known revoked or conflicting sending device. Stage a normal merge, recheck permissions and do not open a conversation after loss of a path. The transfer itself creates no special membership or permission. Reopening a file never repeats an event.
+
+This method uses the same key material as mail, with a separate context. It has the same limitations around key compromise, retained copies and incomplete revocation information. A share dialog opening gives no assurance of delivery or reading.
+
 ## Writer pages
 
 This optional format lets a reader follow one person without any path, contact list or relay. Use the v1 JSON, integer, text, key and signature conventions. A page is a closed object of at most 2 MiB of UTF-8 JSON. Its only fields are
@@ -256,6 +273,17 @@ Pin the chosen public key. A later edition from that key replaces the entire sel
 ## Third-party check
 
 A relying service keeps a single-use request {v:1, origin, nonce, until} in its own session. Use a canonical HTTPS origin, 32 random bytes for nonce and a five-minute deadline. After explicit consent, sign `llap.membership.v1`, LF and canonical {request,id}. Return {request,id,sig} privately. The service checks the original request, expiration, signature and single-use state, then queries its own fresh graph from its chosen root. Never trust a claimant-supplied path. The copied origin string alone cannot establish who requested the signature.
+
+### Browser approval
+
+This optional transport carries exactly the same request and response. The verifier retains its challenge in the session where the user initiated the check. Both sites must use canonical HTTPS origins and top-level windows. Use exact [postMessage target origins and source checks](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage). Do not use wildcard destinations. Accept only browser-delivered messages from the expected peer window and origin. Accept one exchange per window.
+
+1. From a user action, the relying site opens the chosen provider’s `/verify.html#` followed by the percent-encoded requester origin. The fragment is only a routing hint. Keep the returned window reference. The provider remembers its opener, removes the fragment and sends `{type:"llap.ready.v1"}` to that origin.
+2. The requester verifies the sender, window and exact shape and sends `{type:"llap.request.v1",request}` to the provider. The provider checks that the browser-supplied origin, fragment origin and origin field in the request all agree. Validate the request and expiry. No account details go in the URL.
+3. Show the requester origin and what will leave the device. Require a separate explicit approval for this request on the active original device. On approval send `{type:"llap.response.v1",proof}` back only to the original requesting window and origin. Otherwise send only `{type:"llap.cancel.v1"}` or close without a response.
+4. Verify the received proof against the retained challenge and a current graph. Discard the session on success, cancellation or expiration. Window restrictions can prevent a channel. Manual proofs need an independent origin check.
+
+The public profile key is stable and can be correlated across sites. A website can mislead people about the purpose of a request. A valid proof establishes key control for this challenge only. It grants no permission to publish, message, inspect private state or assume that the key belongs to a particular human.
 
 ## Restoring a signing key
 

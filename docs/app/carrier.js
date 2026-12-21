@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { deliveryPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
+import {
+  h,
+  div,
+  stack,
+  p,
+  title,
+  strong,
+  note,
+  warn,
+  fine,
+  btn,
+  copyText,
+  fileButton,
+  download,
+  form,
+  submit,
+  area,
+  label,
+  toast,
+  link,
+  person,
+} from './dom.js'
+import { camera, qr } from './qr.js'
+
+// Check support while rendering. Only call the system picker directly from
+// a separate user gesture, after preparation and recipient review.
+function supported(data) {
+  try {
+    return typeof navigator.share === 'function' && navigator.canShare?.(data)
+  } catch {
+    return false
+  }
+}
+function send(data) {
+  return navigator.share(data).catch((e) => {
+    if (e.name !== 'AbortError')
+      throw Error('This app couldn’t take the update. Save the file and attach it instead.')
+  })
+}
+export function shareTextFile(name, text, check = () => {}) {
+  if (typeof File === 'undefined' || !navigator.share) return null
+  const data = { files: [new File([text], name, { type: 'text/plain' })] }
+  if (!supported(data)) return null
+  return btn(
+    'Share file',
+    () => {
+      check()
+      return send(data)
+    },
+    'secondary compact',
+    'Share2',
+  )
+}
+const filename = '302-update.llap.txt'
+
+export function delivery(a, m) {
+  const { s } = a,
+    { members } = m
+  if (!s.browser || !s.canChat(members))
+    return stack(
+      title('Delivery unavailable'),
+      warn('Everyone in the conversation needs a current path.'),
+    )
+  const others = members.filter((k) => k !== a.me)
+  const recipients = others.map((k) => person(a, k))
+  const prepared = m.prepared
+  const tip = s.net.tip
+  m.keep = () => s.canChat(members) && s.net.tip === tip
+  if (!prepared || prepared.tip !== tip) {
+    return stack(
+      title('Send via another app'),
+      p(
+        'Make one encrypted update for ' +
+          (others.length === 1 ? 'this person' : 'these people') +
+          '. It includes sent messages and letters. Unsent drafts stay here.',
+      ),
+      recipients,
+      warn(
+        strong('Check who can receive it. '),
+        'They’ll also receive your full public network history, including names, links, posts, reports, blocks and message addresses. Other conversations stay encrypted.',
+      ),
+      fine(
+        'The app you choose can see the file size and recipient IDs. Share only with the people listed above.',
+      ),
+      prepared && note('Your network has changed. Make a fresh update.'),
+      btn(
+        'Prepare encrypted update',
+        async () => {
+          const result = await s.delivery(members)
+          if (a.modal === m) {
+            m.prepared = result
+            a.renderModal()
+          }
+        },
+        'primary',
+        'Lock',
+      ),
+      btn('Back to conversation', () => a.back(), 'text', 'ArrowLeft'),
+    )
+  }
+  const { code } = prepared
+  function checkNow() {
+    if (a.modal !== m || s.net.tip !== prepared.tip || !s.canChat(members))
+      throw Error('Your network changed. Prepare a fresh update.')
+  }
+  const asText = { text: code }
+  return stack(
+    title('Encrypted update ready'),
+    fine(
+      'For ',
+      others.map((k, i) => [i ? ', ' : null, h('bdi', null, s.person(k).name)]),
+      ' · ',
+      Math.ceil(code.length / 1024).toLocaleString() + ' KB',
+    ),
+    note(
+      'Send the same file to each person. They can open it in Messages → Open encrypted update.',
+    ),
+    div(
+      'row wrapRow',
+      shareTextFile(filename, code, checkNow),
+      btn(
+        'Save encrypted file',
+        () => {
+          checkNow()
+          download(filename, code, 'text/plain')
+        },
+        'primary compact',
+        'Download',
+      ),
+    ),
+    code.length <= 2200 &&
+      h(
+        'details',
+        { class: 'localSetup' },
+        h('summary', null, 'Show a QR code'),
+        div('exchange', qr(code, 'Encrypted conversation update')),
+      ),
+    h(
+      'details',
+      { class: 'localSetup' },
+      h('summary', null, 'Use text instead'),
+      stack(
+        fine('Send the whole block in one piece. Some apps shorten long messages.'),
+        area('encrypted', '', {
+          readonly: true,
+          rows: 3,
+          spellcheck: 'false',
+          value: code,
+          'aria-label': 'Encrypted update',
+        }),
+        div(
+          'row wrapRow',
+          btn(
+            'Copy encrypted update',
+            () => {
+              checkNow()
+              return copyText(code)
+            },
+            'secondary compact',
+            'Copy',
+          ),
+          code.length <= 6000 &&
+            supported(asText) &&
+            btn(
+              'Share text',
+              () => {
+                checkNow()
+                return send(asText)
+              },
+              'text',
+              'Share2',
+            ),
+        ),
+      ),
+    ),
+    fine(
+      'Sharing a file is separate from delivery. Only the recipient can tell you they received it.',
+    ),
+    btn('Back to conversation', () => a.back(), 'text', 'ArrowLeft'),
+  )
+}
+
+export function inboxFile(a, m, signal) {
+  async function read(value) {
+    if (m.working || signal.aborted) return
+    const text = value.trim()
+    if (!text.startsWith(deliveryPrefix))
+      throw Error(
+        'Choose an encrypted conversation update. For a public update, use Settings → Exchange updates.',
+      )
+    m.working = true
+    try {
+      const { members, count } = await a.s.receive(text)
+      if (a.modal !== m || signal.aborted) return
+      a.dismiss()
+      a.show('chat', { members })
+      toast(count ? 'Update opened.' : 'This update was already here.')
+    } finally {
+      m.working = false
+    }
+  }
+  return stack(
+    title('Open encrypted update'),
+    p(
+      'Open the attachment or text you received. We’ll check the signatures and your links before opening the conversation.',
+    ),
+    fileButton('Choose encrypted file', '.txt,text/plain', async (file) => {
+      if (file.size > maxDeliveryBytes) throw Error('Choose a file up to 35 MiB.')
+      await read(await file.text())
+    }),
+    m.scan
+      ? camera(signal, async (value) => {
+          if (m.last === value) return
+          m.last = value
+          await read(value)
+        })
+      : btn(
+          'Scan encrypted code',
+          () => {
+            m.scan = true
+            a.renderModal()
+          },
+          'secondary',
+          'ScanQrCode',
+        ),
+    form(
+      (d) => read(d.get('incoming').trim()),
+      label(
+        'Or paste the encrypted text',
+        area('incoming', 'llap:delivery:1:…', {
+          required: true,
+          rows: 3,
+          autocapitalize: 'none',
+          autocomplete: 'off',
+          spellcheck: 'false',
+          maxlength: maxDeliveryBytes,
+        }),
+      ),
+      submit('Open conversation', 'MessageCircle'),
+    ),
+    link('guide.html#delivery', 'What does the file contain?'),
+  )
+}

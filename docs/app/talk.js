@@ -156,6 +156,10 @@ export function inbox(a) {
     fine(
       'Messages and letters stay together. Only people with a current path to you can take part.',
     ),
+    s.browser &&
+      !s.demo &&
+      !s.frozen &&
+      btn('Open encrypted update', () => a.show('inboxFile'), 'text', 'FileUp'),
     !people.length &&
       empty(
         'MessageCircle',
@@ -579,6 +583,9 @@ export function chat(a, m, signal) {
       ),
     fine('Text and subjects are encrypted. Participants and times are public.'),
     conversationStatus(a, m, signal),
+    s.browser &&
+      !s.demo &&
+      btn('Send via another app', () => a.show('delivery', { members }), 'text', 'Share2'),
     callActions(a, m),
     events.length > limit &&
       btn(

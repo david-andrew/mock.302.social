@@ -2,6 +2,7 @@
 import { verify, identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
 import { prepareMail, openMail, roster } from '../protocol/mail.js'
+import { prepareDelivery, openDelivery, deliveryPrefix } from '../protocol/delivery.js'
 import { permitted } from '../protocol/live.js'
 import { reconcile } from '../protocol/channel.js'
 import {
@@ -413,8 +414,32 @@ export class Session {
       prefs.recovery.clear()
     })
   }
+  delivery(members) {
+    const group = roster(members)
+    return this.serialize(async () => {
+      await this.readDevice()
+      if (!this.browser || !this.canChat(group)) throw Error('Check your conversation links first.')
+      const tip = this.net.tip
+      const code = await prepareDelivery(this.net, this.me, group)
+      if (!this.canChat(group) || this.net.tip !== tip) throw Error('Prepare a fresh update.')
+      return { tip, code }
+    })
+  }
   async receive(input, expected, recovery = false) {
     if (!this.browser) throw Error('This profile gets updates from its relay.')
+    const start =
+      typeof input === 'string'
+        ? input
+        : new TextDecoder().decode(input.subarray(0, deliveryPrefix.length))
+    if (start.startsWith(deliveryPrefix)) {
+      if (recovery || this.restoring)
+        throw Error('Ask your contact for an ordinary signed update from Settings.')
+      const text =
+        typeof input === 'string'
+          ? input
+          : new TextDecoder('utf-8', { fatal: true }).decode(input).trim()
+      return this.merge(await openDelivery(this.net, this.me, text), expected)
+    }
     const remote = typeof input === 'string' ? await readTransferText(input) : await unpack(input)
     return this.merge(remote, expected, recovery)
   }
@@ -428,9 +453,13 @@ export class Session {
       if (expected && sender !== expected) throw Error('This update is from a different person.')
       if (this.net.blocked(this.user, sender))
         throw Error('This profile is blocked or unavailable.')
+      if (remote.members && !this.canChat(remote.members))
+        throw Error('The group is no longer connected.')
       const { next, records } = await merge(this.net, remote.net)
       if (remote.device && !currentDevice(next, sender, remote.device, remote.grant))
         throw Error('This update came from a device that no longer has access.')
+      if (remote.members && (!canSign(next, this.me) || !next.canConverse(remote.members)))
+        throw Error('The update no longer has a current path for every participant.')
       if (recovery) {
         if (sender !== this.user && !this.paths.has(sender) && !next.paths(this.user).has(sender))
           throw Error(
@@ -444,7 +473,7 @@ export class Session {
         prefs.recovery.set('comparison', result)
         await this.persist(next, prefs)
       } else if (records.length) await this.persist(next)
-      return { sender, count: records.length }
+      return { sender, count: records.length, members: remote.members }
     })
   }
   static async sample() {
@@ -452,7 +481,7 @@ export class Session {
     const s = new Session(demo.me)
     s.demo = demo
     s.net = demo.net
-    s.prefs.following = new Set([1, 3, 6].map((i) => demo.keys[i].id))
+    s.prefs.following = new Set(demo.following)
     return s
   }
   static async create(name, password, address = '') {

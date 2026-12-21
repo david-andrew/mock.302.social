@@ -3,6 +3,7 @@ import { startPairing, inspectDevice, inspectApproval, maxDeviceFile } from '../
 import { devicesFor, maxDevices } from '../protocol/devices.js'
 import { Session } from './session.js'
 import { comparison } from './compare.js'
+import { shareTextFile } from './carrier.js'
 import { camera, qr } from './qr.js'
 import {
   h,
@@ -33,6 +34,7 @@ import {
 const until = (request) =>
   fine('Use by ' + new Date(request.until).toLocaleTimeString() + '. Keep both screens open.')
 function showCode(code, what) {
+  const fileName = '302-' + what.toLowerCase().replaceAll(' ', '-') + '.302device'
   return div(
     'exchange stack',
     code.length <= 2200
@@ -43,15 +45,11 @@ function showCode(code, what) {
       btn('Copy ' + what.toLowerCase(), () => copyText(code), 'secondary compact', 'Copy'),
       btn(
         'Save file',
-        () =>
-          download(
-            '302-' + what.toLowerCase().replaceAll(' ', '-') + '.302device',
-            code,
-            'text/plain',
-          ),
+        () => download(fileName, code, 'text/plain'),
         'secondary compact',
         'Download',
       ),
+      shareTextFile(fileName + '.txt', code),
     ),
     h(
       'details',
@@ -93,7 +91,7 @@ function receive(signal, what, apply, { scan = false, limit = maxDeviceFile } = 
   return div(
     'stack deviceInput',
     scanner,
-    fileButton('Open ' + what + ' file', '.302device,text/plain', async (file) => {
+    fileButton('Open ' + what + ' file', '.302device,.txt,text/plain', async (file) => {
       if (file.size > limit) throw Error('Choose the smaller ' + what + ' file.')
       await read(await file.text())
     }),

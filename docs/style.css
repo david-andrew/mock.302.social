@@ -2831,7 +2831,7 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   overflow-wrap: anywhere;
 }
 
-.reviewLink {
+.network > :is(.reviewLink, .pathButton) {
   display: flex;
   align-items: center;
   text-align: left;
@@ -2840,8 +2840,8 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   width: 100%;
   color: var(--green);
 }
-.reviewLink .stack { gap: 3px; }
-.reviewLink > svg:last-child { margin-left: auto; }
+.network > :is(.reviewLink, .pathButton) .stack { gap: 3px; }
+.network > :is(.reviewLink, .pathButton) > svg:last-child { margin-left: auto; }
 .reviewPost { padding: 20px; }
 .reportSummary { display: flex; gap: 14px; }
 .reportSummary .person { margin-block: 0; }
@@ -2889,3 +2889,31 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   .answerList { grid-template-columns: minmax(0,1fr); gap: 2px; }
   .answerList dd { margin-bottom: 5px; }
 }
+.proofGate { margin-block: clamp(12px, 4vh, 45px); gap: 18px; }
+.proofGate h1 { margin: 0; font-size: 28px; }
+.proofGate p { margin: 0; }
+.proofGate .proofOrigin { display: block; color: var(--ink); font-size: 18px; margin-top: 6px; overflow-wrap: anywhere; }
+.proofGate code { font-size: 14px; }
+@media (max-width: 460px) {
+  .proofGate { padding: 22px 18px; }
+  .proofGate h1 { font-size: 24px; }
+}
+.pathStats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pathStats .stack { gap: 0; align-items: center; padding: 13px 4px; border-radius: 13px; background: var(--mint); }
+.pathStats b { color: var(--green); font: 700 26px var(--title); }
+.pathBands { display: grid; gap: 4px; }
+.distanceBand {
+  display: grid; grid-template-columns: 74px minmax(0,1fr) 44px; gap: 10px;
+  padding: 12px 9px; text-align: left; border-radius: 11px;
+}
+.distanceBand b { text-align: right; }
+.distanceBand:hover, .distanceBand[aria-pressed="true"] { background: var(--light); color: var(--rust); }
+.distanceMeter { display:block; background: var(--line); border-radius: 8px; height: 9px; }
+.distanceMeter span { background: var(--green); display:block; min-width: 4px; height: 100%; border-radius: inherit; }
+.distanceBand[aria-pressed="true"] .distanceMeter span { background: var(--rust); }
+.pathImpact, .pathIdea { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 15px; border: 1px solid var(--line); border-radius: 15px; overflow-wrap: anywhere; }
+.pathImpact .text, .pathIdea .text { display: inline; text-align: start; }
+.pathImpact summary { cursor: pointer; font-size: 14px; color: var(--green); }
+.pathImpact .row { margin-top: 8px; }
+.pathIdea .row .text { display: inline-flex; }
+.pathIdea h3 { margin: 0; }

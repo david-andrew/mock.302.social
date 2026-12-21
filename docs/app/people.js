@@ -31,6 +31,7 @@ import { personalWords } from './compare.js'
 import { post } from './feed.js'
 import { writerControls } from './authors.js'
 import { due, reportReview, reviewLink } from './reviews.js'
+import { impact, knownGroups, pathButton } from './reach.js'
 
 function orbit(a) {
   const { s, v, me } = a,
@@ -115,18 +116,22 @@ export function networkCard(a) {
         : btn('Link up in person', () => a.show('link'), 'text', 'QrCode'),
   )
 }
-function milestones(a, friends, others) {
+function milestones(a, friends) {
   const { s, me } = a
   const second = friends.some((id) => s.net.renewed.has(me + '/' + id))
-  const alternate = friends.length > 1 && others.some((id) => s.net.gateways(me, id).length === 0)
+  const { alternative, triangles } = a.v.circles
   const goals = [
-    [friends.length > 0, 'Make your first link', 'Meet someone you know and compare codes.'],
     [
-      others.length > 0,
-      'Meet a friend of a friend',
-      'Bring two circles together through someone you know.',
+      friends.length > 0,
+      'Make your first link',
+      'Meet someone you know and compare all eight words.',
     ],
-    [alternate, 'Find a second path', 'When a link disappears, another route can stay open.'],
+    [
+      triangles > 0,
+      'Complete a triangle',
+      'You and two people you know have each met and linked with one another.',
+    ],
+    [alternative > 0, 'Find a second path', 'Two of your direct links lead into the same circle.'],
     [second, 'Check in again', 'Ask an old friend if their device is still theirs.'],
   ]
   return h(
@@ -148,7 +153,6 @@ export function network(a) {
   const { s, me, v } = a
   const all = [...v.paths.keys()].filter((id) => id !== me)
   const friends = all.filter((id) => s.net.edges.get(me).has(id))
-  const others = all.filter((id) => !s.net.edges.get(me).has(id))
   const choices = ['Network', 'Discover', 'Following', 'Blocked']
   const tab = choices.includes(a.tab) ? a.tab : 'Network'
   const list = div('stack peopleList')
@@ -261,7 +265,8 @@ export function network(a) {
       btn('Link in person', () => a.show('link'), 'text', 'QrCode'),
     ),
     div('mobile', networkCard(a)),
-    tab === 'Network' && milestones(a, friends, others),
+    tab === 'Network' && milestones(a, friends),
+    tab === 'Network' && pathButton(a),
     tab === 'Network' && reviewLink(a, friends),
     div(
       'tabs peopleTabs',
@@ -459,9 +464,9 @@ export function profile(a, m, signal) {
       s.primary
         ? btn('Edit profile', () => a.show('edit'), 'secondary', 'Pencil')
         : fine('You can edit this profile on your original device.'),
-      s.primary &&
-        !s.demo &&
-        btn('Share my posts', () => a.show('shareWriter'), 'secondary', 'Share2'),
+      ...(s.primary && !s.demo
+        ? [btn('Share my posts', () => a.show('shareWriter'), 'secondary', 'Share2')]
+        : []),
       btn('Account settings', () => a.show('settings'), 'text', 'Settings'),
     )
   } else {
@@ -630,9 +635,14 @@ export function cut(a, m) {
   const { s, me } = a,
     id = m.id,
     blocked = s.net.blocks.has(me + '/' + id),
-    direct = s.net.edges.get(me)?.has(id)
+    direct = s.net.edges.get(me)?.has(id),
+    groups = knownGroups(s),
+    tip = s.net.tip
   const send = async (block) => {
-    await s.send({ type: 'cut', to: id, block })
+    await s.send(() => {
+      if (s.net.tip !== tip) throw Error('Your network changed. Check the preview again.')
+      return { type: 'cut', to: id, block }
+    })
     if (block && s.following.has(id)) await s.toggle('following', id)
     a.dismiss()
     toast(
@@ -652,11 +662,14 @@ export function cut(a, m) {
       : p(
           'Removing a link can leave another path. Blocking closes messages in both directions and hides this person’s posts.',
         ),
+    fine('The preview uses your current network. Other devices may have different updates.'),
     warn('The change is public. Older copies and delivered messages can remain.'),
     blocked
-      ? btn('Unblock', () => send(false), 'secondary')
+      ? [impact(a, id, false, groups), btn('Unblock', () => send(false), 'secondary')]
       : [
+          direct && impact(a, id, false, groups),
           direct && btn('Remove direct link', () => send(false), 'secondary', 'Link2Off'),
+          impact(a, id, true, groups),
           btn('Block this person', () => send(true), 'secondary danger', 'Ban'),
         ],
   )

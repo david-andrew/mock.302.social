@@ -197,7 +197,7 @@ export function conversationStatus(a, m, signal) {
       'chatPresence',
       fine(
         s.browser
-          ? 'Saved here. Exchange updates to deliver messages.'
+          ? 'Saved here. Send an update or turn on live sharing to deliver.'
           : 'Sending via your shared relay.',
       ),
       btn('Live sharing', () => a.show('live'), 'text', 'Radio'),

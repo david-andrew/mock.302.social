@@ -400,5 +400,5 @@ export async function example() {
   ]) {
     await add(i, tools.event({ type: 'entry', tool: clinic.id, answers, revision: 1 }), 30 * mins)
   }
-  return { net, keys, photos, art, me }
+  return { net, keys, photos, art, me, following: [1, 3, 6].map((i) => keys[i].id) }
 }

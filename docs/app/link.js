@@ -32,6 +32,7 @@ import { comparison, personalWords, findProfile } from './compare.js'
 import { meetingFingerprint } from '../protocol/words.js'
 import { qrText, readQr } from '../protocol/events.js'
 import { transferText, transferPrefix } from '../protocol/transfer.js'
+import { deliveryPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
 import { maxBundleBytes } from '../protocol/codec.js'
 import { windowMs } from '../protocol/network.js'
 import { linkChoice } from './encounter.js'
@@ -57,7 +58,13 @@ function readCode(a, m) {
       choose(a, m, id)
       return
     }
-    if (!a.s.browser || !data.startsWith(transferPrefix))
+    if (
+      !a.s.browser ||
+      !(
+        data.startsWith(transferPrefix) ||
+        (m.kind === 'transfer' && data.startsWith(deliveryPrefix))
+      )
+    )
       throw Error('Scan a 302.social code or choose the manual option.')
     await receive(a, m, data)
   }
@@ -84,7 +91,7 @@ function exchange(a, m, signal) {
   const pasted = area('theirs', 'Paste their signed update', {
     required: true,
     rows: 3,
-    maxlength: Math.ceil(maxBundleBytes * 1.4),
+    maxlength: m.kind === 'transfer' ? maxDeliveryBytes : Math.ceil(maxBundleBytes * 1.4),
     value: m.paste || '',
     oninput: (e) => (m.paste = e.target.value),
   })
@@ -136,10 +143,15 @@ function exchange(a, m, signal) {
     'secondary',
     'Download',
   )
-  const open = fileButton('Open update', '.llap,application/json', async (file) => {
-    if (file.size > maxBundleBytes) throw Error('This update is over 24 MiB.')
-    await receive(a, m, new Uint8Array(await file.arrayBuffer()))
-  })
+  const open = fileButton(
+    'Open update',
+    m.kind === 'transfer' ? '.llap,application/json,.txt,text/plain' : '.llap,application/json',
+    async (file) => {
+      if (file.size > (m.kind === 'transfer' ? maxDeliveryBytes : maxBundleBytes))
+        throw Error('This update is too large.')
+      await receive(a, m, new Uint8Array(await file.arrayBuffer()))
+    },
+  )
   return div(
     'exchange stack',
     packet,
@@ -158,6 +170,13 @@ export function transfer(a, m, signal) {
         m.result.count
           ? ' · Added ' + m.result.count + ' signed updates.'
           : ' · Already up to date.',
+      ),
+    m.result?.members &&
+      btn(
+        'Open conversation',
+        () => a.show('chat', { members: m.result.members }),
+        'secondary',
+        'MessageCircle',
       ),
     p('Show your code or send a file, then open theirs. Both people need the new information.'),
     !a.s.demo && btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
