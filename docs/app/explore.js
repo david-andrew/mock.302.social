@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { h, div, row, stack, p, btn, input, icon, title, empty, fine, link } from './dom.js'
 import { claimCard } from './consensus.js'
-import { requests } from './translations.js'
+import { requests, translationMatches } from './translations.js'
+import { fold, matchingVersions } from './discovery.js'
 import { toolDirectory } from './tools.js'
 
 export function explore(a) {
@@ -46,8 +47,8 @@ export function explore(a) {
   )
   function draw() {
     a.exploreQuery = query.value
-    const term = query.value.trim().toLocaleLowerCase()
-    const matches = (...parts) => !term || parts.some((s) => s?.toLocaleLowerCase().includes(term))
+    const term = fold(query.value)
+    const matches = (...parts) => !term || parts.some((s) => s && fold(s).includes(term))
     const limit = a.exploreLimit ?? 6
     if (languages) {
       content.replaceChildren(requests(a, matches, limit))
@@ -56,12 +57,20 @@ export function explore(a) {
     a.minimum = Number(minimum.value)
     a.claimOrder = sort.value
     const matched = new Set()
-    for (const point of view.points.values())
+    const hits = new Map()
+    for (const point of view.points.values()) {
+      if (point.withdrawn) continue
+      const versions = term && !a.v.pause(point.author) ? matchingVersions(a.v, point.id, term) : []
+      if (versions.length) {
+        if (!hits.has(point.root)) hits.set(point.root, [])
+        for (const version of versions) hits.get(point.root).push(version)
+      }
       if (
-        !point.withdrawn &&
+        versions.length ||
         matches(point.value.text, point.value.source, a.s.person(point.author).name)
       )
         matched.add(point.root)
+    }
     const items = view.roots.filter(
       (root) =>
         matched.has(root.id) &&
@@ -84,7 +93,11 @@ export function explore(a) {
             ),
           ]
         : []),
-      ...items.slice(0, limit).map((root) => claimCard(a, root)),
+      ...items.slice(0, limit).map((root) => {
+        const card = claimCard(a, root)
+        if (hits.has(root.id)) card.append(translationMatches(a, hits.get(root.id), term))
+        return card
+      }),
     )
     if (!items.length)
       content.append(

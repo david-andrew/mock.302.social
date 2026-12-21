@@ -39,6 +39,20 @@ export function directory(view) {
   return groups
 }
 
+// Enter through an already visible source. Never treat a translator as a
+// way to extend the range of a search or an outside subscription.
+export function matchingVersions(view, id, folded) {
+  if (!folded) return []
+  const groups = view.languages.index.get(id)
+  const found = []
+  for (const group of groups?.values() ?? []) {
+    for (const version of group.versions)
+      if (!view.pause(version.author) && fold(version.value.text).includes(folded))
+        found.push(version)
+  }
+  return found
+}
+
 // Walk only the visible tree. A reply behind a removed or muted parent
 // cannot turn up on its own in search, even if its author is still linked.
 export function findPosts(view, posts, query, person) {
@@ -58,17 +72,21 @@ export function findPosts(view, posts, query, person) {
     const found = [text, topic, place, person(post.author).name].some((value) =>
       fold(value).includes(q),
     )
+    const versions = view.linked(post.author) ? matchingVersions(view, post.id, q) : []
     const queue = [...view.children(post)]
     let reply
     for (const child of queue) {
       if (view.pause(child.author)) continue
-      if (fold(child.body.text).includes(q) || fold(person(child.author).name).includes(q)) {
+      if (
+        !reply &&
+        (fold(child.body.text).includes(q) || fold(person(child.author).name).includes(q))
+      ) {
         reply = child
-        break
       }
+      for (const version of matchingVersions(view, child.id, q)) versions.push(version)
       for (const next of view.children(child)) queue.push(next)
     }
-    if (found || reply) matches.push({ post, reply })
+    if (found || reply || versions.length) matches.push({ post, reply, versions })
   }
   return matches
 }
@@ -84,4 +102,16 @@ export function replyContext(view, root, target) {
     }
   }
   return null
+}
+
+export function snippet(text, q, size = 190) {
+  const words = text.trim().replace(/\s+/gu, ' ').normalize('NFC')
+  if (words.length <= size) return words
+  const index = Math.max(0, fold(words).indexOf(fold(q)))
+  const start = Math.max(0, Math.min(words.length - size, index - 48))
+  const prefix = words.slice(0, start)
+  const body = Array.from(words.slice(prefix.isWellFormed() ? start : start - 1))
+    .slice(0, size)
+    .join('')
+  return (start ? '…' : '') + body + (start + body.length < words.length ? '…' : '')
 }

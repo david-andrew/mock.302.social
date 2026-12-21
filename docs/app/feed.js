@@ -28,7 +28,7 @@ import {
   link,
 } from './dom.js'
 import { photo } from './capture.js'
-import { translationLink } from './translations.js'
+import { translationLink, translationMatches } from './translations.js'
 import { subscriptions } from './authors.js'
 import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
 import { guideKey, replyContext, fold } from './discovery.js'
@@ -240,10 +240,11 @@ export function feed(a) {
     a.main.focus({ preventScroll: true })
   }
   result.append(
-    ...items.slice(a.offset, a.offset + perPage).map(({ post: e, reply }) => {
+    ...items.slice(a.offset, a.offset + perPage).map(({ post: e, reply, versions }) => {
       if (!a.v.pause(e.author)) {
         const article = post(a, e)
         if (reply) article.append(replyMatch(a, e, reply, q))
+        if (versions?.length) article.append(translationMatches(a, versions, q))
         return article
       }
       const folded = div(

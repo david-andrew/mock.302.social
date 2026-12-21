@@ -3023,6 +3023,13 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .replyMatch, .parentReply, .matchedReply { background: #f3f7f2; border-radius: 14px; margin-top: 15px; padding: 14px 16px; font-size: 15px; }
 .replyMatch .row { flex-wrap: wrap; gap: 6px; }
 .replyMatch:hover, .matchedReply { background: var(--mint); }
+.translationMatch { background: #f0f4fc; }
+.translationMatch [lang] { unicode-bidi: plaintext; text-align: start; }
+.translationMatch .row { gap: 4px 10px; }
+.translationMatch .row > small { overflow-wrap: anywhere; }
+.translationMatch:hover { background: #e8f0fd; }
+.translationSteps { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+.translationSteps button { font-size: 13px; }
 .matchedReply { margin-top: 0; }
 .matchedReply > .row, .matchedReply .ratings { flex-wrap: wrap; }
 .parentReply { margin-top: 0; overflow-wrap: anywhere; }

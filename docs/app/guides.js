@@ -15,7 +15,8 @@ import {
   age,
   face,
 } from './dom.js'
-import { fold, guideKey } from './discovery.js'
+import { fold, guideKey, snippet } from './discovery.js'
+import { translationMatches } from './translations.js'
 
 const symbol = (kind) => (kind === 'topic' ? 'Hash' : 'MapPin')
 const count = (n, label) => n + ' ' + label + (n === 1 ? '' : 's')
@@ -197,18 +198,6 @@ export function allGuides(a, m) {
   )
 }
 
-function snippet(text, q, size = 190) {
-  const words = text.trim().replace(/\s+/gu, ' ').normalize('NFC')
-  if (words.length <= size) return words
-  const index = Math.max(0, fold(words).indexOf(fold(q)))
-  const start = Math.max(0, Math.min(words.length - size, index - 48))
-  const prefix = words.slice(0, start)
-  const body = Array.from(words.slice(prefix.isWellFormed() ? start : start - 1))
-    .slice(0, size)
-    .join('')
-  return (start ? '…' : '') + body + (start + body.length < words.length ? '…' : '')
-}
-
 export function replyMatch(a, post, reply, query) {
   return btn(
     [
@@ -227,7 +216,7 @@ export function replyMatch(a, post, reply, query) {
   )
 }
 
-function summary(a, { post, reply }, query) {
+function summary(a, { post, reply, versions }, query) {
   const n = a.v.count(post)
   return h(
     'article',
@@ -258,6 +247,7 @@ function summary(a, { post, reply }, query) {
       'guideSummary',
     ),
     reply && replyMatch(a, post, reply, query),
+    translationMatches(a, versions, query),
   )
 }
 
@@ -322,7 +312,7 @@ export function guide(a, m) {
     ),
     saved && fine('Only you can see this in Saved.'),
     posts.length
-      ? [filterBox(m, 'Search posts and replies', render), results]
+      ? [filterBox(m, 'Search posts, replies and translations', render), results]
       : p('There are no current posts here. Saved names stay on your list until you remove them.'),
   )
 }

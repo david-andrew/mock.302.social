@@ -7,6 +7,7 @@ import {
 } from '../protocol/translations.js'
 import { consensus } from '../protocol/consensus.js'
 import { by, evaluate } from './consensus.js'
+import { snippet } from './discovery.js'
 import {
   h,
   div,
@@ -76,7 +77,10 @@ export function languageDialog(a, m) {
     choices.map(([code, name]) => h('option', { value: name + ' · ' + code })),
   )
   const choose = async (code) => {
-    if (m.origin) m.origin.language = code
+    if (m.origin && m.origin.language !== code) {
+      m.origin.language = code
+      delete m.origin.focusVersion
+    }
     if (m.save) await a.s.changePreferences((prefs) => prefs.options.set('language', code))
     if (a.modal === m) a.back()
   }
@@ -126,6 +130,85 @@ function languageButton(a, m, language) {
 function versionButton(a, id, language, label) {
   return btn(label, () => a.show('translate', { id, language }), 'text', 'Globe')
 }
+
+export function translationMatches(a, versions, query) {
+  if (!versions?.length) return null
+  const box = div('translationHits')
+  const preferred = defaultLanguage(a)
+  const ordered = versions
+    .slice()
+    .sort(
+      (x, y) =>
+        Number(y.value.language === preferred) - Number(x.value.language === preferred) ||
+        y.time - x.time ||
+        (x.id < y.id ? -1 : x.id === y.id ? 0 : 1),
+    )
+  let index = 0
+  const draw = () => {
+    const entry = ordered[index]
+    const { source, value } = entry
+    const open = () =>
+      a.show('translate', { id: source.id, language: value.language, focusVersion: entry.id })
+    const hit = btn(
+      [
+        row(
+          icon('Globe'),
+          strong(languageName(value.language) + ' · ' + source.type),
+          fine('Translated by ', h('bdi', null, a.s.person(entry.author).name)),
+        ),
+        h('span', { lang: value.language, dir: 'auto' }, snippet(value.text, query)),
+        h('span', { class: 'text' }, 'Show matching translation', icon('ArrowRight')),
+      ],
+      open,
+      'replyMatch translationMatch',
+      null,
+      { 'aria-label': 'Show matching translation' },
+    )
+    box.replaceChildren(hit)
+    if (ordered.length > 1) {
+      const move = (by) => () => {
+        index += by
+        draw()
+        box.querySelector('.translationMatch').focus({ preventScroll: true })
+      }
+      box.append(
+        div(
+          'translationSteps',
+          btn('Previous', move(-1), 'text', null, { disabled: index === 0 }),
+          h('small', { 'aria-live': 'polite' }, index + 1 + ' of ' + ordered.length + ' matches'),
+          btn('Next', move(1), 'text', null, { disabled: index + 1 === ordered.length }),
+        ),
+      )
+    }
+  }
+  draw()
+  return box
+}
+
+function originalLink(a, source) {
+  if (source.type === 'point' || source.type === 'claim')
+    return btn(
+      'Open original argument',
+      () => a.show('debate', { id: source.id }),
+      'text',
+      'MessagesSquare',
+    )
+  let post = source
+  while (post?.parent) post = a.v.languages.originals.get(post.parent)
+  if (!post || post.type !== 'post') return null
+  const reply = source.type === 'reply'
+  return btn(
+    reply ? 'Open reply in context' : 'Open original post',
+    () =>
+      a.show('post', {
+        id: post.id,
+        focus: reply ? source.id : undefined,
+      }),
+    'text',
+    'MessagesSquare',
+  )
+}
+
 export function translationLink(a, id, full = false) {
   const original = a.v.languages.originals.get(id)
   if (!original) return null
@@ -290,6 +373,7 @@ function versionPanel(a, m, v) {
   return h(
     'article',
     { class: 'version stack', 'data-version': v.id },
+    m.focusVersion === v.id && fine('Matching translation'),
     by(a, v),
     h('p', { class: 'translatedText', lang: v.value.language, dir: 'auto' }, v.value.text),
     v.value.note && note(strong('Translator’s note'), h('p', { dir: 'auto' }, v.value.note)),
@@ -336,6 +420,22 @@ export function translate(a, m) {
     ? preference
     : (groups?.keys().next().value ?? preference))
   const g = data.group(m.id, language)
+  const match =
+    m.focusVersion && g.versions.find((v) => v.id === m.focusVersion && !a.v.pause(v.author))
+  if (m.focusVersion && !match)
+    return stack(
+      title('Translations'),
+      warn('This matching translation is no longer available.'),
+      btn(
+        'See available versions',
+        () => {
+          delete m.focusVersion
+          a.renderModal()
+        },
+        'secondary',
+      ),
+    )
+  const versions = match ? [match, ...g.versions.filter((v) => v !== match)] : g.versions
   const requested = g.requesters.has(a.me),
     limit = m.limit ?? 4
   const others = [...(groups?.values() ?? [])].filter((item) => item.language !== language)
@@ -344,6 +444,7 @@ export function translate(a, m) {
     title('Translations'),
     fine('Original · ' + a.s.person(source.author).name),
     quote(source),
+    originalLink(a, source),
     div(
       'row wrapRow',
       languageButton(a, m, language),
@@ -357,6 +458,7 @@ export function translate(a, m) {
             languageName(o.language) + ' · ' + o.versions.length,
             () => {
               m.language = o.language
+              delete m.focusVersion
               a.renderModal()
             },
             'text',
@@ -390,7 +492,7 @@ export function translate(a, m) {
       ),
       btn('Offer translation', () => a.show('offer', { id: m.id, language }), 'primary', 'PenLine'),
     ),
-    g.versions.slice(0, limit).map((v) => versionPanel(a, m, v)),
+    versions.slice(0, limit).map((v) => versionPanel(a, m, v)),
     limit < g.versions.length &&
       btn(
         'More translations',
