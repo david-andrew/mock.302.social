@@ -2116,7 +2116,7 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
   min-height: 44px;
 }
 .welcome .haveInvitation svg { display: none; }
-.intro:has(.incomingMeeting) .pitchCopy { display: none; }
+.intro:has(.incomingMeeting) .pitchCopy > :not(.accountRule) { display: none; }
 .welcome .incomingMeeting {
   padding: 0;
   background: none;
