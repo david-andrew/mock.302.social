@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { writingKey } from './drafts.js'
 
 import { previewCut } from '../protocol/reach.js'
 import { audience } from './conversations.js'
@@ -202,7 +203,11 @@ export function knownGroups(s) {
     const group = audience(e)
     if (group?.includes(s.user)) groups.set(group.join('.'), group)
   }
-  for (const id of s.prefs.drafts.keys()) groups.set(id, id.split('.'))
+  for (const id of s.prefs.drafts.keys()) {
+    if (writingKey(id)) continue
+    const members = id.split('.')
+    if (members.includes(s.user)) groups.set(id, members)
+  }
   return [...groups.values()]
 }
 

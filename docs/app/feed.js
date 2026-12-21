@@ -22,6 +22,7 @@ import {
   warn,
   empty,
   fine,
+  strong,
   fileButton,
   toast,
   download,
@@ -33,6 +34,13 @@ import { subscriptions } from './authors.js'
 import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
 import { guideKey, replyContext, fold } from './discovery.js'
 import { watchDiscussion, catchUpButton, readingWindow } from './activity.js'
+import {
+  editorFor,
+  newPostKey,
+  writingControls,
+  writingConflict,
+  writingButton,
+} from './writing.js'
 
 // The DOM is replaced on an incoming update. Keep the visible post in
 // place and restore a focused action only if that action still exists.
@@ -123,7 +131,11 @@ export function feed(a) {
   result.append(
     div('feedHead', h('h1', null, heading), row(home && catchUpButton(a, a.waitingPosts), sort)),
   )
-  if (saved) result.append(savedGuides(a))
+  if (saved) {
+    const drafts = writingButton(a)
+    if (drafts) result.append(drafts)
+    result.append(savedGuides(a))
+  }
   if (q)
     result.append(
       btn([q, icon('X')], () => a.search(''), 'secondary compact clearQuery', null, {
@@ -138,6 +150,7 @@ export function feed(a) {
         btn('What’s on your mind?', () => a.show('write')),
         tool('Add a photo', 'Image', () => a.show('write', { photo: true })),
         tool('Add a place', 'MapPin', () => a.show('write', { place: true })),
+        writingButton(a),
       ),
       div(
         'tabs',
@@ -404,31 +417,34 @@ export function post(a, e, expanded = false) {
 const pText = (text) => h('p', { class: 'postText' }, text)
 
 function replyBox(a, m, parent) {
+  const editor = editorFor(a, m, 'reply.' + parent.id, { text: '' })
+  if (editor.conflict) return writingConflict(a, editor)
   const text = area('reply', 'Write a public reply…', {
     rows: 2,
     required: true,
     maxlength: 2000,
-    value: m.draft || '',
-    oninput: (e) => (m.draft = e.target.value),
+    value: editor.value.text,
+    oninput: (e) => editor.change({ text: e.target.value }),
   })
   return form(
-    async (d) => {
+    async (d, form) => {
       const value = d.get('reply').trim()
       if (!value) throw Error('Write a reply first.')
-      await a.s.send({ type: 'reply', parent: parent.id, text: value })
-      m.draft = ''
+      await editor.publish({ type: 'reply', parent: parent.id, text: value }, form)
       m.reply = null
-      a.renderModal(true)
+      if (a.modal === m) a.renderModal(true)
     },
+    parent.id !== m.id && fine('Replying to ', strong(a.s.person(parent.author).name)),
     text,
+    writingControls(a, m, editor),
     row(
       submit('Send', 'Send'),
       parent.id !== m.id &&
         btn(
-          'Cancel',
+          'Back to discussion',
           () => {
+            void editor.autosave()
             m.reply = null
-            m.draft = ''
             a.renderModal(true)
           },
           'text',
@@ -439,6 +455,9 @@ function replyBox(a, m, parent) {
 export function thread(a, m) {
   const { s, v } = a,
     root = s.net.events.get(m.id)
+  // An autosave must not replace the focused field or interrupt composition.
+  // Public changes and private edits from other devices still refresh the thread.
+  m.keep = (writing) => writing && m.writing === writing
   if (!root || !v.linked(root.author) || !v.posts.includes(root))
     return warn('This discussion is no longer available.')
   const allowed = root.author === a.me || s.canTalk(root.author)
@@ -474,7 +493,7 @@ export function thread(a, m) {
       ),
     focus
       ? row(
-          sub(m.fromActivity ? 'Reply' : 'Matching reply'),
+          sub(m.fromActivity || m.fromDraft ? 'Reply' : 'Matching reply'),
           btn(
             'Show all replies',
             () => {
@@ -502,7 +521,8 @@ export function thread(a, m) {
   )
   // An iterative walk keeps long discussions usable and avoids recursive rendering.
   const queue = (focus ? [focus.reply] : sort(v.children(root))).reverse().map((e) => [e, 0])
-  let shown = 0
+  let shown = 0,
+    showingReply = false
   while (queue.length && shown++ < (m.limit ?? 40)) {
     const [e, depth] = queue.pop(),
       collapsed = hidden.has(e.id)
@@ -536,7 +556,7 @@ export function thread(a, m) {
           rate && vote(a, e, -1),
           rate &&
             btn(
-              'Reply',
+              a.s.prefs.drafts.has('reply.' + e.id) ? 'Continue reply' : 'Reply',
               () => {
                 m.reply = e.id
                 a.renderModal(true)
@@ -550,7 +570,10 @@ export function thread(a, m) {
           rate && btn('Check a claim', () => a.show('related', { id: e.id }), 'subtle'),
         ),
       )
-      if (m.reply === e.id && rate) comment.append(replyBox(a, m, e))
+      if (m.reply === e.id && rate) {
+        comment.append(replyBox(a, m, e))
+        showingReply = true
+      }
       for (const child of children.reverse()) queue.push([child, depth + 1])
     }
     if (depth) {
@@ -567,6 +590,12 @@ export function thread(a, m) {
         comment.scrollIntoView({ block: 'center' })
       })
     }
+  }
+  if (m.reply && !showingReply) {
+    // The parent just collapsed, moved beyond the page or disappeared.
+    // Leave the nested draft on that parent and restore the root editor.
+    m.reply = null
+    return thread(a, m)
   }
   if (queue.length)
     container.append(
@@ -671,45 +700,97 @@ export function removeDialog(a, m) {
   )
 }
 export function compose(a, m) {
+  m.key ??= newPostKey()
+  const editor = editorFor(a, m, m.key, {
+    text: '',
+    topic: m.topicName ?? '',
+    place: m.placeName ?? '',
+    photo: false,
+    alt: '',
+  })
+  m.keep = () => editor.publishing || editor.saving || editor.dirty || !editor.stale()
+  if (editor.conflict) return stack(title('Post draft'), writingConflict(a, editor))
+  const data = editor.value
   const image = div('stack'),
-    alt = input('alt', 'Describe the image for someone who can’t see it', { maxlength: 200 })
+    alt = input('alt', 'Describe the image for someone who can’t see it', {
+      maxlength: 200,
+      value: data.alt,
+      oninput: (e) => editor.change({ alt: e.target.value }),
+    })
   const remove = () => {
-    delete m.image
+    delete editor.image
+    alt.value = ''
+    editor.change({ photo: false, alt: '' })
     image.replaceChildren()
   }
-  const picker = fileButton('Add a photo', 'image/jpeg,image/png,image/webp', async (file) => {
-    m.image = await photo(file)
+  const renderPhoto = () => {
+    if (!data.photo) return
     image.replaceChildren(
-      h('img', { src: m.image, alt: 'New photo', class: 'preview' }),
+      editor.image
+        ? h('img', { src: editor.image, alt: 'New photo', class: 'preview' })
+        : warn('Photos stay out of drafts. Add the photo again or remove it before posting.'),
       label('Image description', alt),
       btn('Remove photo', remove, 'text'),
     )
+  }
+  renderPhoto()
+  const picker = fileButton('Add a photo', 'image/jpeg,image/png,image/webp', async (file) => {
+    editor.preparing = true
+    try {
+      const result = await photo(file)
+      if (a.modal !== m || m.editors.get(m.key) !== editor || editor.publishing) return
+      editor.image = result
+      editor.change({ photo: true })
+      renderPhoto()
+    } finally {
+      editor.preparing = false
+    }
   })
   const text = area('text', 'What’s on your mind?', {
     rows: 6,
     maxlength: 4000,
     required: true,
     autofocus: !m.place,
+    value: data.text,
+    oninput: (e) => editor.change({ text: e.target.value }),
   })
-  const topic = input('topic', 'e.g. Outdoors', { maxlength: 40, value: m.topicName ?? '' })
+  const topic = input('topic', 'e.g. Outdoors', {
+    maxlength: 40,
+    value: data.topic,
+    oninput: (e) => editor.change({ topic: e.target.value }),
+  })
   const place = input('place', 'e.g. Redwood trail', {
     maxlength: 80,
     autofocus: m.place,
-    value: m.placeName ?? '',
+    value: data.place,
+    oninput: (e) => editor.change({ place: e.target.value }),
   })
+  if (m.photo) {
+    m.photo = false
+    queueMicrotask(() => {
+      if (picker.isConnected) picker.querySelector('input').click()
+    })
+  }
   return stack(
-    title('New post'),
+    title(m.resuming ? 'Continue post' : 'New post'),
+    !m.resuming && writingButton(a, m.key),
     form(
-      async (d) => {
+      async (d, form) => {
         const t = d.get('text').trim()
         if (!t) throw Error('Add some words before posting.')
-        await a.s.send({
-          type: 'post',
-          text: t,
-          topic: d.get('topic').trim().replace(/^#/, ''),
-          place: d.get('place').trim(),
-          ...(m.image ? { image: m.image, alt: alt.value.trim() } : {}),
-        })
+        if (editor.preparing) throw Error('Wait for the photo to finish.')
+        if (data.photo && !editor.image)
+          throw Error('Add the photo again or remove it before posting.')
+        await editor.publish(
+          {
+            type: 'post',
+            text: t,
+            topic: d.get('topic').trim().replace(/^#/, ''),
+            place: d.get('place').trim(),
+            ...(editor.image ? { image: editor.image, alt: alt.value.trim() } : {}),
+          },
+          form,
+        )
         if (m.returnToGuide && a.modal === m) {
           const parent = a.modals.at(-2)
           parent.page = 0
@@ -724,8 +805,9 @@ export function compose(a, m) {
       label('Place', place),
       picker,
       fine(
-        'Public post. Anyone who receives a copy can read it and pass it on. Photo metadata is stripped.',
+        'Public once posted. Anyone with a copy can pass it on. Text drafts save privately. Photos stay out of drafts and lose their metadata when posted.',
       ),
+      writingControls(a, m, editor),
       submit('Post', 'Send'),
     ),
   )

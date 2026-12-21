@@ -377,7 +377,7 @@ export function devices(a) {
         ),
         btn('Receive private update', () => a.show('receiveDevice'), 'secondary', 'FileUp'),
         fine(
-          'Private updates carry bookmarks, follows, mutes, hidden posts, drafts, reading progress, languages and public history. Each device keeps its own network settings.',
+          'Private updates carry bookmarks, follows, mutes, hidden posts, unfinished posts, replies and messages, reading progress, languages and public history. Each device keeps its own network settings.',
         ),
       ],
     removed.length > 0 &&

@@ -39,6 +39,7 @@ import {
   changePassphrase,
 } from './account.js'
 import { feed, topics, compose, thread, removeDialog, readingPosition } from './feed.js'
+import { writingDrafts, writingReview } from './writing.js'
 import { guide, allGuides } from './guides.js'
 import { activity } from './activity.js'
 import {
@@ -121,6 +122,8 @@ const modalViews = {
   report,
   cut,
   write: compose,
+  writingDrafts,
+  writingReview,
   post: thread,
   guide,
   allGuides,
@@ -228,14 +231,14 @@ class App {
       const label = this.main.querySelector('.liveSummary')
       if (label) label.textContent = sharingLabel(this.live)
     })
-    this.unsubscribe = s.subscribe(({ revealPosts }) => {
+    this.unsubscribe = s.subscribe(({ revealPosts, writing }) => {
       if (revealPosts) this.reading = null
       const restore = !this.modal ? readingPosition(this.main) : null
       this.render()
       restore?.()
       if (
         this.modal &&
-        !this.modal.keep?.() &&
+        !this.modal.keep?.(writing) &&
         [
           'link',
           'pendingMeetings',
@@ -253,6 +256,9 @@ class App {
           'connectionPreview',
           'pathsReview',
           'cut',
+          'write',
+          'writingDrafts',
+          'writingReview',
           'post',
           'guide',
           'allGuides',

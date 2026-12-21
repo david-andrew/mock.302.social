@@ -1,8 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A multi-value register per exact roster. A row [slot,counter,draft]
+// A multi-value register per roster, post draft or reply target. A row [slot,counter,draft]
 // is an edit (null for a deletion). A row [slot,counter] remembers an
 // observed edit that a later writer has replaced. Keep one row per slot.
 import { canon } from '../protocol/events.js'
+import { id, matches, string } from '../protocol/fields.js'
+
+// Conversation addresses consist entirely of public keys. These prefixes
+// are disjoint from them. The suffix is a random local ID or an exact parent.
+export const writingKey = (key) =>
+  typeof key === 'string' && /^(post|reply)\./.test(key) && id(key.slice(key.indexOf('.') + 1))
+export function validWriting(net, key, value) {
+  if (!writingKey(key)) return false
+  if (key.startsWith('post.'))
+    return (
+      value === null ||
+      matches(value, {
+        text: string(4000),
+        topic: string(40),
+        place: string(80),
+        alt: string(200),
+        photo: (value) => typeof value === 'boolean',
+      })
+    )
+  const parent = net.events.get(key.slice(6))
+  return (
+    ['post', 'reply'].includes(parent?.body.type) &&
+    (value === null || matches(value, { text: string(2000) }))
+  )
+}
 
 const name = (key) => 'drafts/' + key
 const bySlot = (a, b) => (a[0] < b[0] ? -1 : a[0] === b[0] ? 0 : 1)

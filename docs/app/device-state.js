@@ -6,7 +6,7 @@ import { maxBundleBytes, parseJson } from '../protocol/codec.js'
 import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
 import { validGuide } from './discovery.js'
-import { draftRows, editDraft, mergeDraft } from './drafts.js'
+import { draftRows, editDraft, mergeDraft, writingKey, validWriting } from './drafts.js'
 
 const lists = [
   'saved',
@@ -64,6 +64,7 @@ const known = (net, owner, who) => who === owner || net.devices.get(who)?.owner 
 
 function valid(field, key, value, net, owner) {
   if (!synced.includes(field) || !string(352, true)(key)) return false
+  if (field === 'drafts' && writingKey(key)) return validWriting(net, key, value)
   if (lists.includes(field)) return id(key) && (value === true || value === null)
   if (field === 'guides') return validGuide(key, value)
   if (field === 'cards')
@@ -153,8 +154,13 @@ export async function exportPrivate(net, me, prefs, target, withHistory = true) 
       }
     }
   }
-  const format = prefs.draftBranches.size ? '302.private/2' : '302.private/1'
-  return JSON.stringify({ format, entries: entries(prefs, me.id), keys })
+  const rows = entries(prefs, me.id)
+  const format = rows.some(([field, key]) => field === 'drafts' && writingKey(key))
+    ? '302.private/3'
+    : prefs.draftBranches.size
+      ? '302.private/2'
+      : '302.private/1'
+  return JSON.stringify({ format, entries: rows, keys })
 }
 
 function invalid() {
@@ -163,10 +169,11 @@ function invalid() {
 const bounded = (rows) => Array.isArray(rows) && rows.length <= 100000
 export async function importPrivate(net, me, prefs, raw) {
   const data = parseJson(raw, maxBundleBytes)
+  const v3 = data?.format === '302.private/3'
   const v2 = data?.format === '302.private/2'
   if (
     !matches(data, {
-      format: literal(v2 ? '302.private/2' : '302.private/1'),
+      format: literal(v3 ? '302.private/3' : v2 ? '302.private/2' : '302.private/1'),
       entries: bounded,
       keys: bounded,
     })
@@ -178,7 +185,7 @@ export async function importPrivate(net, me, prefs, raw) {
   for (const row of data.entries) {
     if (
       !Array.isArray(row) ||
-      (row.length !== 5 && !(v2 && row.length === 6 && row[0] === 'drafts'))
+      (row.length !== 5 && !((v2 || v3) && row.length === 6 && row[0] === 'drafts'))
     )
       invalid()
     const [field, key, value, n, who, extra = []] = row
@@ -194,6 +201,7 @@ export async function importPrivate(net, me, prefs, raw) {
     if (seen.has(name)) invalid()
     seen.add(name)
     if (field === 'drafts') {
+      if (!v3 && writingKey(key)) invalid()
       if (!bounded(extra) || (row.length === 6 && !extra.length)) invalid()
       const slots = new Set([who])
       for (const r of extra) {
@@ -260,8 +268,8 @@ export async function importPrivate(net, me, prefs, raw) {
 export function privateChanges(previous, next) {
   const changes = new Set()
   const labels = {
-    drafts: 'message drafts',
-    draftBranches: 'message drafts',
+    drafts: 'drafts',
+    draftBranches: 'drafts',
     historyKeys: 'earlier message access',
     saved: 'saved posts',
     cards: 'writer pages',

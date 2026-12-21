@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { conversationId, roster } from '../protocol/mail.js'
-import { editDraft, requireDraft, draftChoices, draftRows } from './drafts.js'
+import { editDraft, requireDraft, draftChoices, draftRows, writingKey } from './drafts.js'
 
 // A group is the exact set of profile keys. A name changes only its label.
 // A different audience starts with an empty thread and a separate draft.
@@ -33,7 +33,7 @@ export function activeThreads(s) {
     const thread = get(audience(e))
     if (thread) thread.items.push(e)
   }
-  for (const id of s.prefs.drafts.keys()) get(id.split('.'))
+  for (const id of s.prefs.drafts.keys()) if (!writingKey(id)) get(id.split('.'))
   for (const thread of all.values()) {
     thread.items.sort((a, b) => a.time - b.time || (a.id > b.id ? 1 : -1))
     thread.latest = thread.items.at(-1)

@@ -2,7 +2,14 @@
 import { identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
 import { prepareMail, openMail, roster } from '../protocol/mail.js'
-import { draftChoices, requireDraft } from './drafts.js'
+import {
+  draftChoices,
+  draftRows,
+  draftStamp,
+  editDraft,
+  requireDraft,
+  writingKey,
+} from './drafts.js'
 import { audienceSlots, checkAudience } from '../protocol/audience.js'
 import {
   prepareDelivery,
@@ -68,6 +75,17 @@ function afterBlocks(net, me, prefs) {
     next.sources.delete(id)
   }
   if (next !== prefs) versionChanges(prefs, next, me)
+  return next
+}
+
+// Remove only the exact version that was published. A more recent edit
+// in another tab must survive a delayed relay response.
+function afterPublication(me, prefs, draft) {
+  if (!draft || !prefs.drafts.has(draft.key)) return prefs
+  const { key, base } = draft
+  if (draftStamp(draftRows(prefs, key, me.id)) !== draftStamp(base)) return prefs
+  const next = personal(prefs)
+  editDraft(next, key, me, null, base)
   return next
 }
 
@@ -248,7 +266,7 @@ export class Session {
       this.notify()
     } else this.vault = latest
   }
-  async load() {
+  async load(publication) {
     await this.readDevice()
     if (!this.browser && !this.demo) {
       const next = this.net.copy()
@@ -257,8 +275,15 @@ export class Session {
         const notify = this.offline
         this.refreshIssue = null
         // On creation, install profile and history only after the signed profile comes back.
-        if (next.tip !== this.net.tip && (!this.fresh || next.people.has(this.user)))
-          await this.persist(next)
+        const prefs =
+          publication && next.events.has(publication.id)
+            ? afterPublication(this.me, this.prefs, publication.draft)
+            : this.prefs
+        if (
+          (next.tip !== this.net.tip || prefs !== this.prefs) &&
+          (!this.fresh || next.people.has(this.user))
+        )
+          await this.persist(next, prefs)
         else if (this.fresh) this.net.replace(next)
         this.offline = false
         if (notify) this.notify()
@@ -315,7 +340,8 @@ export class Session {
     this.channel?.close()
     this.listeners.clear()
   }
-  async post(wire, event) {
+  async post(wire, event, draft) {
+    const publication = draft && { id: event.id, draft }
     let response, receipt
     try {
       response = await fetch(this.base + '/v1/events', {
@@ -331,7 +357,7 @@ export class Session {
     } catch {
       // A missing receipt can follow a successful write. Look for this
       // exact signed record in the refreshed log without sending it again.
-      await this.load().catch(() => {})
+      await this.load(publication).catch(() => {})
       if (this.net.events.has(event.id)) return event
       throw Error('Couldn’t confirm delivery. Check for updates before trying again.')
     }
@@ -346,7 +372,7 @@ export class Session {
           : 'Couldn’t send this. Please try again.',
       )
     try {
-      await this.load()
+      await this.load(publication)
     } catch {
       if (receipt?.id !== event.id)
         throw Error('Couldn’t confirm delivery. Check for updates before trying again.')
@@ -358,23 +384,38 @@ export class Session {
       throw Error('Couldn’t confirm delivery. Check for updates before retrying.')
     return event
   }
-  send(body, as = this.me) {
+  send(body, as = this.me, draft) {
     return this.serialize(async () => {
       await this.load()
       this.requireReady()
       if (typeof body === 'function') body = await body()
+      if (draft) {
+        const { key, base } = draft
+        if (
+          !writingKey(key) ||
+          as !== this.me ||
+          !(
+            (body.type === 'post' && key.startsWith('post.')) ||
+            (body.type === 'reply' && key === 'reply.' + body.parent)
+          )
+        )
+          throw Error('Check which draft you want to publish.')
+        requireDraft(this.prefs, key, this.user, base)
+        if (draftChoices(base).length > 1) throw Error('Choose a draft before publishing.')
+      }
       const wire = await this.net.make(as, body)
       const next = this.net.copy()
       const event = await next.ingest(wire, true)
+      const saved = afterPublication(this.me, this.prefs, draft)
       if (!this.browser && !this.demo) {
-        const prefs = afterBlocks(next, this.me, this.prefs)
+        const prefs = afterBlocks(next, this.me, saved)
         // Reject a known local size failure before releasing a signature.
         // Discardable exchange hints get the same treatment as in persist().
         snapshotBytes(next, this.state({ ...prefs, exchangeHints: new Map() }))
         if (this.closed) throw Error('This tab is locked.')
-        return this.post(wire, event)
+        return this.post(wire, event, draft)
       }
-      await this.persist(next)
+      await this.persist(next, saved)
       return event
     })
   }
