@@ -5,7 +5,7 @@ import { answerRequest } from '../protocol/membership.js'
 import { canSign } from '../protocol/devices.js'
 import { stored } from './store.js'
 import { unlock } from './vault.js'
-import { openSnapshot } from './local.js'
+import { openDeviceSnapshot } from './device-pages.js'
 import {
   h,
   logo,
@@ -88,7 +88,7 @@ async function start() {
   }
   async function review(password) {
     const me = await unlock(v, password)
-    const { net, state } = await openSnapshot(me, v.history)
+    const { net, state } = await openDeviceSnapshot(me, v.history)
     await verifyHere()
     if (me.device) throw Error('Only the original device can share this proof.')
     if (!canSign(net, me) || new Map(state.recovery ?? []).has('restoring'))

@@ -53,7 +53,8 @@ import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
 import { parseJson, readBounded, TransferLimit } from '../protocol/codec.js'
 import { example } from './demo.js'
 import { protect, unlock, backup, enablePasskey } from './vault.js'
-import { openSnapshot, snapshot, snapshotBytes, SnapshotLimit } from './local.js'
+import { snapshot, SnapshotLimit } from './local.js'
+import { deviceSnapshot, openDeviceSnapshot, checkDeviceSpace } from './device-pages.js'
 import { stored, create, replace } from './store.js'
 
 export function relayOrigin(address) {
@@ -226,20 +227,22 @@ export class Session {
       prefs = { ...prefs, backupCheck: new Map(prefs.backupCheck).set('changed', true) }
     }
     if (!this.demo) {
-      let history
+      let saved
+      const prepare = () => deviceSnapshot(this.me, net, this.state(prefs), this.vault.history)
       try {
-        history = await snapshot(this.me, net, this.state(prefs))
+        saved = await prepare()
       } catch (error) {
         // An optional size optimization must never crowd out signed records.
         if (!(error instanceof SnapshotLimit) || !prefs.exchangeHints.size) throw error
         prefs = { ...prefs, exchangeHints: new Map() }
-        history = await snapshot(this.me, net, this.state(prefs))
+        saved = await prepare()
       }
-      const next = { ...this.vault, history }
+      if (this.closed) throw Error('This tab is locked.')
+      const next = { ...this.vault, history: saved.history }
       if (this.fresh) {
-        this.vault = await create(next)
+        this.vault = await create(next, saved.writes)
         this.fresh = false
-      } else this.vault = await replace(this.vault, next)
+      } else this.vault = await replace(this.vault, next, saved.writes)
       this.channel?.postMessage('changed')
     }
     if (this.net !== net) this.net.replace(net)
@@ -306,12 +309,15 @@ export class Session {
       throw Error('Your relay changed on another tab. Unlock this profile again.')
     }
     if (latest.history?.iv !== this.vault.history?.iv) {
-      const { net, state } = await openSnapshot(this.me, latest.history)
+      const { net, state } = await openDeviceSnapshot(this.me, latest.history)
       this.net.replace(net)
       this.prefs = personal(state)
       this.vault = latest
       this.notify()
-    } else this.vault = latest
+    } else {
+      // Retain the already verified page index for this exact generation.
+      this.vault = { ...latest, history: this.vault.history }
+    }
   }
   async load(publication) {
     await this.readDevice()
@@ -514,15 +520,24 @@ export class Session {
         }
         // Update the server choice, encrypted history and read-only marker
         // atomically. Keep passphrase, passkey and independent device identity.
-        const history = await snapshot(this.me, net, this.state(prefs))
+        const { history, writes } = await deviceSnapshot(
+          this.me,
+          net,
+          this.state(prefs),
+          this.vault.history,
+        )
         signal?.throwIfAborted()
         if (this.closed) throw Error('This tab is locked.')
-        const vault = await replace(this.vault, {
-          ...this.vault,
-          browser: !plan,
-          relay: base,
-          history,
-        })
+        const vault = await replace(
+          this.vault,
+          {
+            ...this.vault,
+            browser: !plan,
+            relay: base,
+            history,
+          },
+          writes,
+        )
         if (this.closed) throw Error('Unlock the profile again to review your relay.')
         this.channel?.postMessage('lock')
         this.close()
@@ -705,7 +720,11 @@ export class Session {
         const prefs = afterBlocks(next, this.me, saved)
         // Reject a known local size failure before releasing a signature.
         // Discardable exchange hints get the same treatment as in persist().
-        snapshotBytes(next, this.state({ ...prefs, exchangeHints: new Map() }))
+        checkDeviceSpace(
+          next,
+          this.state({ ...prefs, exchangeHints: new Map() }),
+          this.vault.history,
+        )
         if (this.closed) throw Error('This tab is locked.')
         return this.post(wire, event, draft, upload)
       }
@@ -792,8 +811,15 @@ export class Session {
   }
   async backup() {
     if (!this.vault) throw Error('No personal profile to back up.')
-    await this.serialize(() => this.readDevice())
-    backup(this.vault, this.vault.history)
+    await this.serialize(async () => {
+      await this.readDevice()
+      const file =
+        this.vault.history?.format === 2
+          ? await snapshot(this.me, this.net, this.state())
+          : this.vault.history
+      if (this.closed) throw Error('This tab is locked.')
+      backup(this.vault, file)
+    })
   }
   async usePasskey() {
     const prior = this.vault
@@ -1021,7 +1047,7 @@ export class Session {
     const me = await unlock(v, password)
     const s = new Session(me, v)
     if (v.history) {
-      const { net, state } = await openSnapshot(me, v.history)
+      const { net, state } = await openDeviceSnapshot(me, v.history)
       s.net = net
       s.prefs = personal(state)
       if (restore) {

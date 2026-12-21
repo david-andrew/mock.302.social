@@ -19,49 +19,61 @@ async function storageKey(me, salt) {
     ['encrypt', 'decrypt'],
   )
 }
-function metadata(me, tip) {
-  const h = { version: 1, id: me.id, tip }
+function metadata(me, tip, scope) {
+  const h = scope ? { version: 2, id: me.id, tip, scope } : { version: 1, id: me.id, tip }
   return utf(JSON.stringify(h))
 }
 export class SnapshotLimit extends Error {}
-export function snapshotBytes(net, state = {}) {
-  const raw = utf(JSON.stringify({ ...state, events: Array.from(net.events.values(), wireOf) }))
-  if (raw.length > maxBundleBytes)
+export function checkLength(length) {
+  if (!Number.isSafeInteger(length) || length < 0 || length > maxBundleBytes)
     throw new SnapshotLimit(
       'This browser network has reached the 24 MiB pilot limit. Back up your profile and check Storage and backups.',
     )
+}
+export function snapshotBytes(net, state = {}) {
+  const raw = utf(JSON.stringify({ ...state, events: Array.from(net.events.values(), wireOf) }))
+  checkLength(raw.length)
   return raw
 }
 export async function snapshot(me, net, state = {}) {
   const tip = net.tip
   if (!tip) throw Error('There is no network to save yet.')
-  const raw = snapshotBytes(net, state)
+  return sealBytes(me, tip, snapshotBytes(net, state))
+}
+export async function sealBytes(me, tip, raw, scope) {
+  checkLength(raw.length)
   const iv = random(12),
     salt = random(16)
   const data = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: metadata(me, tip) },
+    { name: 'AES-GCM', iv, additionalData: metadata(me, tip, scope) },
     await storageKey(me, salt),
     raw,
   )
   return { iv: encode(iv), salt: encode(salt), tip, data: encode(new Uint8Array(data)) }
 }
-export async function openSnapshot(me, file) {
+export async function openBytes(me, file, scope) {
   let raw
   try {
     raw = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: decode(file.iv), additionalData: metadata(me, file.tip) },
+      { name: 'AES-GCM', iv: decode(file.iv), additionalData: metadata(me, file.tip, scope) },
       await storageKey(me, decode(file.salt)),
       decode(file.data),
     )
   } catch {
     throw Error('This copy is damaged or belongs to a different profile.')
   }
-  const data = parseJson(new Uint8Array(raw), maxBundleBytes)
+  return new Uint8Array(raw)
+}
+export async function openSnapshot(me, file) {
+  const data = parseJson(await openBytes(me, file), maxBundleBytes)
   const net = new Network()
   for (const event of data.events) await net.replay(event)
-  if (!ownsKeys(net, me) || net.tip !== file.tip)
-    throw Error('This copy doesn’t match the signed history.')
   const { events, ...state } = data
+  return checkedCopy(me, net, file.tip, state)
+}
+export async function checkedCopy(me, net, tip, state) {
+  if (!ownsKeys(net, me) || net.tip !== tip)
+    throw Error('This copy doesn’t match the signed history.')
   for (const row of state.cards ?? []) {
     if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' || row[0] === me.id)
       throw Error('This copy has an invalid writer page.')
