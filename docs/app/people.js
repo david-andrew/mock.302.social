@@ -24,10 +24,10 @@ import {
   fine,
   strong,
   check,
-  codeLabel,
   toast,
   link,
 } from './dom.js'
+import { personalWords } from './compare.js'
 import { post } from './feed.js'
 
 function orbit(a) {
@@ -349,7 +349,7 @@ function advice(a, id) {
   if (!panel.childElementCount) return null
   return panel
 }
-export function profile(a, m) {
+export function profile(a, m, signal) {
   const { s, me, v } = a,
     id = m.id,
     user = s.person(id)
@@ -380,8 +380,10 @@ export function profile(a, m) {
       'details',
       { class: 'profileCode' },
       h('summary', null, 'Profile code'),
-      h('code', { class: 'selectable' }, codeLabel(user.code)),
-      fine('A name can be copied. Compare this code in person or through another trusted channel.'),
+      personalWords(id, (m.personal ??= {}), signal),
+      fine(
+        'A name can be copied. Check these personal words in person or through another trusted channel.',
+      ),
     ),
   )
   if (own) {

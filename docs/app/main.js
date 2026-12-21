@@ -155,9 +155,9 @@ class App {
     window.scrollTo(0, 0)
   }
   show(kind, fields = {}) {
-    if(kind==='start' && this.s.demo) {
-      const target=document.documentElement.dataset.home||new URL('./',document.baseURI).href
-      location.assign(target+'#start')
+    if (kind === 'start' && this.s.demo) {
+      const target = document.documentElement.dataset.home || new URL('./', document.baseURI).href
+      location.assign(target + '#start')
       return
     }
     this.modals.push({ kind, ...fields })
@@ -312,13 +312,46 @@ function open(s, fresh = false) {
   current = new App(s)
   if (fresh) current.show('backup', { fresh: true })
 }
+function welcome() {
+  const dialog = root.querySelector('dialog')
+  const m = {}
+  const ui = {
+    open,
+    renderModal() {
+      dialog.replaceChildren(
+        div(
+          'dialogBody',
+          div(
+            'dialogTools',
+            tool('Close', 'X', () => dialog.close()),
+          ),
+          start(ui, m),
+        ),
+      )
+      if (!dialog.open) dialog.showModal()
+      dialog.querySelector('[autofocus]')?.focus()
+    },
+  }
+  const begin = (existing) => {
+    delete m.restore
+    m.existing = existing
+    ui.renderModal()
+  }
+  root.querySelector('.entry').hidden = false
+  root.querySelector('#begin').onclick = () => begin(false)
+  root.querySelector('#return').onclick = () => begin(true)
+  if (location.hash === '#start') begin(false)
+}
 async function boot() {
-  const sample=document.documentElement.dataset.sample==='true'
-  if(sample && location.hash)return
+  const sample = document.documentElement.dataset.sample === 'true'
+  if (sample && location.hash) return
   if (!isSecureContext || !crypto.subtle)
     throw Error('Use HTTPS or localhost to unlock profiles. You can keep reading here.')
   if (window.top !== window.self) throw Error('Open 302.social in its own tab to sign in.')
-  if(sample){open(await Session.sample());return}
+  if (sample) {
+    open(await Session.sample())
+    return
+  }
   const v = await stored()
   if (v) {
     const body = gate(v, open)

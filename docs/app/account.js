@@ -122,10 +122,12 @@ export function start(a, m) {
     submit('Create my network', 'ArrowRight'),
   )
   return stack(
-    title('Start my network'),
-    p('You’re the first person in it. Add someone you’ve met when you’re ready.'),
-    fine('Early test. Use a spare profile and leave out sensitive details.'),
-    signup,
+    title(m.existing ? 'Bring your profile here' : 'Start my network'),
+    m.existing
+      ? p('Use your encrypted backup to move your profile here. You’ll also need its passphrase.')
+      : p('You’re the first person in it. Add someone you’ve met when you’re ready.'),
+    !m.existing && fine('Early test. Use a spare profile and leave out sensitive details.'),
+    !m.existing && signup,
     fileButton('Restore from a backup', '.302backup,application/json', async (file) => {
       if (file.size > maxBackupBytes) throw Error('This backup is too large for this browser.')
       m.restore = readBackup(new Uint8Array(await file.arrayBuffer()))

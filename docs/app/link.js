@@ -19,7 +19,6 @@ import {
   empty,
   fine,
   strong,
-  codeLabel,
   toast,
   area,
   download,
@@ -29,22 +28,13 @@ import {
   errorText,
 } from './dom.js'
 import { qr, camera } from './qr.js'
+import { comparison, personalWords, findProfile } from './compare.js'
+import { meetingFingerprint } from '../protocol/words.js'
 import { qrText, readQr } from '../protocol/events.js'
 import { transferText, transferPrefix } from '../protocol/transfer.js'
 import { maxBundleBytes } from '../protocol/codec.js'
 import { windowMs } from '../protocol/network.js'
 
-function digits(s, id) {
-  return h('code', { class: 'selectable' }, codeLabel(s.net.people.get(id)?.code))
-}
-function manualCode(s, text) {
-  const code = text.replace(/[\s-]/g, '').toUpperCase()
-  if (!/^[A-F0-9]{20}$/.test(code)) throw Error('Enter all five groups of four letters or numbers.')
-  const matches = [...s.net.people.values()].filter((person) => person.code === code)
-  if (matches.length !== 1)
-    throw Error('No unique match yet. Exchange a signed update first, then check the code.')
-  return matches[0].id
-}
 function choose(a, m, id) {
   const { s, me } = a
   if (id === me) throw Error('That’s your own code. Use the other person’s.')
@@ -152,7 +142,6 @@ function exchange(a, m, signal) {
   return div(
     'exchange stack',
     packet,
-    div('tiny', fine('Your code'), digits(s, me)),
     camera(signal, readCode(a, m)),
     div('transferActions', sendFile, open),
     manual,
@@ -187,24 +176,46 @@ function relayCode(a, m, signal) {
   return stack(
     div(
       'codes',
-      div('myCode', qr(qrText(me), 'Your personal code'), digits(s, me)),
+      div('myCode', qr(qrText(me), 'Your personal code')),
       s.demo
         ? div('camera errorCam', icon('QrCode'), fine('Sample only. No camera needed.'))
         : camera(signal, readCode(a, m)),
     ),
-    form(
-      (d) => choose(a, m, manualCode(s, d.get('code'))),
-      div(
-        'row',
-        input('code', 'Their code', {
-          required: true,
-          autocomplete: 'off',
-          maxlength: 36,
-          'aria-label': 'Their code',
-        }),
-        submit('Check', null, 'secondary'),
+    !m.id &&
+      h(
+        'details',
+        {
+          class: 'localSetup myCodeLookup',
+          open: m.lookup,
+          ontoggle: (e) => {
+            if (!signal.aborted) m.lookup = e.target.open
+          },
+        },
+        h('summary', null, 'Find each other by words'),
+        p(
+          'Read your personal words to the other person, or type theirs below. Once you find each other, you’ll see a new set to compare together.',
+        ),
+        div('myCode', personalWords(me, (m.personal ??= {}), signal)),
+        form(
+          async (d) => {
+            const id = await findProfile(s.net.people.values(), d.get('code'), m.personal.language)
+            if (!signal.aborted) choose(a, m, id)
+          },
+          div(
+            'row',
+            input('code', 'Their eight words or code', {
+              spellcheck: 'false',
+              value: m.lookupText ?? '',
+              oninput: (e) => (m.lookupText = e.target.value),
+              required: true,
+              autocomplete: 'off',
+              maxlength: 220,
+              'aria-label': 'Their code',
+            }),
+            submit('Check', null, 'secondary'),
+          ),
+        ),
       ),
-    ),
   )
 }
 export function linkUp(a, m, signal) {
@@ -232,7 +243,7 @@ export function linkUp(a, m, signal) {
     ),
   )
   if (id) {
-    content.append(row(face(s, id, 50), stack(strong(peer.name), digits(s, id))))
+    content.append(row(face(s, id, 44), strong(peer.name)))
     const check = (active, label) =>
       div('step' + (active ? ' done' : ''), icon(active ? 'CircleCheck' : 'CircleDot'), label)
     content.append(
@@ -255,13 +266,28 @@ export function linkUp(a, m, signal) {
         btn('Done', () => a.dismiss(), 'primary', 'Check'),
       )
     } else {
-      if (!mine)
-        content.append(
-          p(
-            'Compare the code above with their device. Only confirm if you’re together and this is the person you met.',
-          ),
-          btn('We’re together · Confirm', () => s.meet(id), 'primary', 'Check'),
-        )
+      const epoch = s.net.epoch(me, id)
+      const confirm = btn(
+        'We’re together · Confirm',
+        () => {
+          if (signal.aborted) throw Error('The link changed. Compare the new words first.')
+          return s.send({ type: 'meet', to: id, epoch })
+        },
+        'primary',
+        'Check',
+        { disabled: true },
+      )
+      content.append(
+        p(
+          s.demo
+            ? 'Practice comparing all eight words in order. Only confirm in person when both screens match.'
+            : 'While you’re together, read all eight words in order. If any differ, stop.',
+        ),
+        comparison(meetingFingerprint(me, id, epoch), (m.comparison ??= {}), signal, {
+          ready: (ok) => (confirm.disabled = !ok),
+        }),
+      )
+      if (!mine) content.append(confirm)
       if (mine || theirs) {
         const start = s.net.meets.get(mine ? link : id + '/' + me)?.time
         const expires = start + windowMs - Date.now()
@@ -327,11 +353,11 @@ export function linkUp(a, m, signal) {
         ),
       )
     content.append(exchange(a, m, signal))
-  } else if (!done) content.append(relayCode(a, m, signal))
+  } else if (!done && (!id || !theirs)) content.append(relayCode(a, m, signal))
   if (!done)
     content.append(
       fine(
-        'A scan identifies a key. It cannot tell you whether someone is honest, unique or using their own device.',
+        'The words are public. They can’t unlock a profile or prove that someone is honest, unique or using their own device.',
       ),
     )
   return content
