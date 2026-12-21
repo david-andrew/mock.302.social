@@ -206,7 +206,13 @@ function relayCode(a, m, signal) {
       div('myCode', qr(qrText(me), 'Your personal code')),
       s.demo
         ? div('camera errorCam', icon('QrCode'), fine('Sample only. No camera needed.'))
-        : camera(signal, readCode(a, m)),
+        : camera(
+            signal,
+            readCode(a, m),
+            m.id
+              ? 'Ask your friend to scan your code.'
+              : 'Ask your friend to scan or choose “Find each other by words” below.',
+          ),
     ),
     !m.id &&
       h(
@@ -249,9 +255,9 @@ export function linkUp(a, m, signal) {
   const { s, me } = a
   if (m.guest && !s.browser)
     return stack(
-      title('Meet on your shared relay'),
+      title('Meet through your group'),
       note(
-        'One-scan invitations need an original browser-only profile. On a shared relay, use Link up on both devices.',
+        'This code is for people who aren’t using a group service. If you both use the same service, open Link up on both phones instead.',
       ),
       btn(
         'Link up',
@@ -316,17 +322,16 @@ export function linkUp(a, m, signal) {
       ),
     )
     if (done) {
-      const next = !s.browser && afterMeeting(a, id, signal)
       content.append(
         note(
           'You and ' +
             peer.name +
             ' both confirmed.' +
-            (s.browser ? ' Keep your code open until their screen also says “You’re linked!”' : ''),
+            (s.browser
+              ? ' If they’re still waiting, let them scan this last code or open your latest file. Wait until their screen also says “You’re linked!”'
+              : ''),
         ),
       )
-      if (next) content.append(next)
-      content.append(btn('Done', () => a.dismiss(), next ? 'secondary' : 'primary', 'Check'))
     } else {
       const epoch = s.net.epoch(me, id)
       if (apart)
@@ -416,7 +421,9 @@ export function linkUp(a, m, signal) {
   } else {
     content.append(
       p(
-        'Open Link up on both devices. Show your code and scan theirs. Either person can go first.',
+        s.browser
+          ? 'Choose offline exchange on both devices. Take turns scanning your latest codes or swapping files.'
+          : 'Open Link up on both phones. Hold one phone still and scan its code with the other.',
       ),
     )
     if (s.demo)
@@ -432,16 +439,18 @@ export function linkUp(a, m, signal) {
     if (!id)
       content.append(
         warn(
-          'Anyone who scans this update gets your public history, including past links, reports, blocks and message addresses. Your keys and drafts stay private.',
+          'Anyone who scans or opens this update gets your public history, including posts, links, reports, blocks and who messaged whom. Your private keys and drafts stay private.',
         ),
       )
     content.append(exchange(a, m, signal))
-    // Keep the signed return code above the next steps until both sides have it.
-    if (done) {
-      const next = afterMeeting(a, id, signal)
-      if (next) content.append(next)
-    }
   } else if (!done && (!id || !theirs)) content.append(relayCode(a, m, signal))
+  // The other device may still need the signed return code. Show it before
+  // offering any action that closes this screen.
+  if (done) {
+    const next = afterMeeting(a, id, signal)
+    if (next) content.append(next)
+    content.append(btn('Done', () => a.dismiss(), next ? 'secondary' : 'primary', 'Check'))
+  }
   if (!done)
     content.append(
       fine(

@@ -41,8 +41,8 @@ const descriptions = {
   taken: 'This meeting is already open. Start again on one device.',
   replaced: 'This meeting was opened in another tab.',
   timeout: 'The connection took too long. Try a shared Wi-Fi network or exchange files.',
-  away: 'The other device isn’t waiting. Ask them to open a new invitation.',
-  invalid: 'The connection couldn’t be checked. Close both invitations and try again.',
+  away: 'The other device isn’t waiting. Ask them to show a new code.',
+  invalid: 'The connection couldn’t be checked. Close both meeting screens and try again.',
   unavailable: 'No direct connection. Try the same Wi-Fi network or exchange files.',
   disconnected: 'The other device disconnected.',
 }
@@ -57,7 +57,7 @@ function reset(a, m, offline = false) {
 const step = (done, text) =>
   div('step' + (done ? ' done' : ''), icon(done ? 'CircleCheck' : 'CircleDot'), text)
 const offlineWarning =
-  'An offline code or file includes all public history, including links, reports, posts and message addresses. Only show it to someone you trust.'
+  'Both people need to choose this option. Your code or file shares all public history right away, including posts, links, reports, blocks and who messaged whom.'
 
 export function linkChoice(a, m, signal) {
   if (m.encounter) return m.encounter.render(signal)
@@ -95,18 +95,19 @@ export function linkChoice(a, m, signal) {
   return stack(
     title(guest ? 'Meet ' + guest.name + '?' : 'Link up in person'),
     s.canJoinInvitation &&
-      !guest &&
       div(
         'joinFirst',
-        fine('If you have a group invitation, use it before making a link.'),
+        fine(
+          'Have a group invitation? Use it before making a link. You can’t use it with this profile afterward.',
+        ),
         btn('I have an invitation', () => a.show('openInvitation'), 'text'),
       ),
     guest
       ? [
           p(
-            'Only continue if this person is with you. Anyone can choose this name. You’ll compare eight words together before deciding to link.',
+            'Only continue if you’re together. Anyone can choose this name. You’ll check both screens before deciding to link.',
           ),
-          fine('Invitation expires at ' + new Date(guest.expires).toLocaleTimeString() + '.'),
+          fine('Meeting code expires at ' + new Date(guest.expires).toLocaleTimeString() + '.'),
         ]
       : m.replacing
         ? note('Meet their new profile in person. The old profile stays blocked.')
@@ -115,31 +116,26 @@ export function linkChoice(a, m, signal) {
       ? [
           !guest &&
             p(
-              'Show the code to someone with you. They can scan it with their phone camera or from Link up. Compare eight words together, then each of you decides whether to link.',
+              'One of you shows a code. The other scans it here or with their phone camera. Either of you can go first.',
             ),
           form(
             start,
             note(
-              'The other person can see your name, public keys and network address. Sloppy’s meeting service sees your address and room activity. This won’t switch on live sharing.',
+              'Your friend sees your name, public keys and IP address. Sloppy, the service that connects you, sees your IP address and can recognize repeat visits. This won’t turn on live sharing.',
             ),
-            check(
-              'stun',
-              'Use Google’s STUN service to help across networks. It sees my network address.',
-              { checked: s.prefs.transport.get('ice') ?? true },
-            ),
-            submit(
-              guest ? 'Connect screens' : 'Start one-scan meeting',
-              guest ? 'Link2' : 'QrCode',
-            ),
+            check('stun', 'Let Google help connect across networks. Google sees my IP address.', {
+              checked: s.prefs.transport.get('ice') ?? true,
+            }),
+            submit(guest ? 'Connect screens' : 'Show or scan a code', guest ? 'Link2' : 'QrCode'),
           ),
-          guest && btn('Decline invitation', () => a.dismiss(), 'text'),
+          guest && btn('Decline meeting', () => a.dismiss(), 'text'),
         ]
       : p(
           s.primary
             ? 'Use a file, text or QR code when a direct connection is unavailable.'
-            : 'Use the offline exchange on this linked device. One-scan meetings are available on your original device.',
+            : 'Use the offline option on this device. For a single scan, use your original device.',
         ),
-    sub('Offline exchange'),
+    sub('Meeting offline?'),
     fine(offlineWarning),
     btn(
       'Use offline exchange',
@@ -167,7 +163,7 @@ export function linkChoice(a, m, signal) {
 
 function ensureGuest(s, guest) {
   if (guest.expires <= Date.now())
-    throw Error('This invitation expired. Ask for a new code and scan again together.')
+    throw Error('This meeting code expired. Ask for a new code and scan again together.')
   if (guest.slot === s.user) throw Error('That’s your own profile. Scan the other screen.')
   const known = s.net.people.get(guest.slot)
   if (s.net.blocked(s.user, guest.slot) || (known && known.box !== guest.box))
@@ -204,7 +200,7 @@ class Meeting {
     const ticket = (this.ticket = await invitation(s.net, s.me, key))
     if (this.closed) return
     this.timer = setTimeout(
-      () => this.fail('Invitation expired. Start a new meeting together.'),
+      () => this.fail('Meeting code expired. Start a new meeting together.'),
       Math.max(0, Math.min(ticket.expires, guest?.expires ?? Infinity) - Date.now()),
     )
     if (guest) {
@@ -394,7 +390,7 @@ class Meeting {
     if (this.state === 'scan') {
       if (this.ticket.expires <= Date.now())
         return stack(
-          title('Invitation expired'),
+          title('Meeting code expired'),
           btn('Start again', () => reset(this.a, this.m), 'secondary', 'RefreshCw'),
         )
       const code = invitationText(this.ticket)
@@ -405,16 +401,20 @@ class Meeting {
         // A very long site path can still use the raw code with an in-app scanner.
       }
       return stack(
-        title('One scan to connect'),
+        title('Show or scan a code'),
         p(
           cameraCode
-            ? 'They can use their phone camera or Link up to scan this. You can also scan theirs.'
-            : 'Show this code or scan theirs inside Link up.',
+            ? 'Hold one phone still. Scan its code with the other phone. One scan is enough.'
+            : 'Use Link up on both devices. Only one of you needs to scan.',
         ),
         div(
           'exchange stack meetingCodes',
-          qr(cameraCode ?? code, 'Your five-minute invitation'),
-          camera(signal, (data) => this.scan(data)),
+          qr(cameraCode ?? code, 'Your five-minute meeting code'),
+          camera(
+            signal,
+            (data) => this.scan(data),
+            'Your friend can still scan your code. Or choose “No camera? Use text” below.',
+          ),
           fine(
             'Expires at ' + new Date(this.ticket.expires).toLocaleTimeString() + '. No link yet.',
           ),
@@ -424,17 +424,17 @@ class Meeting {
             h('summary', null, 'No camera? Use text'),
             stack(
               label(
-                'My invitation',
+                'My meeting code',
                 area('invitation', '', { value: code, readonly: true, rows: 2 }),
               ),
-              btn('Copy invitation', () => copyText(code), 'secondary', 'Copy'),
+              btn('Copy meeting code', () => copyText(code), 'secondary', 'Copy'),
               cameraCode &&
                 btn('Copy link for a browser', () => copyText(cameraCode), 'text', 'Link2'),
               form(
                 (d) => this.scan(d.get('invite').trim()),
                 label(
-                  'Their invitation',
-                  area('invite', 'Paste their invitation', {
+                  'Their meeting code',
+                  area('invite', 'Paste their meeting code', {
                     maxlength: 2048,
                     required: true,
                     rows: 2,
@@ -451,7 +451,7 @@ class Meeting {
     if (this.state === 'connecting')
       return stack(
         title('Connecting screens…'),
-        p('Checking the invitation from ' + name + '.'),
+        p('Checking the meeting code from ' + name + '.'),
         fine('Keep both screens open. No link yet.'),
         cancel,
       )
@@ -490,7 +490,7 @@ class Meeting {
       }),
       !mine &&
         note(
-          'Compare every word in person. Once you both confirm, your devices exchange all public history, including names, links, reports, posts and message addresses.',
+          'Compare every word in person. Stop if any differ. After you both confirm, you share all public history, including names, links, posts, reports, blocks and who messaged whom.',
         ),
       !mine && button,
       mine && fine('Your public history waits for both confirmations. Keep this screen open.'),

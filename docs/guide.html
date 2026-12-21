@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#f8f9f6">
-  <meta name="description" content="How to link in person, see a path, understand a report and look after your keys on 302.social.">
+  <meta name="description" content="Start a conversation, see who connects you, manage a group and look after your profile on 302.social.">
   <title>How it works · 302.social</title>
   <link rel="icon" href="art/icon.svg">
   <link rel="manifest" href="manifest.webmanifest">
@@ -29,7 +29,7 @@
   </div></header>
   <main id="main" tabindex="-1">
     <h1>How 302.social works</h1>
-    <p>Have a group invitation? <a href="#join">Join the group</a> before you make a link. Otherwise, meet a friend and <a href="#links">link your profiles</a>.</p>
+    <p>Have a group invitation? <a href="#join">Use it first</a>. Once you’ve linked up with someone, you can’t use a group invitation with that profile. Otherwise, <a href="#links">start with a friend</a>.</p>
     <details class="guideIndex">
       <summary>All topics in this guide</summary>
       <nav id="contents" aria-label="Guide contents">
@@ -88,8 +88,10 @@
     </details>
     <section class="prose" id="group">
       <h2>Start a group chat</h2>
-      <p>Have an invitation? <a href="#join">Join your friends.</a></p>
-      <p>One person keeps a computer online so friends can pick up messages later. Everyone else just needs a browser.</p>
+      <p>You need at least three people, including you. You don’t have to meet all at once. For example, if you meet each of two friends separately, the three of you can chat.</p>
+      <p><b>Already connected?</b> Choose <b>Messages → New group</b>, pick your friends and send a message. Everyone in the chat needs to be able to message everyone else.</p>
+      <p><b>All online together?</b> You can <a href="#links">link up in person</a> and use <a href="#live">live sharing</a> while the app is open. Nobody needs to run a server.</p>
+      <p><b>Want to pick up messages later?</b> Start with a <a href="#join">group invitation</a>. One volunteer keeps a computer online. Everyone else just needs a browser.</p>
       <div class="hostOptions">
         <a href="host.html">Host the group</a>
         <a href="host.html#volunteer">Ask a friend to host</a>
@@ -98,13 +100,14 @@
         <li>Open the first invitation from the host. Create a personal profile, check the service address, choose <b>Join this group</b> and save a backup.</li>
         <li>Choose <b>Settings → Invite a friend</b>. Make a separate invitation for each friend and send it privately.</li>
       </ol>
-      <p>Each invitation works once and lasts 24 hours. Whoever uses it can download public history, including links, posts, reports, blocks and message addresses. Message contents stay encrypted.</p>
+      <p>Each invitation works once and lasts 24 hours. Whoever uses it can download public history, including links, posts, reports, blocks and who messaged whom. Message contents stay encrypted.</p>
 
       <h3 id="join">Join your friends</h3>
+      <p>Joining lets the host hold messages for you. It doesn’t add you to a conversation.</p>
       <ol>
         <li>Open your invitation in the browser you’ll keep using. You can also choose <b>I have an invitation</b> and paste it. Create or open your profile. Check the service address with your friend before choosing <b>Join this group</b>.</li>
         <li>Meet in person. Choose <b>Link up</b> on both phones. Scan a code or find each other by words, compare all eight words and both confirm. An invitation alone doesn’t make a link.</li>
-        <li>For a group of three, one person can meet each of the other two separately. Once you’re all connected, choose <b>Messages → New group</b>, select your two friends and send a message.</li>
+        <li>Start a conversation in <b>Messages</b>. When at least three of you are connected, choose <b>New group</b> to chat together.</li>
       </ol>
       <details>
         <summary>My invitation opened inside a chat app</summary>
@@ -113,7 +116,7 @@
       <details>
         <summary>I made a profile or posted before I got the invitation</summary>
         <p>Open the link on your original device, or choose <b>Settings → I have an invitation</b>. If this browser has only your profile and posts, you can bring them with you. Review every entry first. The group gets all of them, including earlier names, bios, places and photos. Drafts stay private.</p>
-        <p>To decline, choose <b>Continue without joining</b> before joining. Anyone who has already received a copy can keep it.</p>
+        <p>To decline, choose <b>Continue without joining</b>. Anyone who has already received a copy can keep it.</p>
         <p>If you’ve linked with someone, hidden a post, added a device or made other kinds of changes, the invitation can’t move that history. Keep your copy and check with the organizer about <a href="#relays">moving an existing network</a>.</p>
       </details>
       <details>
@@ -122,7 +125,7 @@
       </details>
       <details>
         <summary>Can I add someone later?</summary>
-        <p>After they link up, open the people list above your conversation and choose <b>Add people</b>. The original group keeps its earlier messages. Check the names before sending anything to the new group.</p>
+        <p>After they link up, open the people list above your conversation and choose <b>Add people</b>. This opens a separate chat. The original group keeps its earlier messages. Check the names before sending anything to the new group.</p>
       </details>
       <p>Ask each friend to reply when they next open the app. You’ll see unread counts when you return. If the service offers <a href="#alerts">chat alerts</a>, each person can opt in. For a <a href="#calls">call</a>, open the app together and enable <a href="#live">live sharing</a>.</p>
       <p>While you try this out, keep another way to reach each other and leave out sensitive details. <a href="#safety">See what others can learn.</a></p>
@@ -136,15 +139,16 @@
     </section>
     <section class="prose" id="links">
       <h2>Two people make a link</h2>
-      <p>Meet a friend in person and open 302.social on both phones. In the example below, you’re Alex and your friend is Maya.</p>
+      <p>Meet a friend in person. If you’ve both joined the same group, use the <a href="#join">group steps</a>. Otherwise, start on the device where you created your profile.</p>
       <ol>
-        <li>On one original device, choose <b>Link up → Start one-scan meeting</b>. The other person can scan the screen with their phone camera. Check the website address before unlocking a profile or making a new one. Choose <b>Connect screens</b> only if you’re together.</li>
+        <li>One person chooses <b>Link up → Show or scan a code</b>. The other scans the screen with their phone camera. Check the website address before unlocking a profile or making a new one. Choose <b>Connect screens</b> only if you’re together.</li>
         <li>When both screens say <b>Compare together</b>, choose the same language. Take turns reading the eight words in order. Tap each as you go. If even one differs, stop. You can also compare the five groups under <b>Use letters and numbers</b>.</li>
-        <li>Only when the words match, both tap <b>Link and share</b> before the five-minute invitation expires. Your devices exchange public history and sign the link. Keep the screens open until both say <b>You’re linked!</b></li>
+        <li>Only when the words match, both tap <b>Words match · Link and share</b> before the five-minute code expires. Your devices exchange public history and sign the link. Keep the screens open until both say <b>You’re linked!</b></li>
       </ol>
-      <p><b>Try a first message.</b> Without a shared relay, choose <b>Set up live sharing</b> on both screens. Review what you’ll share. When you see the other person’s name next to <b>Connected to</b>, send a greeting and have them reply. If you can’t connect or prefer to keep sharing off, choose <b>Send via another app</b> in your conversation. A message marked <b>Saved here</b> may still be on your device alone.</p>
-      <p><b>Already have the app?</b> Choose <b>Start one-scan meeting</b> on both original devices. Either of you can scan the other screen inside the app. This also works if your usual browser opens a different profile. Without a camera, choose <b>No camera? Use text</b> to paste the invitation. Ask for a fresh code if it expires.</p>
-      <p>Opening a phone link shows an invitation. The scanner or browser may keep a copy. After you choose to connect, the other person can see your name, public keys and network address. Sloppy’s meeting service sees your address and room activity. The optional Google STUN service sees your address. Meeting once leaves live sharing off if it was off before.</p>
+      <p><b>Try a first message.</b> Without a group service, choose <b>Set up live sharing</b> on both screens. Review what you’ll share. When you see the other person’s name next to <b>Connected to</b>, send a greeting and have them reply.</p>
+      <p><b>Keeping live sharing off?</b> Choose <b>Save to chat</b>, then <b>Send via another app</b> in your conversation. A message marked <b>Saved here</b> may still be on your device alone.</p>
+      <p><b>Already have the app?</b> Choose <b>Show or scan a code</b> on both original devices. Only one of you needs to scan. This also works if your usual browser opens a different profile. Without a camera, choose <b>No camera? Use text</b> to paste the meeting code. Ask for a fresh code if it expires.</p>
+      <p>Your scanner or browser may keep a copy of a meeting code. When you connect, the other person can see your name, public keys and IP address. Sloppy’s meeting service sees your IP address, a room identifier it can recognize again and when you connect. Google’s optional connection helper (STUN) sees your IP address. This doesn’t turn on live sharing.</p>
       <p><b>Offline or on a linked device?</b> Choose <b>Use offline exchange</b>. Your code or file contains public history right away. Only show it to the person you intend. Scan each other’s updates or exchange files. Compare words and both confirm within ten minutes. Keep exchanging the latest updates until both screens agree. This also finishes an interrupted exchange. Never share your backup.</p>
       <h3 id="codes">When one code is hard to scan</h3>
       <p>Choose <b>Show smaller codes</b> if offered. On the other device, keep the scanner in 302.social pointed at the screen. You can start anywhere. Codes repeat and the scanner tells you which number it still needs. Choose <b>Pause</b>, then <b>Previous</b> or <b>Next</b> to hold a particular code still. With reduced motion turned on, choose <b>Play</b> to cycle automatically.</p>
@@ -154,7 +158,7 @@
       <p><b>Closed the screen?</b> Open <b>My network → Unfinished meetings</b>. You can see who has confirmed and when the ten minutes end. Only continue with the person in front of you. A confirmation signed in time can still arrive later. If you change your mind while waiting for a first link, choose <b>Withdraw my confirmation</b> on your original device and share the update. The reset is public. To remove an established link, open the person’s profile.</p>
       <p><b>Checking in again?</b> Your direct link stays active while you compare. Ask if they still use this device. A successful check-in updates the date on their profile.</p>
       <p><b>Personal words</b> identify one profile. If you share a directory, you can enter those words to find someone. Once both screens know each other, you get a new set that matches on both. These words are public and can’t unlock or recover a profile.</p>
-      <p>Now you have a direct link to Maya. If Maya links with Leila, Leila is two links away from you. You and Leila can talk. You can still choose to meet for a direct link later.</p>
+      <p>For example, suppose you’ve linked with Maya. If Maya links with Leila, Leila is two links away from you. You and Leila can talk. You can still choose to meet for a direct link later.</p>
       <p class="notice">A link records what two people said. Someone can lie, share a device or sign under pressure. Nobody here can certify that every account belongs to a different human.</p>
     </section>
     <section class="prose" id="paths">
@@ -217,7 +221,7 @@
       <p>Choose <b>Photo</b>, or paste or drop a screenshot into the message box. Review the preview. Describe the picture for people who can’t see it, then add a caption if you like. Your browser makes a smaller copy and leaves out the original file’s camera and location information. Check the picture itself for things you’d like to keep private.</p>
       <p>Some invitation-only services offer two ways to send files. <b>Load on request</b> saves room. The picture or recording stays encrypted on that service for the period shown. It sees when you open a file and can lose the file sooner. Searching or reading a caption doesn’t load it. Captions and descriptions stay in the chat after expiry. Use <b>Save a copy</b> for a file you want to keep.</p>
       <p><b>Keep with chat history</b> puts the encrypted file in every copy of the network and its backups, using more space. This is how files travel when the service offers no choice. A backup of a temporary file includes its description and key only. Switching services can leave those files behind.</p>
-      <p>Review the names and tap <b>Send voice note</b> or <b>Send photo</b>. Your separate text draft stays put. Leaving the attachment screen discards unsent media. Choose <b>Show photo</b>, then tap the picture to enlarge it. Use <b>Zoom in</b> for small print. Some browsers can’t play every recording.</p>
+      <p>Review the names and tap <b>Send voice note</b> or <b>Send photo</b>. If the button says <b>Save to chat</b>, you still need to share the message. Your separate text draft stays put. Leaving the attachment screen discards unsent media. Choose <b>Show photo</b>, then tap the picture to enlarge it. Use <b>Zoom in</b> for small print. Some browsers can’t play every recording.</p>
       <p>Contents, subjects and group names are encrypted for the participants’ devices. Anyone with the public history can see the participants, sender, time and approximate size. Recipients can keep or share copies. Use <b>Exchange updates</b> to deliver messages unless live sharing or a shared relay is carrying them. Saving a copy outside the app removes its message encryption.</p>
     </section>
     <section class="prose" id="delivery">
@@ -290,7 +294,7 @@
       <p>For a new private group, <a href="host.html">choose how to host it</a> or <a href="host.html#volunteer">ask a volunteer</a>. If you run an existing group, see <a href="host.html#care">how to check delivery, keep backups and move to a different computer</a>.</p>
       <p>A relay keeps updates until you next open the site. It’s useful when friends are online at different times. Agree on a service and its audience together. <b>Anyone with access can download the public history</b>, including old posts, links, reports, blocks and message addresses. Private message text stays encrypted. Keep a separate backup of your profile.</p>
       <p>Have an invitation? Follow the <a href="#group">group setup instructions</a>. When adding a device or checking a backup, enter the original service address, then select <b>invitation-only</b>. This identifies your profile to that service without a new invitation. Check the address first.</p>
-      <p>Starting together? Use the same trusted HTTPS address under <b>Optional shared relay</b> when creating each profile. You still need to meet and confirm your links.</p>
+      <p>Starting together? Use the same trusted HTTPS address under <b>Advanced setup</b> when creating each profile. You still need to meet and confirm your links.</p>
       <p>Already linked in your browsers? Exchange the latest updates, then pause posting. A person who runs a server can choose <b>Settings → Shared relay → Prepare a new relay</b> on one device. Agree before sharing the group’s history. Follow the <a href="https://github.com/david-andrew/llap#start-a-new-relay-from-a-browser-network">server setup instructions</a>. No service is created by the website.</p>
       <ol>
         <li>On each device, open <b>Settings → Shared relay</b>. Enter the service address and choose <b>Check relay</b>. This downloads public records. The service sees your internet address. Your browser uploads nothing from your profile during the check.</li>

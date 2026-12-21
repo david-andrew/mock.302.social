@@ -22,7 +22,7 @@ export function qr(text, label) {
 }
 
 // No camera image leaves this device. A native reader is optional.
-export function camera(signal, read) {
+export function camera(signal, read, fallback = 'Use the manual option.') {
   const video = h('video', {
     class: 'camera',
     playsinline: true,
@@ -97,7 +97,7 @@ export function camera(signal, read) {
   function failed() {
     stop()
     if (!signal.aborted)
-      panel.replaceChildren(icon('CameraOff'), fine('Camera unavailable. Use the manual option.'))
+      panel.replaceChildren(icon('CameraOff'), fine('Camera unavailable. ' + fallback))
   }
   void start().catch(failed)
   return panel

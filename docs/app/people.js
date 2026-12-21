@@ -111,11 +111,7 @@ function milestones(a, friends) {
   const second = friends.some((id) => s.net.renewed.has(me + '/' + id))
   const { alternative, triangles } = a.v.circles
   const goals = [
-    [
-      friends.length > 0,
-      'Make your first link',
-      'Meet someone you know and compare all eight words.',
-    ],
+    [friends.length > 0, 'Make your first link', 'You and a friend both confirmed you’ve met.'],
     [
       triangles > 0,
       'Complete a triangle',
@@ -204,7 +200,7 @@ export function network(a) {
                 ? 'Open a writer page or exchange updates to find people.'
                 : tab === 'Following'
                   ? 'Open a profile and choose Follow.'
-                  : 'When you meet a friend, choose Link up on both phones and compare the eight words.',
+                  : 'Meet a friend in person to connect your networks. You’ll see who connects you to each person here.',
           !q && tab === 'Network' && btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
         ),
       )
@@ -255,7 +251,8 @@ export function network(a) {
     div(
       'feedHead',
       h('h1', null, 'My network'),
-      btn('Link in person', () => a.show('link'), 'text', 'QrCode'),
+      (all.length > 0 || tab !== 'Network') &&
+        btn('Link in person', () => a.show('link'), 'text', 'QrCode'),
     ),
     tab === 'Network' && pendingButton(a, a.pageLifetime.signal, { main: true }),
     tab === 'Network' && (friends.length > 0 || v.pending.size > 0) && reviewLink(a, friends),

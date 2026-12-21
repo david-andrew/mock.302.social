@@ -1362,12 +1362,6 @@ dialog .toast {
 .exchange .packetCode {
   text-align: center;
 }
-.packetCode svg {
-  display: block;
-  margin: auto;
-  width: min(100%, 372px);
-  height: auto;
-}
 .liveScan,
 .transferActions,
 .tiny {
@@ -1998,6 +1992,7 @@ button:disabled {
   max-width: 54ch;
 }
 .feed > .empty .text { min-height: 40px; }
+.feed > .empty + .composer { margin-top: 1.35rem; }
 .reader main > .post, .feed > .post {
   border-bottom: 1px solid #cdd3cf;
   padding-block: 20px 13px;
@@ -2878,6 +2873,15 @@ nav button[data-unread]::after, .unreadCount {
 .chatToolbar, .chatPages, .findFilters, .findMore { display: flex; align-items: center; gap: 6px; }
 .chatSettings { display: flex; flex-direction: column; gap: inherit; }
 .chatToggle { min-height: 32px; }
+.manualControls { display: none; }
+dialog[data-compact] .manualControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 4px;
+}
+.manualControls :is(small, button) { font-size: .84rem; }
 .chatToolbar .callActions { flex: 1; }
 .chatToolbar .secondary { min-height: 38px; }
 .chatToolbar .secondary svg { width: 16px; height: 16px; }
@@ -3361,6 +3365,7 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .qrControls .secondary { padding: 8px 10px; min-height: 42px; }
 .qrControls .secondary:last-child { flex-direction: row-reverse; }
 .qrChoice small { max-width: 35ch; }
+.qrChoice > button { min-height: 44px; }
 .qrProgress {
   border-radius: 14px;
   width: 100%;

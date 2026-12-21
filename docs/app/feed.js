@@ -159,6 +159,48 @@ function firstConversation(a, people) {
     ],
   )
 }
+function firstStep(a) {
+  const { s } = a
+  if (s.frozen || s.offline)
+    return empty(
+      'MessageCircle',
+      'No public posts here yet',
+      s.frozen
+        ? 'You can read updates saved on this device.'
+        : 'Reconnect to check for posts from your network.',
+    )
+  const people = [...(s.net.edges.get(s.user) ?? [])].filter((id) => s.canTalk(id))
+  if (people.length) return firstConversation(a, people)
+  if (!s.browser) {
+    const host = s.restricted && s.primary && s.access?.canInvite
+    return empty(
+      host ? 'UserRoundPlus' : 'QrCode',
+      host ? 'Invite your first friend' : 'Link with someone in the group',
+      host
+        ? 'Send each friend a separate invitation. When you meet, link up to start chatting.'
+        : 'You’ve joined the group. Meet one friend in person to start chatting and see posts from their network.',
+      [
+        host && btn('Invite a friend', () => a.show('invitePerson'), 'primary', 'UserRoundPlus'),
+        btn('Link up', () => a.show('link'), host ? 'secondary' : 'primary', 'QrCode'),
+        link('guide.html#group', 'How to start a group chat'),
+      ],
+    )
+  }
+  return empty(
+    'UsersRound',
+    'Link with your first friend',
+    s.canJoinInvitation
+      ? 'Meet in person to start a conversation. If you have a group invitation, use it first.'
+      : 'When you’re together, link up to start a conversation. You can also read public posts in Following.',
+    div(
+      'firstLinks',
+      s.canJoinInvitation &&
+        btn('I have an invitation', () => a.show('openInvitation'), 'secondary'),
+      btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
+    ),
+  )
+}
+
 export function feed(a) {
   const { s } = a
   const q = a.query.trim()
@@ -204,16 +246,24 @@ export function feed(a) {
         'aria-label': 'Clear search',
       }),
     )
-  if (!q && !saved) {
+  const fresh = home && tab === 'Network'
+  const resume = fresh && s.interruptedJoin
+  // When there is no audience yet, lead with how to meet or start a chat.
+  // Keep writing, drafts and Following available without requiring a link.
+  const start = fresh && !items.length && !s.demo
+  const composer =
+    home &&
+    div(
+      'panel composer',
+      face(s, a.me, 42),
+      btn('What’s on your mind?', () => a.show('write')),
+      tool('Add a photo', 'Image', () => a.show('write', { photo: true })),
+      tool('Add a place', 'MapPin', () => a.show('write', { place: true })),
+      writingButton(a),
+    )
+  if (home) {
+    if (!start) result.append(composer)
     result.append(
-      div(
-        'panel composer',
-        face(s, a.me, 42),
-        btn('What’s on your mind?', () => a.show('write')),
-        tool('Add a photo', 'Image', () => a.show('write', { photo: true })),
-        tool('Add a place', 'MapPin', () => a.show('write', { place: true })),
-        writingButton(a),
-      ),
       div(
         'tabs',
         ...['Network', 'Following'].map((t) =>
@@ -274,8 +324,6 @@ export function feed(a) {
           btn('Check for updates', () => a.show('writerUpdates'), 'text', 'RefreshCw'),
       ),
     )
-  const fresh = !saved && !q && tab === 'Network'
-  const resume = fresh && s.interruptedJoin
   if (resume) {
     result.append(
       empty(
@@ -290,79 +338,31 @@ export function feed(a) {
         ),
       ),
     )
-    if (!items.length) return result
+  }
+  if (start) {
+    if (!resume) result.append(firstStep(a))
+    result.append(composer)
+    return result
   }
   if (!items.length) {
-    if (fresh && (s.frozen || s.offline)) {
-      result.append(
-        empty(
-          'MessageCircle',
-          'No public posts here yet',
-          s.frozen
-            ? 'You can read updates saved on this device.'
-            : 'Reconnect to check for posts from your network.',
-        ),
-      )
-      return result
-    }
-    if (fresh && !s.demo) {
-      const people = [...(s.net.edges.get(s.user) ?? [])].filter((id) => s.canTalk(id))
-      if (people.length) {
-        result.append(firstConversation(a, people))
-        return result
-      }
-      if (!s.browser) {
-        const host = s.restricted && s.primary && s.access?.canInvite
-        result.append(
-          empty(
-            host ? 'UserRoundPlus' : 'QrCode',
-            host ? 'Invite your first friend' : 'Link with someone in the group',
-            host
-              ? 'Send each friend their own invitation. When you meet, choose Link up on both phones.'
-              : 'When you meet a friend who has joined, choose Link up on both phones and compare the eight words.',
-            [
-              host &&
-                btn('Invite a friend', () => a.show('invitePerson'), 'primary', 'UserRoundPlus'),
-              btn('Link up', () => a.show('link'), host ? 'secondary' : 'primary', 'QrCode'),
-              link('guide.html#group', 'How to start a group chat'),
-            ],
-          ),
-        )
-        return result
-      }
-    }
     result.append(
       empty(
-        saved ? 'Bookmark' : fresh ? 'UsersRound' : 'Search',
+        saved ? 'Bookmark' : 'Search',
         saved
           ? 'No saved posts yet'
           : q
             ? 'No matching posts'
             : fresh
-              ? 'Link with your first friend'
+              ? 'No posts here yet'
               : 'Who would you like to read?',
         saved
           ? 'Use the bookmark on a post to keep it here.'
           : q
             ? 'Try a different topic, person or place.'
-            : fresh
-              ? s.canJoinInvitation
-                ? 'Open 302.social on both phones and choose Link up. If a friend sent you a group invitation, use it here before you link.'
-                : 'Open 302.social on both phones and choose Link up. On your own? You can still read a writer’s public posts.'
-              : 'Follow someone from your network or find an outside writer.',
+            : 'Follow someone in your network or read an outside writer’s public posts.',
         !saved &&
           !q &&
-          (fresh
-            ? [
-                div(
-                  'firstLinks',
-                  btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
-                  s.canJoinInvitation &&
-                    btn('I have an invitation', () => a.show('openInvitation'), 'secondary'),
-                ),
-                btn('Open a writer page', () => a.show('openWriter'), 'text', 'BookOpen'),
-              ]
-            : btn('Find people', () => a.go('My network', 'Discover'), 'primary', 'Search')),
+          btn('Find people', () => a.go('My network', 'Discover'), 'primary', 'Search'),
       ),
     )
     return result

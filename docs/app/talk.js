@@ -37,6 +37,7 @@ import { accessPaused, pausedFiles } from './service-status.js'
 import { webText } from './web-links.js'
 import { jumpTo, stamp } from './chat-find.js'
 import {
+  manualDelivery,
   unreadLabel,
   threadOf,
   conversationPage,
@@ -177,20 +178,15 @@ export function inbox(a) {
       people.length > 1 &&
         btn('New group', () => a.show('newGroup'), 'secondary compact', 'UsersRound'),
     ),
-    fine(
-      'Write, record or call in the same conversation. Everyone needs a current path to everyone else.',
-    ),
-    s.browser &&
-      !s.demo &&
-      !s.frozen &&
-      btn('Open encrypted update', () => a.show('inboxFile'), 'text', 'FileUp'),
+    people.length === 1 &&
+      fine('You can start a group chat once you’re connected to at least two other people.'),
     !people.length &&
       empty(
         'MessageCircle',
         s.offline ? 'Waiting for updates' : 'No conversations yet',
         s.offline
           ? 'Reconnect to check your links before opening messages.'
-          : 'To send a message, first link up with a friend in person.',
+          : 'Link up with a friend in person to start chatting. You can write, send a voice note or call.',
         !s.offline && !s.frozen && btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
       ),
     !!threads.length &&
@@ -209,6 +205,10 @@ export function inbox(a) {
       ),
     !!people.length &&
       div('panel stack', sub('Start a conversation'), people.length > 5 && search, contacts),
+    s.browser &&
+      !s.demo &&
+      !s.frozen &&
+      btn('Open encrypted update', () => a.show('inboxFile'), 'text', 'FileUp'),
   )
 }
 export function newGroup(a, m) {
@@ -280,7 +280,7 @@ export function newGroup(a, m) {
         : selection.size < 2
           ? 'Choose at least two others.'
           : !valid
-            ? 'Everyone needs a path to everyone else.'
+            ? 'Some people here can’t message each other. Check who’s connected or choose a different group.'
             : 'Everyone can reach each other.')
     const shown = people.filter((id) =>
       s
@@ -828,9 +828,16 @@ function composer(a, m, id, access) {
     },
   })
   const remaining = fine('')
+  const manual = manualDelivery(s)
   const send = submit(
-    access.changed ? 'Review devices first' : letter ? 'Send letter' : 'Send message',
-    access.changed ? 'ShieldCheck' : 'Send',
+    access.changed
+      ? 'Review devices first'
+      : manual
+        ? 'Save to chat'
+        : letter
+          ? 'Send letter'
+          : 'Send message',
+    access.changed ? 'ShieldCheck' : manual ? 'MessageCircle' : 'Send',
   )
   // Reviewing recipients is useful even with an empty or unfinished draft.
   send.formNoValidate = access.changed
@@ -976,7 +983,10 @@ function chatControls(a, m, signal, body, ...parts) {
     },
     { once: true },
   )
-  return [toggle, row]
+  return [
+    manualDelivery(a.s) ? div('manualControls', fine('Save here, then share'), toggle) : toggle,
+    row,
+  ]
 }
 export function chat(a, m, signal) {
   const { s } = a
@@ -1058,7 +1068,9 @@ export function chat(a, m, signal) {
     div(
       'chatInfo',
       !access.changed && access.info,
-      fine('Encrypted content. Participants, times and sizes are public.'),
+      fine(
+        'Messages are encrypted. Anyone with the shared history can see participants, times and message sizes.',
+      ),
     ),
     div(
       'chatDelivery',
@@ -1097,6 +1109,8 @@ export function chat(a, m, signal) {
         { class: 'chatMembers' },
         h('summary', null, icon('UsersRound'), members.length + ' people · ' + names),
         others.map((id) => person(a, id)),
+        members.length < maxMembers &&
+          fine('Adding someone starts a separate chat. Earlier messages stay in this one.'),
         members.length < maxMembers &&
           btn(
             'Add people',
@@ -1143,7 +1157,11 @@ export function chat(a, m, signal) {
       ? body
       : div(
           'chatStart',
-          fine('Start with a quick note or write a longer letter. Switch as you write.'),
+          fine(
+            manualDelivery(s)
+              ? 'To chat now, turn on Live sharing on both devices. Otherwise, save a message here and choose Send via another app.'
+              : 'Write a message or a longer letter. You can switch as you type.',
+          ),
         ),
     m.conflict ? reviewPrompt(a, m) : composer(a, m, id, access),
   )

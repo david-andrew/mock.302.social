@@ -286,7 +286,10 @@ export function copyStatus(a, event, signal, latest) {
     )
   }
   if ((event.grant ?? event.author) !== s.slot) return null
-  if (!s.prefs.live) return fine('Saved here · Send via another app or turn on live sharing.')
+  if (!s.prefs.live)
+    return latest
+      ? fine('Saved here. To deliver, choose Send via another app or Live sharing.')
+      : null
   const others = event.body.members.filter((id) => id !== s.user)
   const label = h('summary')
   const info = fine()
@@ -333,7 +336,7 @@ export function conversationStatus(a, m, signal) {
       'chatPresence',
       fine(
         s.browser
-          ? 'Saved here. Send an update or share live to deliver.'
+          ? 'New messages stay here until you share them.'
           : 'Messages use your shared service.',
       ),
       btn('Live sharing', () => a.show('live'), 'text', 'Radio'),

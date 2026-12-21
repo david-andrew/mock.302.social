@@ -559,7 +559,7 @@ class App {
           'Radio',
         ),
       )
-    else if (s.browser && !s.frozen)
+    else if (s.browser && !s.frozen && !(s.canJoinInvitation && s.net.events.size === 1))
       notices.push(
         btn(
           [h('span', null, 'Saved in this browser'), 'Exchange updates ↗'],
@@ -703,13 +703,13 @@ async function visitLink(text = captureMeeting()) {
     guest = await readInvitation(text)
   } catch {
     if (request === requestNumber)
-      toast('This meeting invitation is incomplete or expired. Ask to scan a new one.', true)
+      toast('This meeting code is incomplete or expired. Ask to scan a new one.', true)
     return
   }
   if (request !== requestNumber) return
   if (current && !current.s.closed) {
     if (current.modal) {
-      toast('Finish what you’re doing, then scan the invitation again.')
+      toast('Finish what you’re doing, then scan the meeting code again.')
       return
     }
     current.show('link', { guest })
@@ -718,20 +718,20 @@ async function visitLink(text = captureMeeting()) {
   const gate = root.querySelector('.gate')
   const intro = div(
     'notice incomingMeeting',
-    strong(['Invitation from ', h('bdi', null, guest.name)]),
+    strong(['Meet ', h('bdi', null, guest.name), ' in person?']),
     h(
       'span',
       null,
       gate
-        ? 'Unlock to review this invitation.'
-        : 'Start or open a profile to review this invitation.',
+        ? 'Unlock to check this meeting code.'
+        : 'Create or open a profile to check this meeting code.',
     ),
     h(
       'small',
       null,
       'No link yet. Expires at ' + new Date(guest.expires).toLocaleTimeString() + '.',
     ),
-    btn('Dismiss invitation', dismissMeeting, 'text'),
+    btn('Dismiss meeting', dismissMeeting, 'text'),
   )
   if (gate) gate.firstElementChild.after(intro)
   else root.querySelector('.entry')?.before(intro)
@@ -741,7 +741,7 @@ async function visitLink(text = captureMeeting()) {
       if (pendingMeeting !== guest) return
       pendingMeeting = null
       intro.replaceChildren(
-        strong('This invitation expired.'),
+        strong('This meeting code expired.'),
         h('span', null, 'Finish setting up, then ask to scan a new code.'),
       )
     },

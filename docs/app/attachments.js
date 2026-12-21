@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { pausedFiles } from './service-status.js'
+import { manualDelivery } from './conversations.js'
 import {
   h,
   div,
@@ -497,10 +498,13 @@ export function attachment(a, m, signal) {
             }),
           ),
           fileOptions(m),
+          manualDelivery(s) && fine('This stays on your device until you share it from the chat.'),
           div(
             'sendLine',
             btn(voice ? 'Record again' : 'Change photo', startOver, 'text'),
-            submit(voice ? 'Send voice note' : 'Send photo', 'Send'),
+            manualDelivery(s)
+              ? submit('Save to chat', 'MessageCircle')
+              : submit(voice ? 'Send voice note' : 'Send photo', 'Send'),
           ),
         )
       : voice
