@@ -7,25 +7,23 @@ import { translation } from '../protocol/translations.js'
 import { tools } from '../protocol/tools.js'
 
 export const names = [
-  'Alex Morgan',
-  'Maya Chen',
-  'Jon Bell',
-  'Leila Park',
-  'Sam Rivera',
-  'Nina Ellis',
-  'David Kim',
-  'Leo Brooks',
-  'Annie Foster',
-  'Jo Green',
-  'Zara Woods',
-  'Robin Field',
-  'Kit Lane',
+  'Alex',
+  'Maya',
+  'Jon',
+  'Leila',
+  'Sam',
+  'Nina',
+  'David',
+  'Eli',
+  'Bea',
+  'Val',
+  'Zara',
+  'Robin',
+  'Kit',
 ]
 export async function example() {
   const net = new Network()
   const keys = await Promise.all(names.map(() => identity()))
-  const photos = new Map()
-  const art = new Map()
   const me = keys[0]
   const stamp = Date.now()
   const mins = 60_000,
@@ -40,26 +38,11 @@ export async function example() {
       {
         type: 'profile',
         name,
-        bio: [
-          'Bay Area · Good coffee and long walks.',
-          'Film photos, long hikes, and a very old Subaru.',
-          'Fixing bikes and growing tomatoes in the East Bay.',
-          'Printmaker. Usually somewhere near the ocean.',
-          'Coffee nerd and occasional trail runner.',
-          'Making little things out of clay.',
-          'Building small tools for my neighborhood.',
-          'Weekend cyclist. Weekday librarian.',
-          'Cook, swimmer, dog person.',
-          'Wandering with a camera.',
-          'Always carrying a book.',
-          'Reporter covering the bay and the coast. This is my personal notebook.',
-          'Garden tinkerer and ferry regular.',
-        ][i],
+        bio: '',
         box: k.box,
       },
       180 * day,
     )
-    if (i < 11) photos.set(k.id, 'art/p' + (i + 1) + '.jpg')
   }
   for (const [i, j] of [
     [11, 12],
@@ -89,75 +72,31 @@ export async function example() {
   const posts = [
     [
       1,
-      'Woke up at 4 to catch the first light in Yosemite Valley. For about ten minutes, we had this whole bend in the river to ourselves.',
+      'Anyone want to walk down to the river before breakfast?',
       'Outdoors',
       'Yosemite Valley, CA',
       12,
-      8,
-      'Pink light behind the granite walls and pines along the Merced River',
     ],
     [
       2,
-      'Anyone up for a little neighborhood repair café this Saturday? I can bring tools for bikes and small appliances. Looking for someone who knows their way around a sewing machine.',
+      'Does anyone have a sewing machine we could use at the repair café on Saturday?',
       'Community',
       'Oakland, CA',
       37,
     ],
-    [
-      5,
-      'Finally figured out why my pour-overs were coming out bitter. A coarser grind did more than a new kettle ever did. What’s your go-to brew ratio?',
-      'Coffee',
-      '',
-      87,
-      6,
-      'Freshly brewed coffee dripping into a glass carafe',
-    ],
-    [
-      3,
-      'The west sidewalk is open again. If you’re riding across this weekend, bring an extra layer for the way back.',
-      'Cycling',
-      'Golden Gate Bridge',
-      142,
-      11,
-      'Golden Gate Bridge at dusk',
-    ],
-    [
-      4,
-      'My library started lending out backpacks with trail maps, binoculars, and a state parks pass. Check the front desk before you plan your next hike.',
-      'Outdoors',
-      'Berkeley, CA',
-      248,
-    ],
-    [
-      9,
-      'I took one frame every mile on the drive through the desert. This is my favorite.',
-      'Photography',
-      'Nevada',
-      630,
-      4,
-      'A road curving through red rocks',
-    ],
-    [
-      7,
-      'Who has a favorite used bookstore with a decent poetry section? Putting together a walking tour for friends.',
-      'Books',
-      'San Francisco, CA',
-      730,
-    ],
+    [5, 'How much coffee do you use for one cup? Mine keeps coming out bitter.', 'Coffee', '', 87],
+    [3, 'Which side of the bridge do bikes use on weekends?', 'Cycling', 'Golden Gate Bridge', 142],
+    [4, 'Could I borrow a pair of binoculars this weekend?', 'Outdoors', 'Berkeley, CA', 248],
+    [9, 'Does anyone still have a slide projector?', 'Photography', 'Nevada', 630],
+    [7, 'Which used bookstores have a good poetry section?', 'Books', 'San Francisco, CA', 730],
     [
       10,
-      'The reading room upstairs has power outlets under the long table, and it’s actually quiet in the afternoon.',
+      'What time does the upstairs reading room close on Fridays?',
       'Books',
       'Oakland, CA',
       1600,
     ],
-    [
-      8,
-      'Our seed swap has more basil than we know what to do with. Bring an envelope on Sunday and take some home.',
-      'Community',
-      'Berkeley, CA',
-      2400,
-    ],
+    [8, 'I’ve got some basil seeds left. Anyone want them?', 'Community', 'Berkeley, CA', 2400],
     [
       6,
       'I made a map of the public bike pumps around town. I’m still missing a few in West Oakland. Any leads?',
@@ -167,24 +106,17 @@ export async function example() {
     ],
   ]
   const posted = []
-  for (const [n, [i, text, topic, place, minutes, scene, alt]] of posts.entries()) {
-    const post = await add(
-      i,
-      { type: 'post', text, topic, place, ...(alt ? { alt } : {}) },
-      minutes * mins,
-    )
+  for (const [n, [i, text, topic, place, minutes]] of posts.entries()) {
+    const post = await add(i, { type: 'post', text, topic, place }, minutes * mins)
     posted.push(post.id)
-    if (scene) art.set(post.id, 'art/scene' + scene + '.jpg')
-    for (const j of [3, 4, 5, 6, 7, 8, 9, 10].slice(0, 8 - (n % 6)))
+    for (const j of [[3, 4], [4, 5, 8], [], [2], [3], [], [9, 10]][n] ?? [])
       if (j !== i) await add(j, { type: 'vote', parent: post.id, value: 1 }, (minutes - 1) * mins)
     if (n === 0 || n === 1) {
       const r = await add(
         3,
         {
           type: 'reply',
-          text: n
-            ? 'I can bring my machine! Do we have power?'
-            : 'That reflection! Was this near Sentinel Beach?',
+          text: n ? 'I can bring my machine! Do we have power?' : 'By Sentinel Beach?',
           parent: post.id,
         },
         (minutes - 4) * mins,
@@ -205,12 +137,28 @@ export async function example() {
         {
           type: 'reply',
           parent: post.id,
-          text: n ? 'Count me in for bike repairs.' : 'I can almost hear how quiet it was.',
+          text: n ? 'Count me in for bike repairs.' : 'I’m in. What time?',
         },
         (minutes - 8) * mins,
       )
       await add(2 + n, { type: 'vote', parent: r.id, value: 1 }, (minutes - 9) * mins)
     }
+  }
+  for (const [article, author, text] of [
+    [
+      2,
+      4,
+      '15 g to 250 g water. I write it on the bag so I can remember which beans needed a little more.',
+    ],
+    [2, 0, 'We should have a taste test at the repair café.'],
+    [6, 9, 'How about the little one by the park?'],
+    [6, 10, 'Try the library sale for local poets.'],
+  ]) {
+    await add(
+      author,
+      { type: 'reply', parent: posted[article], text },
+      (posts[article][4] - author - 3) * mins,
+    )
   }
   await add(
     1,
@@ -249,7 +197,7 @@ export async function example() {
       type: 'post',
       topic: 'Transit',
       place: 'San Francisco, CA',
-      text: 'I spent the morning on the first ferry of the day. The crew knows almost every regular by name.',
+      text: 'Is there room for bikes on the first ferry?',
     },
     18 * mins,
   )
@@ -363,20 +311,20 @@ export async function example() {
     type: 'version',
     target: posted[0],
     language: 'es',
-    text: 'Me levanté a las cuatro para ver la primera luz del día en el valle de Yosemite. Durante unos diez minutos tuvimos todo este recodo del río para nosotros solos.',
+    text: '¿Alguien quiere ir caminando al río antes de desayunar?',
   })
   await trans(5, {
     type: 'version',
     target: posted[0],
     language: 'es',
-    text: 'Madrugué a las cuatro para ver amanecer en el valle de Yosemite. Por unos diez minutos, ese recodo del río fue solo nuestro.',
+    text: '¿Quién se apunta a bajar al río a pie antes de desayunar?',
     note: 'A more conversational version.',
   })
   for (const i of [1, 3])
     await trans(i, { type: 'thanks', version: spanish.id, active: true, revision: 1 })
   const axis = await claim(
     2,
-    { type: 'axis', target: spanish.id, text: 'Keeps the quiet, personal tone' },
+    { type: 'axis', target: spanish.id, text: 'Sounds like an invitation between friends' },
     1,
   )
   for (const i of [1, 3, 6]) await vote(i, axis, 'agree')
@@ -400,5 +348,5 @@ export async function example() {
   ]) {
     await add(i, tools.event({ type: 'entry', tool: clinic.id, answers, revision: 1 }), 30 * mins)
   }
-  return { net, keys, photos, art, me, following: [1, 3, 6].map((i) => keys[i].id) }
+  return { net, keys, me, following: [1, 3, 6].map((i) => keys[i].id) }
 }

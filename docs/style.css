@@ -385,6 +385,23 @@ nav .active svg {
   height: 23px;
   stroke-width: 2.3;
 }
+.demoNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #c6cdc7;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.demoNotice .text {
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
 .sample {
   padding: 22px 8px 21px;
   margin-top: 7px;
@@ -479,11 +496,6 @@ main {
   border-radius: 100%;
   font-weight: 750;
   color: #24392f;
-}
-.face img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 .composer {
   gap: 5px;
@@ -1097,9 +1109,6 @@ dialog .toast {
   main > .mobile {
     display: block;
   }
-  main > .mobile.try {
-    display: none;
-  }
   main > .mobile .orbit {
     max-width: 300px;
     margin: auto;
@@ -1182,22 +1191,11 @@ dialog .toast {
     padding: 16px 13px;
     width: 100%;
   }
-  .mobile,
-  main > .mobile.try {
+  .mobile {
     display: inline-flex;
   }
   main > .mobile:has(.networkCard) {
     display: block;
-  }
-  .try {
-    width: 100%;
-    justify-content: space-between;
-    color: #60584b;
-    background: #fbefda;
-    border-radius: 9px;
-    font-size: 13px;
-    padding: 9px 12px;
-    margin-bottom: 16px;
   }
   .toast {
     bottom: 90px;
@@ -1468,6 +1466,7 @@ summary:focus-visible {
   font-weight: 560;
 }
 .reader .face {
+  background: #e1ede6;
   width: 42px;
   height: 42px;
 }
@@ -1922,73 +1921,172 @@ button:disabled {
   }
 }
 
+/* The introduction is a short document. The app takes over after setup. */
 .welcome {
   min-height: 100vh;
-  background: #fafbf8;
+  background: #fff;
+  color: #222321;
+  --link: #154ca0;
+  --book: Georgia, 'Times New Roman', serif;
+  --measure: min(40rem, 100% - clamp(36px, 10vw, 96px));
+  padding: clamp(14px, 5vh, 48px) 0 calc(30px + env(safe-area-inset-bottom));
 }
 .welcome header {
-  background: transparent;
-  border: 0;
   position: static;
+  border: 0;
 }
-.welcomeTop,
-.welcome main,
-.welcome footer {
-  width: min(1130px, 90%);
+.welcomeTop, .welcome main, .welcome footer {
+  width: var(--measure);
   margin: auto;
 }
-.welcomeTop {
+.welcomeTop, .welcome nav, .welcome .entry, .welcome footer {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 1.4em;
+  font-size: 1rem;
+}
+.welcomeTop {
   justify-content: space-between;
-  align-items: center;
-  height: 94px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #b6b9bb;
 }
-.welcomeHero {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 4%;
-  align-items: center;
-  padding: clamp(32px, 4.5vh, 80px) 0 clamp(46px, 7vh, 100px);
+.welcome .logo { font-size: 26px; }
+.welcome .logo svg { margin-right: 7px; }
+.welcome nav { padding: 0; }
+.welcome :is(main, nav, footer) a, .welcome .entry button:not(.primary) {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .16em;
+  font-size: inherit;
+  font-weight: 500;
 }
-.welcomeHero h1 {
-  font-size: clamp(48px, 5.15vw, 73px);
-  letter-spacing: -0.064em;
-  line-height: 1.025;
-  margin: 0 0 22px;
+.welcome :is(main, nav, footer) a:hover, .welcome .entry button:not(.primary):hover {
+  color: var(--rust);
+  text-decoration-thickness: 2px;
+}
+.welcome :is(nav, footer) a, .welcome .entry button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.welcome main {
+  padding: clamp(25px, 4.5vw, 38px) 0 26px;
+  font: clamp(1.125rem, 1rem + .4vw, 1.25rem)/1.5 var(--book);
+}
+.welcome main :is(h1, h2) {
+  font-family: inherit;
+  letter-spacing: -.028em;
   text-wrap: balance;
 }
-.welcomeHero em {
-  color: #df4923;
-  font-style: normal;
+.welcome main h1 {
+  font-size: clamp(1.84rem, 1.42rem + 1.6vw, 2.26rem);
+  margin-bottom: .6em;
+  line-height: 1.12;
 }
-.welcomeHero p {
-  font-size: clamp(18px, 1.55vw, 21px);
-  max-width: 445px;
-  color: #52605a;
-  line-height: 1.52;
-  letter-spacing: -0.018em;
+.welcome main p {
+  margin: 0 0 .8em;
+  line-height: 1.46;
   text-wrap: pretty;
 }
-.welcomeHero img {
-  width: 100%;
-  height: auto;
-  max-width: 510px;
-  justify-self: center;
+.welcome .entry {
+  font-family: 'DM Sans Variable', sans-serif;
+  margin: 1.5em 0 0;
 }
-.welcomeHero .entry {
+.welcome .entry .primary { border-radius: 6px; font-size: inherit; }
+.welcome .haveInvitation svg { display: none; }
+.intro:has(.incomingMeeting) .pitchCopy { display: none; }
+.welcome .incomingMeeting {
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+}
+.welcome .incomingMeeting :is(bdi, small, button, details) {
+  font: 500 1rem/1.45 'DM Sans Variable', sans-serif;
+}
+.welcome .incomingMeeting :is(button, summary) {
+  min-height: 44px;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.welcomeInfo {
+  margin-top: 1.7em;
+  font-size: .96em;
+}
+.welcomeInfo h2 { font-size: 1.29em; margin: 0 0 .35em; }
+.welcomeInfo > p { margin-bottom: .4em; }
+.welcomeInfo summary {
+  font: 540 1.03rem/1.4 'DM Sans Variable', sans-serif;
+  padding: 10px 0;
+  min-height: 44px;
+}
+.welcomeInfo summary:hover { color: var(--link); }
+.welcomeInfo details[open] summary { font-weight: 700; }
+.welcomeInfo details[open] { margin: 0 0 .8em; }
+.welcome footer {
+  font-size: .93rem;
+  padding-top: 10px;
+  gap: 0 1.3em;
+  border-top: 1px solid #b6b9bb;
+}
+.linkExample {
+  padding: 1em 0 0 1.1em;
+  border-left: 2px solid #bbc5d5;
+  margin: 1.3em 0;
+  font: 1rem/1.4 'DM Sans Variable', sans-serif;
+}
+.connectionSketch {
   display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
+  max-width: 23rem;
   align-items: center;
-  margin: 32px 0 20px;
+  font-size: 1.08em;
+  font-weight: 700;
 }
-.welcomeHero .entry button {
-  font-size: 16px;
-  min-height: 50px;
-  padding: 12px 23px;
+.connectionSketch span { display: flex; align-items: center; gap: .4em; }
+.connectionSketch span::before {
+  content: '';
+  width: .65em;
+  height: .65em;
+  border-radius: 50%;
+  background: var(--green);
 }
-.welcomeHero .notice {
-  margin: 22px 0;
+.connectionSketch i {
+  border-bottom: 2px solid var(--green);
+  margin: 0 .52em;
+  flex: 1;
+}
+.exampleChoice {
+  margin-block: .6em .2em;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: inherit;
+  cursor: pointer;
+}
+.exampleChoice input { margin: 0; }
+.linkExample:has(input:not(:checked)) .far { color: var(--muted); border-color: currentColor; }
+.linkExample:has(input:not(:checked)) .far::before { background: currentColor; }
+.linkExample:has(input:not(:checked)) .between { border: none; }
+.linkOff, .linkExample:has(input:not(:checked)) .linkOn { display: none; }
+.linkExample:has(input:not(:checked)) .linkOff { display: inline; }
+@media (max-width: 570px) {
+  .welcome { padding-top: 14px; }
+  .welcome .logo { font-size: 23px; }
+  .welcome .logo svg { width: 27px; }
+  .welcomeTop { gap: 0 .6em; padding-bottom: 8px; }
+  .welcome nav { font-size: .91rem; gap: 0 1em; }
+  .welcome .entry { gap: .28em 1.25em; margin-top: 1.15em; }
+  .welcome .entry .primary { flex-basis: 100%; min-height: 48px; }
+  .welcomeInfo { margin-top: 1.15em; }
+}
+@media (max-width: 390px) {
+  .welcome nav { gap: 0 .8em; font-size: .86rem; }
+  .welcome .entry { font-size: .93rem; }
+  .connectionSketch { font-size: .94em; }
 }
 .incomingMeeting {
   display: grid;
@@ -2009,145 +2107,7 @@ button:disabled {
 }
 .offlineSteps li::marker { color: var(--green); font-weight: 700; }
 .offlineSteps li { padding-inline-start: 5px; color: #505e57; }
-@media (max-width: 720px) {
-  .welcomeHero:has(.incomingMeeting) img { display: none; }
-  .welcomeHero .incomingMeeting .text { justify-self: center; }
-}
-.welcomeHero .trySample {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--green);
-  font-weight: 620;
-  font-size: 15px;
-}
-.trySample svg {
-  width: 18px;
-}
-.welcomeNotes {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 5.5%;
-  border-block: 1px solid #dbe3dc;
-  padding: 33px 0 37px;
-}
-.welcomeNotes h2 {
-  font-size: 19px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  letter-spacing: -0.038em;
-  margin: 0 0 12px;
-}
-.welcomeNotes h2 svg {
-  color: var(--green);
-}
-.welcomeNotes p {
-  font-size: 15px;
-  line-height: 1.59;
-  color: #55645c;
-  text-wrap: pretty;
-}
-.welcomeNotes a {
-  color: #195d47;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.welcome footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 26px;
-  padding: 25px 0 39px;
-  color: #5b6a63;
-  font-size: 14px;
-}
-.welcome footer a:last-child {
-  margin-left: auto;
-}
-@media (max-width: 960px) {
-  .welcomeHero {
-    grid-template-columns: 1.3fr 1fr;
-    gap: 1.5%;
-  }
-  .welcomeHero .entry button {
-    font-size: 15px;
-    padding: 10px 16px;
-  }
-  .welcomeNotes {
-    gap: 24px;
-  }
-  .welcomeNotes h2 {
-    font-size: 18px;
-  }
-}
-@media (max-width: 770px) {
-  .welcomeTop {
-    height: 70px;
-  }
-  .welcome main {
-    padding: 0;
-  }
-  .welcomeHero {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 12px;
-    text-align: center;
-    padding: 14px 0 42px;
-  }
-  .welcomeHero img {
-    width: min(68%, 270px);
-  }
-  .welcomeHero h1 {
-    font-size: clamp(35px, 9.8vw, 52px);
-    margin: 0 auto 15px;
-    max-width: 510px;
-  }
-  .welcomeHero p {
-    font-size: 17px;
-    margin: auto;
-    max-width: 405px;
-  }
-  .welcomeHero .entry {
-    margin: 22px 0 18px;
-    justify-content: center;
-    gap: 10px;
-  }
-  .welcomeNotes {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 24px;
-    padding: 27px 0;
-  }
-  .welcomeNotes h2 {
-    margin-bottom: 6px;
-  }
-  .welcome footer a:last-child {
-    margin-left: 0;
-  }
-  .welcome footer {
-    font-size: 13px;
-    gap: 15px;
-    justify-content: center;
-  }
-}
-@media (max-width: 450px) {
-  .welcomeHero .entry {
-    flex-direction: column;
-  }
-  .welcomeHero .entry button {
-    min-height: 45px;
-    width: 100%;
-  }
-  .welcomeTop .text {
-    font-size: 13px;
-  }
-  .welcomeHero img {
-    max-height: min(220px, 29svh);
-  }
-  .welcomeHero p {
-    font-size: 16px;
-  }
-}
+
 /* The order on screen matches the order read by assistive technology. */
 .comparison {
   width: 100%;
@@ -3410,14 +3370,6 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 }
 
 /* Let a one-use invitation move to the browser the person will keep. */
-.welcomeHero .haveInvitation {
-  display: flex;
-  min-height: 40px;
-  margin: -10px 0 5px;
-  color: var(--green);
-  font-size: 15px;
-}
-.welcomeHero .haveInvitation svg { width: 18px; }
 :is(.intro, .gate):has(.incomingMeeting) .haveInvitation { display: none; }
 .carryInvitation { text-align: left; margin-top: 5px; }
 .carryInvitation summary { cursor: pointer; padding: 5px 0; font-weight: 650; }

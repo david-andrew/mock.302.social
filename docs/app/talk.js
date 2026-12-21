@@ -190,7 +190,7 @@ export function inbox(a) {
         s.offline ? 'Waiting for updates' : 'No conversations yet',
         s.offline
           ? 'Reconnect to check your links before opening messages.'
-          : 'Link up with someone you know to start a conversation.',
+          : 'To send a message, first link up with a friend in person.',
         !s.offline && !s.frozen && btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
       ),
     !!threads.length &&

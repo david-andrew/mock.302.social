@@ -129,7 +129,7 @@ function firstConversation(a, people) {
       ? unreadLabel(total)
       : direct
         ? 'You’re linked with ' + s.person(people[0]).name
-        : 'Your network is taking shape',
+        : 'No public posts yet',
     one
       ? 'With ' + displayNames(s, one.others)
       : total
@@ -138,7 +138,7 @@ function firstConversation(a, people) {
           ? s.prefs.live
             ? 'Keep both screens open to catch up. Send a file if you miss each other.'
             : 'Posts and messages stay on this device until you exchange updates or share live.'
-          : 'No public posts yet. Your shared relay keeps messages for friends who open the app later.',
+          : 'The group’s service keeps messages for friends who open the app later.',
     [
       btn(
         label,
@@ -269,7 +269,19 @@ export function feed(a) {
     )
   if (!items.length) {
     const fresh = !saved && !q && tab === 'Network'
-    if (fresh && !s.demo && !s.frozen && !s.offline) {
+    if (fresh && (s.frozen || s.offline)) {
+      result.append(
+        empty(
+          'MessageCircle',
+          'No public posts here yet',
+          s.frozen
+            ? 'You can read updates saved on this device.'
+            : 'Reconnect to check for posts from your network.',
+        ),
+      )
+      return result
+    }
+    if (fresh && !s.demo) {
       const resume = s.interruptedJoin
       if (resume) {
         result.append(
@@ -297,10 +309,10 @@ export function feed(a) {
         result.append(
           empty(
             host ? 'UserRoundPlus' : 'QrCode',
-            host ? 'Bring a friend along' : 'You’re ready to link up',
+            host ? 'Invite your first friend' : 'Link with someone in the group',
             host
-              ? 'Invite each friend separately. When you’re together, choose Link up on both screens.'
-              : 'Meet a friend who uses the same service. Choose Link up on both screens and compare the words in person.',
+              ? 'Send each friend their own invitation. When you meet, choose Link up on both phones.'
+              : 'When you meet a friend who has joined, choose Link up on both phones and compare the eight words.',
             [
               host &&
                 btn('Invite a friend', () => a.show('invitePerson'), 'primary', 'UserRoundPlus'),
@@ -320,23 +332,23 @@ export function feed(a) {
           : q
             ? 'No matching posts'
             : fresh
-              ? 'This is the start of your feed'
+              ? 'Link with your first friend'
               : 'Who would you like to read?',
         saved
           ? 'Use the bookmark on a post to keep it here.'
           : q
             ? 'Try a different topic, person or place.'
             : fresh
-              ? 'Meet a friend, link up and share your first note. Posts appear when you exchange updates.'
+              ? 'With a friend? Open 302.social on both phones and choose Link up. If you’re on your own, you can still read a writer’s public posts.'
               : 'Follow someone from your network or find an outside writer.',
         !saved &&
           !q &&
-          btn(
-            fresh ? 'Link up' : 'Find people',
-            () => (fresh ? a.show('link') : a.go('My network', 'Discover')),
-            'primary',
-            fresh ? 'QrCode' : 'Search',
-          ),
+          (fresh
+            ? [
+                btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
+                btn('Open a writer page', () => a.show('openWriter'), 'text', 'BookOpen'),
+              ]
+            : btn('Find people', () => a.go('My network', 'Discover'), 'primary', 'Search')),
       ),
     )
     return result
@@ -450,7 +462,7 @@ export function post(a, e, expanded = false) {
   const { s, v } = a
   const open = () => a.show('post', { id: e.id })
   const outside = !v.linked(e.author)
-  const image = e.body.image || s.demo?.art.get(e.id)
+  const image = e.body.image
   const saved = s.saved.has(e.id)
   const count = v.count(e)
   const replyText = count + ' ' + (count === 1 ? 'reply' : 'replies')

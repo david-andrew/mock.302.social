@@ -134,7 +134,7 @@ export function gate(v, open, restore = false) {
       ? warn(
           'Restoring replaces a device. Keep only one active copy of that backup. For a second device, use Link this device instead. Exchange recent updates before posting.',
         )
-      : p('Your keys are locked in this browser.'),
+      : p('Unlock the profile saved in this browser.'),
     v.passkey &&
       !restore &&
       btn('Use a passkey', () => unlock(undefined), 'primary', 'Fingerprint'),
@@ -184,10 +184,10 @@ export function start(a, m) {
     },
     label('Your name', name),
     newPassphrase(),
-    fine('You’ll need this passphrase and a backup if you lose this device.'),
+    fine('Save your passphrase. Nobody can reset it for you.'),
     check(
       'consent',
-      'This is my personal profile. I understand that people who receive my updates can copy my profile, links and public activity.',
+      'I’m creating a profile for myself. I understand that people who get my updates can copy my profile, links and public activity.',
       { required: true },
     ),
     !m.invited &&
@@ -207,23 +207,23 @@ export function start(a, m) {
           'I trust this relay with public history, reports, block choices and message addresses. Anyone can download those records.',
         ),
       ),
-    submit('Create my network', 'ArrowRight'),
+    submit('Create profile', 'ArrowRight'),
   )
   return stack(
-    title(m.existing ? 'Bring your profile here' : 'Start my network'),
+    title(m.existing ? 'Bring your profile here' : 'Create a profile'),
     m.existing
-      ? p('Have your original device? Link this one to use both. Each can work offline.')
+      ? p('To keep using both devices, link this one from your original device.')
       : m.invited
         ? p(
             'Create your profile here first. You’ll review your friend’s invitation before sharing anything.',
           )
-        : p('You’re the first person in it. Add someone you’ve met when you’re ready.'),
+        : p('Your profile lives in this browser. You don’t need an email address or phone number.'),
     m.existing && btn('Link this device', () => newDevice(a, m), 'primary', 'MonitorSmartphone'),
     m.existing &&
       fine(
         'Replacing a device? Restore its encrypted backup with its passphrase. Retire the old copy.',
       ),
-    !m.existing && fine('Early test. Use a spare profile and leave out sensitive details.'),
+    !m.existing && fine('This is an early test. Leave out sensitive details.'),
     !m.existing && signup,
     fileButton('Restore from a backup', '.302backup,application/json', async (file) => {
       if (file.size > maxBackupBytes) throw Error('This backup is too large for this browser.')
@@ -406,13 +406,16 @@ export function edit(a) {
 }
 export function backupDialog(a, m) {
   return stack(
-    title(m.fresh ? 'Your network is ready' : 'Back up profile'),
+    title(m.fresh ? 'Save a backup' : 'Back up profile'),
     !m.fresh && backupNote(a.s),
     p(
-      'Keep this encrypted file somewhere safe, separate from your passphrase. It includes your keys, public history, message history, bookmarks, follows and drafts.',
+      'If you lose this device or clear your browser, you’ll need this file and your passphrase to recover your profile. Keep them in separate, safe places.',
     ),
     note(
-      'Download a fresh copy after important changes. This file replaces this device. To use another device alongside it, choose Settings → Devices → Add device.',
+      'The file holds an encrypted copy of your keys, posts, messages, bookmarks, follows and drafts. Save a new copy after important changes.',
+    ),
+    fine(
+      'Restoring replaces this device. To use two at once, choose Settings → Devices → Add device.',
     ),
     !a.s.primary &&
       warn(

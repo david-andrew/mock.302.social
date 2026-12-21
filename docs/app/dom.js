@@ -147,7 +147,6 @@ export function age(t) {
           : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 export function face(s, id, size = 40) {
-  const photo = s.demo?.photos.get(id)
   const color = ['#fce3d3', '#c8e8db', '#d9e4fb', '#f9e9b6'][id.charCodeAt(0) % 4]
   return h(
     'span',
@@ -165,7 +164,7 @@ export function face(s, id, size = 40) {
         'px',
       'aria-hidden': 'true',
     },
-    photo ? h('img', { src: photo, alt: '' }) : [...(s.person(id)?.name || '?')][0].toUpperCase(),
+    [...(s.person(id)?.name || '?')][0].toUpperCase(),
   )
 }
 export function person(a, id, action, detail) {

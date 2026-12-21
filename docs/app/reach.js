@@ -18,11 +18,7 @@ export function pathButton(a) {
       icon('Network'),
       stack(
         strong('Explore your paths'),
-        fine(
-          total
-            ? alternative + ' of ' + total + ' with a second route'
-            : 'Your network starts with you',
-        ),
+        fine(total ? alternative + ' of ' + total + ' with a second route' : 'No links yet'),
       ),
       icon('ChevronRight'),
     ],
@@ -95,9 +91,9 @@ export function pathsReview(a, m) {
   if (!total)
     return stack(
       title('Your paths'),
-      note('You’re the first person here.'),
+      note('No links yet.'),
       p(
-        'Start with someone you already know. When you both confirm, their connections can come into reach too.',
+        'Meet a friend and confirm on both phones. Then you can see how you’re connected to their friends.',
       ),
       btn('Link in person', () => a.show('link'), 'primary', 'QrCode'),
     )

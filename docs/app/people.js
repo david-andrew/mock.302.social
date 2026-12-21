@@ -206,7 +206,7 @@ export function network(a) {
                 ? 'No other profiles here yet'
                 : tab === 'Following'
                   ? 'You’re not following anyone yet'
-                  : 'You’re the first person here',
+                  : 'No links yet',
           q
             ? 'Try another name or paste their full public key.'
             : tab === 'Blocked'
@@ -215,7 +215,7 @@ export function network(a) {
                 ? 'Open a writer page or exchange updates to find people.'
                 : tab === 'Following'
                   ? 'Open a profile and choose Follow.'
-                  : 'Link up with someone you know to get started.',
+                  : 'When you meet a friend, choose Link up on both phones and compare the eight words.',
           !q && tab === 'Network' && btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
         ),
       )

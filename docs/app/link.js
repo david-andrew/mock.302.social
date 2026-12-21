@@ -423,7 +423,7 @@ export function linkUp(a, m, signal) {
       content.append(
         note('This is a practice link. It disappears when you reload.'),
         btn('Try a sample link', () => choose(a, m, s.demo.keys[11].id), 'primary', 'QrCode'),
-        btn('Start my network', () => a.show('start'), 'text'),
+        btn('Create a profile', () => a.show('start'), 'text'),
       )
     const waiting = pendingButton(a, signal, { inline: !s.browser })
     if (waiting) content.append(waiting)

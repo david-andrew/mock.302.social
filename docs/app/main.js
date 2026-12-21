@@ -229,7 +229,7 @@ class App {
     })
     this.top = div('topActions')
     this.startButton = () =>
-      btn('Start my network', () => this.show('start'), 'text', 'ArrowUpRight')
+      btn('Create a profile', () => this.show('start'), 'text', 'ArrowUpRight')
     root.className = ''
     root.replaceChildren(
       h(
@@ -503,15 +503,6 @@ class App {
       menu,
       btn('New post', () => this.show('write'), 'primary newPost', 'Plus'),
     )
-    if (s.demo)
-      this.left.append(
-        div(
-          'sample',
-          h('b', null, h('span', { class: 'dot' }), 'Sample network'),
-          p('Try it here. Changes reset on reload.'),
-          this.startButton(),
-        ),
-      )
     this.left.append(
       div(
         'foot',
@@ -550,7 +541,11 @@ class App {
       )
     if (s.demo)
       notices.push(
-        btn(['Sample network', strong('Start my own ↗')], () => this.show('start'), 'try mobile'),
+        div(
+          'demoNotice',
+          h('span', null, strong('Demo. '), 'Fictional people and posts. Reload to reset.'),
+          this.startButton(),
+        ),
       )
     if (s.prefs.live && !s.demo)
       notices.push(
@@ -830,7 +825,7 @@ function welcome() {
     ui.renderModal()
   }
   root.querySelector('.entry').hidden = false
-  root.querySelector('.entry').after(invitationButton(root, visitLink))
+  root.querySelector('#return').before(invitationButton(root, visitLink))
   const reader = root.querySelector('#readWriter')
   if (reader) reader.href = '#read-writer'
   root.querySelector('#begin').onclick = () => begin(false)
