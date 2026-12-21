@@ -540,7 +540,7 @@ function captureMeeting() {
 }
 async function visitLink(text = captureMeeting()) {
   const request = ++requestNumber
-  if (text === null) return visitWriter()
+  if (text === null) return visitWriter(request)
   dismissMeeting()
   requestedWriter = null
   let guest
@@ -593,14 +593,22 @@ async function visitLink(text = captureMeeting()) {
     Math.max(0, guest.expires - Date.now()),
   )
 }
-async function visitWriter() {
+async function visitWriter(request) {
   try {
-    const page = await takeAuthorLink()
-    if (!page) return
-    if (current && !current.s.closed) current.show('writer', { page })
-    else
-      publicAuthor(page, () => {
-        requestedWriter = page
+    const select = location.hash === '#read-writer'
+    if (select) history.replaceState(history.state, '', location.pathname + location.search)
+    const page = select ? null : await takeAuthorLink()
+    if (request !== requestNumber || (!page && !select)) return
+    if (document.querySelector('dialog[open]')) {
+      toast('Finish what you’re doing, then open the writer page again.')
+      return
+    }
+    if (current && !current.s.closed) {
+      if (page) current.show('writer', { page })
+      else current.show('openWriter')
+    } else
+      publicAuthor(page, (edition) => {
+        requestedWriter = edition
         dismissMeeting()
         const begin = root.querySelector('#begin')
         if (begin) begin.click()
@@ -678,6 +686,8 @@ function welcome() {
     ui.renderModal()
   }
   root.querySelector('.entry').hidden = false
+  const reader = root.querySelector('#readWriter')
+  if (reader) reader.href = '#read-writer'
   root.querySelector('#begin').onclick = () => begin(false)
   root.querySelector('#return').onclick = () => begin(true)
   if (location.hash === '#start') begin(false)
@@ -698,7 +708,13 @@ async function boot() {
     const body = gate(v, open)
     root.className = ''
     root.replaceChildren(
-      div('gate', logo(), body, link('guide.html#recovery', 'Help with a lost device')),
+      div(
+        'gate',
+        logo(),
+        body,
+        link('guide.html#recovery', 'Help with a lost device'),
+        link('#read-writer', 'Read a writer page'),
+      ),
     )
   } else welcome()
   window.addEventListener('hashchange', () => void visitLink())

@@ -2,13 +2,13 @@
 import {
   authorPrefix,
   authorText,
-  maxAuthorBytes,
   maxAuthorPosts,
   publishAuthor,
   readAuthor,
   updateAuthor,
 } from '../protocol/author.js'
 import { readBounded } from '../protocol/codec.js'
+import { maxReadingBytes, readingCopy, readWriterFile } from './edition.js'
 import {
   h,
   div,
@@ -79,7 +79,7 @@ function details(page, signal) {
   return stack(
     title(page.profile.name),
     page.profile.bio && p(page.profile.bio),
-    fine('Writer page · ' + count(page.posts.length) + ' · ' + date(page.issued)),
+    fine('Signature checked · ' + count(page.posts.length) + ' · ' + date(page.issued)),
     note(
       'Anyone can choose this name. The signature checks which key shared these posts. It can’t tell you who holds that key.',
     ),
@@ -94,21 +94,30 @@ function details(page, signal) {
   )
 }
 
-export function publicAuthor(page, onContinue) {
+function chooseFile(expected, open) {
+  return fileButton('Open writer file', '.json,.html,application/json,text/html', async (file) => {
+    if (file.size > maxReadingBytes)
+      throw Error('Choose a reading copy up to 6 MiB or signed JSON up to 2 MiB.')
+    const page = await readWriterFile(new Uint8Array(await file.arrayBuffer()), expected)
+    await open(page)
+  })
+}
+
+export function publicAuthor(initial, onContinue) {
   const controller = new AbortController()
   const dialog = h('dialog', { 'aria-label': 'Writer page' })
   const close = () => dialog.close()
-  dialog.append(
-    div(
-      'dialogBody',
-      div('dialogTools', tool('Close', 'X', close)),
+  const content = stack()
+  function show(page) {
+    if (controller.signal.aborted) return
+    content.replaceChildren(
       details(page, controller.signal),
       stack(
         btn(
           'Continue to follow',
           () => {
             close()
-            onContinue()
+            onContinue(page)
           },
           'primary',
           'BookOpen',
@@ -117,8 +126,28 @@ export function publicAuthor(page, onContinue) {
           'Sign in or start your own network to add this writer. You can read this page without a profile.',
         ),
       ),
-    ),
-  )
+    )
+    if (dialog.open) {
+      dialog.scrollTop = 0
+      const heading = content.querySelector('h2')
+      heading.tabIndex = -1
+      heading.focus()
+    }
+  }
+  if (initial) show(initial)
+  else
+    content.append(
+      title('Read a writer page'),
+      p(
+        'Choose a reading copy (.html) or signed writer file (.json). We’ll check the signature and show you exactly what the writer signed.',
+      ),
+      chooseFile(undefined, show),
+      fine(
+        'This check stays in this tab. No upload or account needed. Only open files from people you trust.',
+      ),
+      link('guide.html#writers', 'How writer pages work'),
+    )
+  dialog.append(div('dialogBody', div('dialogTools', tool('Close', 'X', close)), content))
   dialog.addEventListener(
     'close',
     () => {
@@ -178,7 +207,7 @@ function address(value) {
     url.hash ||
     url.href.length > 2048
   )
-    throw Error('Use a direct HTTPS address for the writer’s JSON file.')
+    throw Error('Use the HTTPS address of the writer’s HTML or JSON file.')
   return url.href
 }
 async function fetchPage(source, signal, id) {
@@ -192,7 +221,7 @@ async function fetchPage(source, signal, id) {
   })
   if (!response.ok || !response.body)
     throw Error('Couldn’t read this writer page. Try opening a file.')
-  return readAuthor(await readBounded(response.body, maxAuthorBytes), id)
+  return readWriterFile(await readBounded(response.body, maxReadingBytes), id)
 }
 
 async function preview(a, page, source, signal) {
@@ -251,15 +280,7 @@ export function openWriter(a, m, signal) {
       ),
       submit('Preview page', 'BookOpen'),
     ),
-    fileButton('Open writer file', '.json,application/json', async (file) => {
-      if (file.size > maxAuthorBytes) throw Error('Choose a writer file up to 2 MiB.')
-      await preview(
-        a,
-        await readAuthor(new Uint8Array(await file.arrayBuffer()), m.id),
-        null,
-        signal,
-      )
-    }),
+    chooseFile(m.id, (page) => preview(a, page, null, signal)),
     m.scan
       ? camera(signal, inspect)
       : btn(
@@ -400,13 +421,22 @@ export function writerReady(a, m) {
           'This page is too large for a link. Share the file or choose fewer posts without photos.',
         ),
     btn(
+      'Save reading copy',
+      async () => download('writer.html', await readingCopy(page), 'text/html;charset=utf-8'),
+      'secondary',
+      'BookOpen',
+    ),
+    fine(
+      'Open writer.html to read or print offline, even with JavaScript off. Readers can check the file’s signature in 302.social.',
+    ),
+    btn(
       'Download writer file',
       () => download('writer.json', JSON.stringify(page)),
       'secondary',
       'Download',
     ),
     fine(
-      'Links and files are snapshots. To let people check for new posts, keep replacing writer.json at the same public HTTPS address.',
+      'Links and files are snapshots. To let people check for new posts, replace writer.html or writer.json at the same public HTTPS address.',
     ),
     link('guide.html#writers', 'Publishing and updates'),
   )

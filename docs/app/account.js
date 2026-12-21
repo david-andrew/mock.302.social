@@ -6,6 +6,7 @@ import { forget, lockAll } from './store.js'
 import { backupNote } from './storage.js'
 import { readBackup, maxBackupBytes, passphraseIssue, minPassphrase } from './vault.js'
 import { parseJson } from '../protocol/codec.js'
+import { canon } from '../protocol/events.js'
 import { readRequest, answerRequest } from '../protocol/membership.js'
 import {
   h,
@@ -424,10 +425,10 @@ export function verify(a, m) {
       area('response', '', {
         'aria-label': 'Verification response',
         readonly: true,
-        value: JSON.stringify(m.response),
+        value: canon(m.response),
         rows: 7,
       }),
-      btn('Copy response', () => copyText(JSON.stringify(m.response)), 'primary', 'Copy'),
+      btn('Copy response', () => copyText(canon(m.response)), 'primary', 'Copy'),
     )
   const detail = div('notice')
   const value = area('request', 'Paste verification request', { required: true, maxlength: 2048 })
