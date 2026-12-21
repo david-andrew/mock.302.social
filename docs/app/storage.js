@@ -24,13 +24,29 @@ const size = (n) =>
       ? (n / 1024).toFixed(1) + ' KiB'
       : (n / 1048576).toFixed(2).replace(/\.00$/, '') + ' MiB'
 
+export function relayUsage(s) {
+  const space = s.restricted && !s.offline && s.serviceAccess?.space
+  if (!space) return
+  const ratio = Math.max(space.bytes / space.byteLimit, space.records / space.recordLimit)
+  return { ...space, near: ratio >= 0.8, full: ratio >= 1 }
+}
+
 export function capacityNotice(a) {
   if (a.s.demo) return null
+  const shared = relayUsage(a.s)
   const { near, full } = usage(a.s)
-  if (!near) return null
+  if (!near && !shared?.near) return null
+  const label = shared?.near
+    ? shared.full
+      ? 'Shared history has reached its limit. '
+      : 'Shared history is almost full. '
+    : full
+      ? 'A pilot limit has been reached. '
+      : 'Approaching a pilot limit. '
   return div(
     'warning',
-    strong(full ? 'A pilot limit has been reached. ' : 'Approaching a pilot limit. '),
+    strong(label),
+    shared?.near && 'Contact the organizer. ',
     'Keep a current backup. ',
     btn('Review storage', () => a.show('storage'), 'text'),
   )
@@ -156,6 +172,7 @@ function measure(name, used, limit, format) {
 export function storage(a, m, signal) {
   const { s } = a
   const { bytes, records, near, full } = usage(s)
+  const shared = relayUsage(s)
   const data = (field) => {
     const values = s.prefs[field]
     return values.size ? size(utf(JSON.stringify([...values])).length) : 'None'
@@ -169,7 +186,26 @@ export function storage(a, m, signal) {
       btn('Back up profile', () => a.show('backup'), 'primary', 'Download'),
       btn('Check a backup file', () => a.show('checkBackup'), 'secondary', 'ShieldCheck'),
     ),
-    sub('Pilot limits'),
+    s.restricted &&
+      stack(
+        sub('Shared with everyone on this service'),
+        shared
+          ? stack(
+              measure('Shared history', shared.bytes, shared.byteLimit, size),
+              measure('Shared records', shared.records, shared.recordLimit, count),
+              shared.near &&
+                warn(
+                  shared.full
+                    ? 'The service reports no room for new conversations or posts. Keep your draft and contact the organizer.'
+                    : 'At least 80% full. Ask the organizer about space before sending large updates.',
+                ),
+              fine(
+                'Your service reports these estimates at each update. It may reserve extra space for unlinking and device removal. Removing a post keeps its signed record.',
+              ),
+            )
+          : fine('No current estimate from this service.'),
+      ),
+    sub('Local pilot limits'),
     measure('Local profile', bytes, maxBundleBytes, size),
     measure('Signed records', records, maxBatch, count),
     near &&
