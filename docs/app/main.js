@@ -664,16 +664,20 @@ async function visitLink(text = captureMeeting()) {
     const gate = root.querySelector('.gate')
     const intro = div(
       'notice incomingMeeting',
-      strong('An invitation to join friends'),
+      strong('Group invitation'),
       h('bdi', { dir: 'ltr', class: 'selectable' }, invitation.origin),
       h(
         'span',
         null,
         gate
           ? 'Unlock to review the invitation.'
-          : 'Create or open your profile, then review the invitation.',
+          : 'Create or open a profile to review this invitation.',
       ),
-      h('small', null, 'You haven’t joined or verified a link.'),
+      h(
+        'small',
+        null,
+        'Joining lets you pick up messages later. To chat, you’ll still need to link up in person.',
+      ),
       carryInvitation(invitation),
       btn('Dismiss invitation', dismissMeeting, 'text'),
     )

@@ -280,7 +280,7 @@ export function feed(a) {
     result.append(
       empty(
         'Network',
-        'Finish joining your friends?',
+        'Finish joining this group?',
         'Your profile is saved in this browser. Review what the group will receive before trying again.',
         btn(
           'Review signup',

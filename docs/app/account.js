@@ -125,9 +125,7 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
     readable,
     div(
       'phraseTools',
-      fine(
-        'Let your password manager generate and save a random password, or use five or more random words.',
-      ),
+      fine('Use a password manager or generate five or more random words here.'),
       div('row wrapRow', count, generate),
       details,
     ),
@@ -234,19 +232,19 @@ export function start(a, m) {
     },
     label('Your name', name),
     newPassphrase(),
-    fine('Save your passphrase. Nobody can reset it for you.'),
+    fine('Save your passphrase. Nobody can reset it.'),
     check(
       'consent',
-      'I’m creating a profile for myself. I understand that people who get my updates can copy my profile, links and public activity.',
+      'This profile is for me. I understand that anyone who gets my updates can copy my profile, links and public activity.',
       { required: true },
     ),
     !m.invited &&
       h(
         'details',
         { class: 'localSetup' },
-        h('summary', null, 'Optional shared relay'),
+        h('summary', null, 'Advanced setup'),
         p(
-          'Leave blank to keep your network in this browser. Or choose a shared LLAP server to publish and receive updates automatically.',
+          'Only enter an address if you’re using a public server to share updates automatically. For a group invitation, leave this blank.',
         ),
         label(
           'Relay address',
@@ -262,17 +260,15 @@ export function start(a, m) {
   return stack(
     title(m.existing ? 'Bring your profile here' : 'Create a profile'),
     m.existing
-      ? p('To keep using both devices, link this one from your original device.')
+      ? p('Still have your other device? Link this one to use both.')
       : m.invited
         ? p(
-            'Create your profile here first. You’ll review your friend’s invitation before sharing anything.',
+            'You’ll use this browser to sign in. You’ll review the group invitation before sharing anything.',
           )
-        : p('Your profile lives in this browser. You don’t need an email address or phone number.'),
+        : p('You’ll use this browser to sign in. No email or phone number needed.'),
     m.existing && btn('Link this device', () => newDevice(a, m), 'primary', 'MonitorSmartphone'),
     m.existing &&
-      fine(
-        'Replacing a device? Restore its encrypted backup with its passphrase. Retire the old copy.',
-      ),
+      fine('Replacing a device? Use its backup file and passphrase. Stop using the old copy.'),
     !m.existing && fine('This is an early test. Leave out sensitive details.'),
     !m.existing && signup,
     fileButton('Restore from a backup', '.302backup,application/json', async (file) => {
@@ -456,10 +452,10 @@ export function backupDialog(a, m) {
     title(m.fresh ? 'Save a backup' : 'Back up profile'),
     !m.fresh && backupNote(a.s),
     p(
-      'If you lose this device or clear your browser, you’ll need this file and your passphrase to recover your profile. Keep them in separate, safe places.',
+      'If you lose this device or clear your browser, you’ll need this file and your passphrase to get back in. Keep them in separate, safe places.',
     ),
     note(
-      'The file holds an encrypted copy of your keys, posts, messages, bookmarks, follows and drafts. Save a new copy after important changes.',
+      'The file holds an encrypted copy of your profile, keys, posts, messages, bookmarks, follows and drafts. Save a new copy after important changes.',
     ),
     fine(
       'Restoring replaces this device. To use two at once, choose Settings → Devices → Add device.',

@@ -35,6 +35,32 @@ export function demoTarget(origin, online) {
     : 'mock/'
 }
 
+// The landing page is saved too. A normal reload can give someone the
+// previous release again while another tab is using it. Never reload over
+// an invitation, a partially completed form, or a running conversation.
+function watchRelease(reg) {
+  if (!reg) return
+  const draw = () => {
+    const screen = document.querySelector('.welcome .intro, main.gate')
+    if (!screen) {
+      events.removeEventListener('change', draw)
+      return
+    }
+    const hint = screen.querySelector('.updateHint')
+    if (!reg.waiting || !navigator.serviceWorker.controller) hint?.remove()
+    else if (!hint)
+      screen.append(
+        h(
+          'small',
+          { class: 'updateHint', role: 'status' },
+          'A new version is ready. When you’re done, close all 302.social tabs and windows, then open it again.',
+        ),
+      )
+  }
+  events.addEventListener('change', draw)
+  draw()
+}
+
 export function prepareOffline() {
   const routeDemo = () => {
     const link = document.querySelector('a.trySample')
@@ -56,7 +82,7 @@ export function prepareOffline() {
     update()
   })
   navigator.serviceWorker?.addEventListener('controllerchange', update)
-  void register()
+  void register().then(watchRelease)
 }
 function ask(worker, repair, signal) {
   return new Promise((resolve) => {

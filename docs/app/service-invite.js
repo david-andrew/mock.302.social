@@ -120,7 +120,7 @@ function invitationForm(accept) {
   return stack(
     title('Open an invitation'),
     p(
-      'Use the private invitation your friend sent you. You’ll see the service address and can decide whether to join.',
+      'Paste the group invitation your friend sent you. You’ll see the address before you decide whether to join.',
     ),
     form(
       () => {
@@ -242,7 +242,7 @@ export function joinService(a, m, signal) {
   const { invitation, resume } = m
   const origin = invitation?.origin ?? resume
   const until = invitation?.until
-  const label = note(strong('Invitation-only service'), p(originLabel(origin)))
+  const label = note(strong('Group address'), p(originLabel(origin)))
   const done = async () => {
     if (m.busy) return
     if (s.interruptedJoin === origin) {
@@ -301,7 +301,7 @@ export function joinService(a, m, signal) {
   const earlier = records.length > 1
   const last = m.offset + reviewSize >= records.length
   return stack(
-    title(resume ? 'Finish joining your friends?' : 'Join your friends?'),
+    title(resume ? 'Finish joining this group?' : 'Join this group?'),
     label,
     m.error &&
       warn(
@@ -314,14 +314,16 @@ export function joinService(a, m, signal) {
       ? p(
           'Check the address. You can finish if the service admitted you. Otherwise, open your invitation again or ask for a new one.',
         )
-      : p('Check this address with your friend.'),
+      : p(
+          'Check this address with your friend. The host keeps messages for you while you’re away.',
+        ),
     earlier && earlierEntries(a, m, records),
     last && [
       p(risk),
       p(
         'You’ll join as ',
         strong(h('bdi', null, s.person(s.user).name)),
-        '. Meet someone in person to start chatting.',
+        '. This won’t add you to a chat. Link up in person to start one.',
       ),
       invitation && fine('For one person. Expires ' + expires(until) + '.'),
     ],
@@ -354,12 +356,16 @@ export function joinService(a, m, signal) {
               ' entries I reviewed with this group. Members can keep copies.',
             { required: true },
           ),
-        check('agree', 'I trust this service to receive my profile and future public updates.', {
+        check('agree', 'I trust this host with my profile and future public updates.', {
           required: true,
         }),
-        submit(resume ? 'Finish signup' : 'Join this service', 'Network', 'primary', 'Joining…'),
+        submit(resume ? 'Finish signup' : 'Join this group', 'Network', 'primary', 'Joining…'),
       ),
-    btn('Keep this profile in my browser', done, 'text'),
+    btn(
+      resume || m.error ? 'Keep this profile in my browser' : 'Continue without joining',
+      done,
+      'text',
+    ),
     info(),
   )
 }

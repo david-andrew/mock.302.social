@@ -2116,6 +2116,12 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
   min-height: 44px;
 }
 .welcome .haveInvitation svg { display: none; }
+.updateHint {
+  display: block;
+  margin-top: .75em;
+  font: 1rem/1.5 'DM Sans Variable', sans-serif;
+}
+:is(.intro, .gate):has(.incomingMeeting) .updateHint { display: none; }
 .intro:has(.incomingMeeting) .pitchCopy > :not(.accountRule) { display: none; }
 .welcome .incomingMeeting {
   padding: 0;

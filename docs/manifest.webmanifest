@@ -1,7 +1,7 @@
 {
   "name": "302.social · Sample network",
   "short_name": "302 sample",
-  "description": "A social network you build in person. Chat, call and share posts with people connected to you.",
+  "description": "A social network that starts in person. Chat, call and share posts with people connected to you.",
   "start_url": "./",
   "display": "standalone",
   "theme_color": "#f8f9f6",
