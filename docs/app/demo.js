@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { identity, encrypt } from '../protocol/events.js'
 import { Network } from '../protocol/network.js'
+import { prepareMail } from '../protocol/mail.js'
 import { consensus } from '../protocol/consensus.js'
 import { translation } from '../protocol/translations.js'
 
@@ -219,6 +220,27 @@ export async function example() {
     0,
     await encrypt(me, keys[1].id, keys[1].box, 'Yes! Sunday morning works for me.'),
     30 * mins,
+  )
+  const group = [me.id, keys[1].id, keys[2].id]
+  const invitation = await add(
+    2,
+    await prepareMail(net, keys[2], group, {
+      mode: 'letter',
+      group: 'Sunday photo walk',
+      subject: 'A short route by the bay',
+      text: 'How about meeting by the ferry building at nine?\n\nWe can follow the water toward the marina and stop at the pier to trade cameras. I’ll bring the little film camera with the sticky shutter.\n\nIf the fog sticks around, let’s go straight to the bakery instead.\n\nJon',
+    }),
+    20 * mins,
+  )
+  await add(
+    1,
+    await prepareMail(net, keys[1], group, {
+      mode: 'message',
+      group: 'Sunday photo walk',
+      reply: invitation.id,
+      text: 'See you at nine! I’ll bring a spare roll of film.',
+    }),
+    15 * mins,
   )
   await add(
     11,

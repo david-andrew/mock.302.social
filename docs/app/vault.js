@@ -72,7 +72,11 @@ export async function enablePasskey(me, name, v) {
     publicKey: {
       challenge: random(32),
       rp: { name: '302.social' },
-      user: { id: decode(me.id), name: name + ' · ' + me.id.slice(0, 6), displayName: name },
+      user: {
+        id: decode(me.device ?? me.id),
+        name: name + ' · ' + (me.device ?? me.id).slice(0, 6),
+        displayName: name,
+      },
       pubKeyCredParams: [
         { alg: -7, type: 'public-key' },
         { alg: -257, type: 'public-key' },
@@ -104,10 +108,11 @@ export async function unlock(v, password) {
       decode(item.data),
     )
     const me = JSON.parse(new TextDecoder().decode(raw))
+    if (('device' in me || 'grant' in me) && (!id(me.device) || !id(me.grant))) throw Error()
     if (me.id !== v.id || !id(me.box) || !binary(48, 96)(me.signKey) || !binary(48, 96)(me.boxKey))
       throw Error()
     for (const [name, field, usage, publicID] of [
-      ['Ed25519', 'signKey', 'sign', me.id],
+      ['Ed25519', 'signKey', 'sign', me.device ?? me.id],
       ['X25519', 'boxKey', 'deriveBits', me.box],
     ]) {
       const privateKey = await crypto.subtle.importKey('pkcs8', decode(me[field]), name, true, [

@@ -2,6 +2,7 @@
 import { decode, encode, utf } from '../protocol/events.js'
 import { parseJson, maxBundleBytes } from '../protocol/codec.js'
 import { Network, wireOf } from '../protocol/network.js'
+import { ownsKeys } from '../protocol/devices.js'
 
 const random = (n) => crypto.getRandomValues(new Uint8Array(n))
 
@@ -50,7 +51,7 @@ export async function openSnapshot(me, file) {
   const data = parseJson(new Uint8Array(raw), maxBundleBytes)
   const net = new Network()
   for (const event of data.events) await net.replay(event)
-  if (net.people.get(me.id)?.box !== me.box || net.tip !== file.tip)
+  if (!ownsKeys(net, me) || net.tip !== file.tip)
     throw Error('This copy doesn’t match the signed history.')
   const { events, ...state } = data
   return { net, state }

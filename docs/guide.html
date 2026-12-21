@@ -66,6 +66,27 @@
         <p>Take time to check before you act. A direct friend’s report weighs more than a distant one. Reports through the same first friend count together. A report reachable only through the person under review gets no weight.</p>
         <p>People can coordinate false reports. A quiet network can miss real problems. Ask someone you trust what happened, and check whether the person still controls their device. A report never decides guilt.</p>
       </section>
+      <section class="panel prose" id="messages">
+        <h2>Messages and letters</h2>
+        <p>Open <b>Messages</b> and choose a person or <b>New group</b>. Switch from <b>Message</b> to <b>Letter</b> to add a subject or keep writing past 2,000 characters. Switch back for a quick reply. Your draft stays in the same conversation. Let “Draft saved” appear before closing the browser.</p>
+        <p>A group can include up to eight people, counting you. Check the names above the conversation before sending. Everyone must have a path to everyone else. Changing the list starts a different conversation. If that group has talked before, you’ll see its own history.</p>
+        <p>Text, subjects and group names are encrypted for the participants’ devices. Anyone with the public history can see the participants, sender and time. Recipients can keep or share copies. Use <b>Exchange updates</b> to deliver messages unless you share a relay. Saving a letter as a text file makes a readable copy outside the app.</p>
+      </section>
+      <section class="panel prose" id="live">
+        <h2>Catch up while you’re both online</h2>
+        <p>Once you’ve linked up, choose <b>Settings → Live sharing</b> on each device. Keep 302.social open and unlocked. It looks for your other devices and direct links first. Open a conversation to try someone farther away. A green status tells you how many devices are connected.</p>
+        <p>Live sharing is off until you turn it on. When it’s on, anyone with a current path both ways can connect. Two browser-only networks exchange missing public history, including profiles, posts, reports, links, blocks and encrypted message addresses. If you chose an LLAP relay, it continues to handle your public updates.</p>
+        <p>The Sloppy matchmaking service helps devices find one another. It sees a network address, room traffic and timing. If you use Google’s STUN service to help connect, it sees your address too. The other device can learn your address. No contact list or message text goes to either service. Some networks prevent direct connections.</p>
+        <p><b>Private sync</b> is a separate choice on each device. Turn it on for both to sync follows, bookmarks and drafts between your own linked devices. To bring older messages across, use a private update from <b>Settings → Devices</b>.</p>
+        <p>Use <b>Check now</b> to retry or <b>Exchange updates</b> for a manual exchange. Turning live sharing off stops direct connections on that device. A closed browser can’t receive a live update.</p>
+      </section>
+      <section class="panel prose" id="calls">
+        <h2>From a message to a call</h2>
+        <p>Turn on <b>Live sharing</b>, open a conversation and choose <b>Voice call</b> or <b>Video call</b>. Check the names before you start. Everyone needs to be connected. If someone is away, leave a message or letter for later.</p>
+        <p>When someone calls you, choose <b>View call</b> to see who’s invited. You can answer a video call by voice alone or decline it. No microphone or camera is needed to see who’s calling. In <b>Settings → Live sharing</b>, choose whether anyone in your network, only your direct links or nobody can call this device.</p>
+        <p>Use <b>Mute</b> to silence your microphone or <b>Camera off</b> to stop your video. <b>Message during call</b> opens the conversation. The call continues if you close its panel. A bar shows whether your microphone and camera are on. Choose <b>End call</b> to stop sharing. If the person who started a group call leaves, the call ends for everyone.</p>
+        <p>Audio and video travel between participating devices. Each participant can record what they hear or see. Group calls use one connection per pair, so a large group may work better with cameras off. If a connection fails, you may lose audio or video from one person. End the call and try again or send an update by hand.</p>
+      </section>
       <section class="panel prose" id="agreement">
         <h2>How much do people agree?</h2>
         <p>Open <b>Explore → Consensus</b> or open a post and choose <b>Check a claim</b>. Write a single statement someone could check. Include a source, a time or a place where it matters. You can support a point, challenge it, offer an alternative or try the strongest fair version of someone else’s view.</p>
@@ -88,11 +109,20 @@
         <p><b>Assume public records can travel.</b> Anyone who receives the shared history can copy profiles, posts, links, reports, blocks and message addresses. Removing a post hides it in the app. Copies can survive.</p>
         <p><b>Message text is encrypted.</b> Someone who gets your unlocked device or the keys in your backup could still read it. Avoid putting secret information into posts, comments or polls.</p>
         <p><b>Meet again if anything seems off.</b> Recheck a friend’s code after a lost device or unexpected request. You can remove a link on your own. The change is shared when you exchange updates.</p>
+        <h3 id="devices">One profile on two devices</h3>
+        <ol>
+          <li>On the new device, choose <b>I have a profile → Link this device</b>. Keep the screen open.</li>
+          <li>On the original device, open <b>Settings → Devices → Add device</b>. Scan the request or paste it. Compare the eight words in order on both screens before approving.</li>
+          <li>Open the approval on the new device. Compare the second set of words, then choose a passphrase for this device. Stop if you see a different name or different words. If you don’t finish, remove the unfinished device on the original.</li>
+        </ol>
+        <p>Only add a device you control. It can write and send messages as you. To meet a friend, use <b>Link up</b>. Keep your original device for profile changes, blocks, removing links and managing devices.</p>
+        <p>Open <b>Settings → Devices</b> to send an encrypted update to another device on your profile. Send one back to bring changes both ways. Include older conversations if you want them there. For public activity, you can also use the ordinary exchange with friends. Share the change with them so they know where to send messages.</p>
         <h3 id="recovery">If you lose your device</h3>
         <p>Use a password manager to generate and save a unique random password of at least 16 characters. Prefer words? Choose <b>Generate words</b> for a private passphrase made on your device. The default is six words. You can choose five to eight. Save the entire phrase in order, spaces included. If you use Copy, remember that other applications or your clipboard history may retain it.</p>
         <p><b>Keep your passphrase private.</b> Only the comparison words in Link up are for reading aloud. Never use them to unlock a profile.</p>
         <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. A face, fingerprint or PIN may unlock a passkey on your device. 302.social never receives your biometric data. A passkey alone cannot replace a missing backup.</p>
-        <p>If you can’t recover your keys, create a new profile. Ask friends to remove the lost one and link up in person. Restoring a backup cannot disable a stolen copy. Use only one active device per profile to avoid signing conflicting updates.</p>
+        <p>If you lose an additional device, remove it on your original device and send the updated history to everyone you can. This takes effect when they receive it. It can’t erase earlier messages.</p>
+        <p>A backup replaces a device. Don’t run two copies of one backup. They can sign conflicting updates and freeze your access. If the original device is compromised or unrecoverable, make a new profile and ask friends to remove the old one and link up again. Restoring a backup cannot disable a stolen copy.</p>
       </section>
       <section class="panel prose" id="reading">
         <h2>Reading with JavaScript off</h2>
@@ -104,6 +134,7 @@
         <h2>Why 302?</h2>
         <p><b>HTTP 302 Found.</b> It’s the web’s way of redirecting someone. We’re trying to redirect the internet back to people.</p>
         <p>Read a few updates, talk with friends, get back to your day. You’ll reach the end of the feed. There’s no streak to keep up.</p>
+        <p>One inspiration for this project was Randall Munroe’s <a href="https://xkcd.com/3338/" rel="noreferrer">Internet Friends (xkcd #3338)</a>.</p>
         <p>Anyone can build on <a href="https://github.com/david-andrew/llap">🖖 LLAP</a>, the open network underneath 302.social. Read the <a href="https://github.com/david-andrew/mock.302.social/blob/main/docs/design.md">design notes and research</a> or <a href="https://github.com/david-andrew/mock.302.social">look at the code</a>.</p>
       </section>
       <div class="end"><a href="./#read">Read the sample feed</a> · <a href="#main">Back to the top</a></div>
@@ -113,7 +144,13 @@
         <h3>In this guide</h3>
         <a href="#links"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Link2"></use></svg>Making a link</a>
         <a href="#trust"><svg class="i" aria-hidden="true"><use href="art/icons.svg#UsersRound"></use></svg>Trust and reports</a>
+        <a href="#messages"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Mail"></use></svg>Messages and letters</a>
+        <a href="#live"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Radio"></use></svg>Live sharing</a>
+        <a href="#calls"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Phone"></use></svg>Voice and video</a>
+        <a href="#agreement"><svg class="i" aria-hidden="true"><use href="art/icons.svg#MessagesSquare"></use></svg>Consensus</a>
+        <a href="#translations"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Globe"></use></svg>Translations</a>
         <a href="#safety"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ShieldCheck"></use></svg>Privacy and safety</a>
+        <a href="#devices"><svg class="i" aria-hidden="true"><use href="art/icons.svg#MonitorSmartphone"></use></svg>Using two devices</a>
         <a href="#recovery"><svg class="i" aria-hidden="true"><use href="art/icons.svg#KeyRound"></use></svg>A lost device</a>
         <a href="#reading"><svg class="i" aria-hidden="true"><use href="art/icons.svg#BookOpen"></use></svg>Reading without scripts</a>
         <a href="#about"><svg class="i" aria-hidden="true"><use href="art/icons.svg#CircleHelp"></use></svg>Why 302?</a>

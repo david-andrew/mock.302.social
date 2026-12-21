@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { enableLive } from './live.js'
+import { deviceName } from './devices.js'
+import {
+  h,
+  btn,
+  p,
+  stack,
+  div,
+  form,
+  check,
+  title,
+  sub,
+  note,
+  fine,
+  label,
+  toast,
+  link,
+  submit,
+  strong,
+} from './dom.js'
+
+export function sharingLabel(live) {
+  const count = [...live.peers.values()].filter((p) => p.hello).length
+  return (
+    {
+      off: 'Live sharing off',
+      starting: 'Connecting…',
+      on: count
+        ? 'Live · ' + count + (count === 1 ? ' device connected' : ' devices connected')
+        : 'Live · Waiting for others',
+      tab: 'Live sharing is open in another tab',
+      taken: 'Live address unavailable',
+      busy: 'Matchmaking is busy',
+      offline: 'Live sharing paused offline',
+    }[live.state] ?? 'Live sharing interrupted'
+  )
+}
+export function status(live, signal, render) {
+  const unsub = live.subscribe(render)
+  signal.addEventListener('abort', unsub, { once: true })
+  render()
+}
+export function liveSettings(a, m, signal) {
+  const { s, live } = a
+  const panel = div('stack')
+  const stats = h('p')
+  status(live, signal, () => {
+    const names = []
+    for (const item of live.peers.values()) {
+      if (!item.hello || !item.valid()) continue
+      names.push(item.same ? deviceName(s, item.slot) : s.person(item.peer.owner).name)
+    }
+    panel.replaceChildren(
+      note(strong(sharingLabel(live)), names.length > 0 && p(names.join(' · '))),
+    )
+    const n = live.stats
+    stats.textContent =
+      n.attempts +
+      ' outgoing attempts · ' +
+      n.connections +
+      ' connections opened · ' +
+      n.received +
+      ' public records received · ' +
+      n.private +
+      ' private updates · ' +
+      n.busy +
+      ' busy responses · ' +
+      n.failed +
+      ' interruptions'
+  })
+  const settings = s.prefs.transport
+  const calls = h(
+    'select',
+    { name: 'calls' },
+    h('option', { value: 'network' }, 'Anyone in my network'),
+    h('option', { value: 'direct' }, 'My direct links only'),
+    h('option', { value: 'off' }, 'No incoming calls'),
+  )
+  calls.value = settings.get('calls') ?? 'network'
+  if (s.prefs.live)
+    calls.onchange = () => {
+      const value = calls.value
+      void s
+        .changePreferences((p) => p.transport.set('calls', value))
+        .then(() => toast('Incoming calls updated.'))
+        .catch(() => {
+          calls.value = settings.get('calls') ?? 'network'
+          toast('Couldn’t save that choice.', true)
+        })
+    }
+  return stack(
+    title('Live sharing'),
+    panel,
+    s.prefs.live
+      ? [
+          p(
+            'Keep this tab open and unlocked. Direct links and your other devices are checked first. Open a conversation to reach someone else in your network.',
+          ),
+          s.browser &&
+            fine(
+              'If someone isn’t online, send them an update later. Exchange files any time, even when live sharing is off.',
+            ),
+          div(
+            'row wrapRow',
+            btn(
+              'Check now',
+              () => {
+                if (live.state === 'on') live.refresh(true)
+                else {
+                  live.suspend('off')
+                  live.update()
+                }
+              },
+              'secondary',
+              'RefreshCw',
+            ),
+            s.browser && btn('Exchange updates', () => a.show('transfer'), 'text', 'FileUp'),
+          ),
+          note(
+            settings.get('devices')
+              ? 'Private sync with your devices is on.'
+              : 'Private sync with your devices is off.',
+          ),
+          label('Who can call this device?', calls),
+          btn(
+            'Turn off live sharing',
+            async () => {
+              await enableLive(s, false)
+              if (a.modal === m) a.renderModal()
+            },
+            'secondary danger',
+            'CircleStop',
+          ),
+          fine('Turn it off and on again to change your choices.'),
+        ]
+      : [
+          p(
+            'Find people in your network while you both have the app open. Use a direct connection to catch up and talk.',
+          ),
+          s.browser
+            ? p(
+                'When you connect, your browsers exchange all missing public history, including names, links, reports, blocks, posts and message addresses. Message contents stay encrypted.',
+              )
+            : p(
+                'Your chosen LLAP relay still carries posts and messages. Live sharing lets you connect directly for calls.',
+              ),
+          p(
+            'Anyone with a current two-way path can connect. The other device can learn your network address. Sloppy’s matchmaking service sees your address and room traffic.',
+          ),
+          form(
+            async (d) => {
+              if (!d.get('accept')) throw Error('Review what you share before continuing.')
+              await enableLive(s, true, {
+                devices: !!d.get('devices'),
+                ice: !!d.get('ice'),
+                calls: d.get('calls'),
+              })
+              if (a.modal === m) a.renderModal()
+            },
+            label('Who can call this device?', calls),
+            check(
+              'devices',
+              'Also sync saved posts, follows, drafts and preferences privately with my other linked devices.',
+              { checked: settings.get('devices') ?? false },
+            ),
+            check(
+              'ice',
+              'Use Google’s STUN service to help connect across networks. It sees my network address.',
+              { checked: settings.get('ice') ?? true },
+            ),
+            check('accept', 'I understand what will be shared while this profile is open.', {
+              required: true,
+            }),
+            submit('Turn on live sharing', 'Radio'),
+          ),
+        ],
+    h(
+      'details',
+      { class: 'localSetup' },
+      h('summary', null, 'Connection details'),
+      sub('This session'),
+      stats,
+      fine(
+        'Counts stay on this device. The app retries when the service is busy. Some networks don’t allow direct connections. Manual updates still work.',
+      ),
+    ),
+    link('guide.html#live', 'How live sharing works'),
+  )
+}
+export function conversationStatus(a, m, signal) {
+  if (a.s.demo) return null
+  const { s, live } = a
+  const others = m.members.filter((id) => id !== s.user)
+  if (!s.prefs.live)
+    return div(
+      'chatPresence',
+      fine(
+        s.browser
+          ? 'Saved here. Exchange updates to deliver messages.'
+          : 'Sending via your shared relay.',
+      ),
+      btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
+    )
+  const text = h('small')
+  for (const id of others) live.reach(id, true)
+  status(live, signal, () => {
+    const connected = others.filter((id) => live.connected(id).length > 0)
+    text.textContent = !s.browser
+      ? 'Messages use your relay.'
+      : connected.length === others.length
+        ? 'Connected now · Sharing updates directly.'
+        : connected.length
+          ? connected.length +
+            ' of ' +
+            others.length +
+            ' connected. Send an update to reach the others.'
+          : 'No direct connection yet. Messages stay here until an update reaches them.'
+  })
+  return div(
+    'chatPresence',
+    text,
+    btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
+  )
+}

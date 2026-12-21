@@ -408,7 +408,9 @@ export function profile(a, m, signal) {
     const aboutYou = concerns(a, id)
     if (aboutYou) summary.append(aboutYou)
     summary.append(
-      btn('Edit profile', () => a.show('edit'), 'secondary', 'Pencil'),
+      s.primary
+        ? btn('Edit profile', () => a.show('edit'), 'secondary', 'Pencil')
+        : fine('You can edit this profile on your original device.'),
       btn('Account settings', () => a.show('settings'), 'text', 'Settings'),
     )
   } else {
@@ -544,6 +546,18 @@ export function report(a, m) {
   )
 }
 export function cut(a, m) {
+  if (!a.s.primary)
+    return stack(
+      title('Use your original device'),
+      p(
+        'Only the original device can cut links or change blocks. Mute this person’s posts here while you switch devices.',
+      ),
+      btn(
+        a.s.prefs.muted.has(m.id) ? 'Unmute posts' : 'Mute posts',
+        () => a.s.toggle('muted', m.id).then(() => a.back()),
+        'secondary',
+      ),
+    )
   const { s, me } = a,
     id = m.id,
     blocked = s.net.blocks.has(me + '/' + id),

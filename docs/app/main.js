@@ -20,6 +20,10 @@ import {
 } from './dom.js'
 import { Session } from './session.js'
 import { stored } from './store.js'
+import { Live } from './live.js'
+import { Calls } from './calls.js'
+import { callBar, placeCall, call } from './call-view.js'
+import { liveSettings, sharingLabel } from './live-view.js'
 import { view } from './views.js'
 import {
   start,
@@ -38,7 +42,8 @@ import { polls } from './polls.js'
 import { explore } from './explore.js'
 import { debate, idea, related, withdrawPoint } from './consensus.js'
 import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from './translations.js'
-import { inbox, chat, newGroup } from './talk.js'
+import { inbox, chat, newGroup, letterView } from './talk.js'
+import { devices, addDevice, sendDevice, receiveDevice, removeDevice } from './devices.js'
 
 const nav = [
   ['Home', 'House'],
@@ -50,8 +55,16 @@ const nav = [
 ]
 const root = document.getElementById('app')
 const modalViews = {
+  call,
+  placeCall,
+  live: liveSettings,
   start,
   settings,
+  devices,
+  addDevice,
+  sendDevice,
+  receiveDevice,
+  removeDevice,
   changePassphrase,
   edit,
   backup: backupDialog,
@@ -77,6 +90,7 @@ const modalViews = {
   suggestAxis,
   chat,
   newGroup,
+  letterView,
   photo: (_, m) => h('img', { class: 'largePhoto', src: m.src, alt: m.alt }),
   find: (a) =>
     form(
@@ -103,6 +117,10 @@ class App {
   }
   constructor(s) {
     this.s = s
+    this.live = new Live(s)
+    this.audio = div('audioRack')
+    this.dock = div('callDock')
+    this.calls = new Calls(this.live, this.audio)
     this.open = open
     this.main = h('main', { id: 'main', tabindex: -1 })
     this.right = h('aside', { class: 'right' })
@@ -137,22 +155,36 @@ class App {
           this.top,
         ),
       ),
+      this.audio,
+      this.dock,
       div('wrap layout', this.left, this.main, this.right),
       this.dialog,
     )
     this.render()
+    this.observeCalls = this.calls.subscribe(() => {
+      if (this.modal?.kind === 'call') this.renderModal(true)
+      else this.renderCallBar()
+    })
+    this.observeLive = this.live.subscribe(() => {
+      const label = this.main.querySelector('.liveSummary')
+      if (label) label.textContent = sharingLabel(this.live)
+    })
     this.unsubscribe = s.subscribe(() => {
       this.render()
       if (
         this.modal &&
+        !this.modal.keep?.() &&
         [
           'link',
           'transfer',
           'chat',
+          'letterView',
+          'placeCall',
           'profile',
           'post',
           'polls',
           'settings',
+          'devices',
           'debate',
           'related',
           'translate',
@@ -163,6 +195,10 @@ class App {
     s.watch()
   }
   destroy() {
+    this.observeCalls?.()
+    this.calls.close()
+    this.observeLive?.()
+    this.live.close()
     this.unsubscribe?.()
     this.dismiss()
     this.s.close()
@@ -189,6 +225,24 @@ class App {
     window.scrollTo(0, 0)
   }
   show(kind, fields = {}) {
+    if (
+      this.s.frozen &&
+      [
+        'link',
+        'write',
+        'edit',
+        'idea',
+        'offer',
+        'report',
+        'verify',
+        'addDevice',
+        'sendDevice',
+        'newGroup',
+      ].includes(kind)
+    ) {
+      toast('This device can’t sign new changes. Check Settings → Devices.', true)
+      return
+    }
     if (kind === 'start' && this.s.demo) {
       const target = document.documentElement.dataset.home || new URL('./', document.baseURI).href
       location.assign(target + '#start')
@@ -209,12 +263,18 @@ class App {
     this.modals = []
     this.dialog.close()
     this.dialog.replaceChildren()
+    this.renderCallBar()
     document.querySelectorAll('.toast').forEach((el) => el.remove())
+  }
+  renderCallBar() {
+    this.dialog.querySelector('.callBar')?.remove()
+    this.dock.replaceChildren()
+    const bar = callBar(this)
+    if (bar) (this.dialog.open ? this.dialog : this.dock).prepend(bar)
   }
   renderModal(refresh = false) {
     const m = this.modal
     if (!m) return
-    if (refresh && m.keep?.()) return
     this.abort?.abort()
     this.abort = new AbortController()
     const signal = this.abort.signal
@@ -233,6 +293,7 @@ class App {
     const heading = body.querySelector('h2')
     this.dialog.setAttribute('aria-label', heading?.textContent || '302.social')
     if (!this.dialog.open) this.dialog.showModal()
+    this.renderCallBar()
     this.dialog.scrollTop = y
     if (refresh && activeName) {
       const next = this.dialog.querySelector('[name="' + CSS.escape(activeName) + '"]')
@@ -293,20 +354,28 @@ class App {
         h(
           'p',
           { class: 'warning', role: 'alert' },
-          'This profile signed conflicting histories. Links and new changes are paused. Create a new profile and link up again in person.',
+          !s.primary && !s.net.forks.has(s.user)
+            ? 'This device no longer has access. Check Settings → Devices on your original device. You can forget this copy here.'
+            : 'This profile signed conflicting histories. Links and new changes are paused. Create a new profile and link up again in person.',
         ),
       )
     if (s.demo)
       notices.push(
         btn(['Sample network', strong('Start my own ↗')], () => this.show('start'), 'try mobile'),
       )
-    if (s.browser)
+    if (s.prefs.live && !s.demo)
       notices.push(
         btn(
-          [
-            h('span', null, s.prefs.live ? 'Live sharing on' : 'Saved in this browser'),
-            'Exchange updates ↗',
-          ],
+          [h('span', { class: 'liveSummary' }, sharingLabel(this.live)), 'Manage ↗'],
+          () => this.show('live'),
+          'syncLink',
+          'Radio',
+        ),
+      )
+    else if (s.browser)
+      notices.push(
+        btn(
+          [h('span', null, 'Saved in this browser'), 'Exchange updates ↗'],
           () => this.show('transfer'),
           'syncLink',
         ),
@@ -350,27 +419,53 @@ function open(s, fresh = false) {
 }
 function welcome() {
   const dialog = root.querySelector('dialog')
-  const m = {}
+  let m = {},
+    controller
+  const clear = () => {
+    controller?.abort()
+    m = {}
+    dialog.replaceChildren()
+  }
+  // A native close event can arrive after the next dialog has opened.
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) clear()
+  })
+  dialog.addEventListener('cancel', () => controller?.abort())
   const ui = {
-    open,
+    open(s, fresh) {
+      clear()
+      open(s, fresh)
+    },
+    get signal() {
+      return controller.signal
+    },
+    restart() {
+      begin(true)
+    },
     renderModal() {
+      controller?.abort()
+      controller = new AbortController()
       dialog.replaceChildren(
         div(
           'dialogBody',
           div(
             'dialogTools',
-            tool('Close', 'X', () => dialog.close()),
+            tool('Close', 'X', () => {
+              clear()
+              dialog.close()
+            }),
           ),
           start(ui, m),
         ),
       )
       if (!dialog.open) dialog.showModal()
+      dialog.scrollTop = 0
+      dialog.setAttribute('aria-label', dialog.querySelector('h2')?.textContent || 'Your profile')
       dialog.querySelector('[autofocus]')?.focus()
     },
   }
   const begin = (existing) => {
-    delete m.restore
-    m.existing = existing
+    m = { existing }
     ui.renderModal()
   }
   root.querySelector('.entry').hidden = false

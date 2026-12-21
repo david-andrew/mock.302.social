@@ -27,7 +27,7 @@ export function view(session) {
     } else if (e.body.type === 'vote' && linked(e.author)) {
       const key = e.body.parent
       const votes = reactions.get(key) ?? new Map()
-      votes.set(e.author, e.body.value)
+      votes.set(e.author, net.votes.get(e.author + '/' + key) ?? 0)
       reactions.set(key, votes)
     }
   }

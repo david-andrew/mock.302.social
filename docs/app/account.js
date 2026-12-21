@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Session } from './session.js'
+import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
 import { forget, lockAll } from './store.js'
 import { readBackup, maxBackupBytes, passphraseIssue, minPassphrase } from './vault.js'
@@ -128,7 +129,7 @@ export function gate(v, open, restore = false) {
     title(restore ? 'Restore your profile' : 'Welcome back'),
     restore
       ? warn(
-          'Use only one active device per profile. A second copy can freeze your links. Restoring brings back the history in this file. Get recent updates from friends before posting.',
+          'Restoring replaces a device. Keep only one active copy of that backup. For a second device, use Link this device instead. Exchange recent updates before posting.',
         )
       : p('Your keys are locked in this browser.'),
     v.passkey &&
@@ -151,6 +152,7 @@ export function gate(v, open, restore = false) {
   return content
 }
 export function start(a, m) {
+  if (m.pending) return enrollment(a, m, newPassphrase)
   if (m.restore)
     return stack(
       gate(m.restore, a.open, true),
@@ -206,8 +208,13 @@ export function start(a, m) {
   return stack(
     title(m.existing ? 'Bring your profile here' : 'Start my network'),
     m.existing
-      ? p('Use your encrypted backup to move your profile here. You’ll also need its passphrase.')
+      ? p('Have your original device? Link this one to use both. Each can work offline.')
       : p('You’re the first person in it. Add someone you’ve met when you’re ready.'),
+    m.existing && btn('Link this device', () => newDevice(a, m), 'primary', 'MonitorSmartphone'),
+    m.existing &&
+      fine(
+        'Replacing a device? Restore its encrypted backup with its passphrase. Retire the old copy.',
+      ),
     !m.existing && fine('Early test. Use a spare profile and leave out sensitive details.'),
     !m.existing && signup,
     fileButton('Restore from a backup', '.302backup,application/json', async (file) => {
@@ -224,6 +231,8 @@ export function settings(a) {
   if (s.demo) links.append(a.startButton())
   else
     links.append(
+      btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
+      btn('Live sharing', () => a.show('live'), '', 'Radio'),
       btn('Back up profile', () => a.show('backup'), '', 'Download'),
       btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
       !s.vault.passkey
@@ -240,10 +249,14 @@ export function settings(a) {
       s.browser
         ? btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw')
         : fine('Relay · ' + s.base),
-      btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck'),
+      s.primary
+        ? btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck')
+        : fine(
+            'Use the original device for profile changes, blocking and verification for other apps.',
+          ),
     )
+  if (s.primary) links.append(btn('Edit profile', () => a.show('edit'), '', 'Pencil'))
   links.append(
-    btn('Edit profile', () => a.show('edit'), '', 'Pencil'),
     btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
     btn('Translations', () => a.go('Explore', 'Translations'), '', 'Globe'),
     btn('Network polls', () => a.show('polls'), '', 'ChartNoAxesColumn'),
@@ -356,8 +369,12 @@ export function backupDialog(a, m) {
       'Keep this encrypted file somewhere safe, separate from your passphrase. It includes your keys, public history, message history, bookmarks, follows and drafts.',
     ),
     note(
-      'Download a fresh copy after important changes. Use the file only to move to a new device. Keep just one device active.',
+      'Download a fresh copy after important changes. This file replaces this device. To use another device alongside it, choose Settings → Devices → Add device.',
     ),
+    !a.s.primary &&
+      warn(
+        'This backup can only replace this linked device. Keep a separate backup of your original device to manage the profile.',
+      ),
     btn(
       'Download backup',
       async () => {

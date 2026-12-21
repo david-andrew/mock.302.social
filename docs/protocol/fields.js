@@ -28,6 +28,8 @@ export const string =
     (!nonblank || value.trim().length > 0)
 
 export function encode(bytes) {
+  if (bytes instanceof Uint8Array && Uint8Array.prototype.toBase64)
+    return bytes.toBase64({ alphabet: 'base64url', omitPadding: true })
   let s = ''
   for (let i = 0; i < bytes.length; i += 8192)
     s += String.fromCharCode(...bytes.subarray(i, i + 8192))
@@ -35,9 +37,13 @@ export function encode(bytes) {
 }
 export function decode(s) {
   if (typeof s !== 'string' || !/^[\w-]*$/.test(s)) throw Error('Invalid encoding.')
-  const b = Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) =>
-    c.charCodeAt(0),
-  )
+  let b
+  if (Uint8Array.fromBase64) b = Uint8Array.fromBase64(s, { alphabet: 'base64url' })
+  else {
+    const raw = atob(s.replaceAll('-', '+').replaceAll('_', '/'))
+    b = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i)
+  }
   if (encode(b) !== s) throw Error('Invalid key or encoding.')
   return b
 }
@@ -59,6 +65,26 @@ export const binary =
   }
 export const id = binary(32)
 export const signature = binary(64)
+export function sortedKeys(list, min, max, get) {
+  if (!Array.isArray(list) || list.length < min || list.length > max) return false
+  for (let i = 0; i < list.length; i++) {
+    const key = get(list[i])
+    if (!id(key) || (i && get(list[i - 1]) >= key)) return false
+  }
+  return true
+}
+export const envelope =
+  (maxBytes, maxKeys = 72) =>
+  (value) =>
+    matches(value, {
+      ephemeral: id,
+      salt: id,
+      iv: binary(12),
+      keys: (list) =>
+        sortedKeys(list, 1, maxKeys, (item) => item?.slot) &&
+        list.every((item) => matches(item, { slot: id, wrapped: binary(40) })),
+      cipher: binary(17, maxBytes + 16),
+    })
 export const instant = (value) => Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0)
 const text = (length) => string(length, true)
 const personName = (value) =>
@@ -74,6 +100,10 @@ function body(value) {
   const shape = (required, optional) =>
     matches(value, { type: literal(value.type), ...required }, optional)
   switch (value.type) {
+    case 'device':
+      return value.action === 'grant'
+        ? shape({ action: literal('grant'), key: id, box: id })
+        : shape({ action: literal('revoke'), grant: id, keep: id })
     case 'profile':
       return shape({ name: personName, bio: string(240), box: id }, { kind: literal('person') })
     case 'meet':
@@ -99,6 +129,11 @@ function body(value) {
       return shape({ parent: id })
     case 'dm':
       return shape({ to: id, iv: binary(12), cipher: binary(17, 9000) })
+    case 'mail':
+      return shape({
+        members: (list) => sortedKeys(list, 2, 8, (key) => key),
+        box: envelope(256 * 1024),
+      })
     case 'app':
       return shape({
         namespace: (v) => string(80)(v) && /^[a-z][a-z0-9.-]{1,79}$/.test(v),
@@ -109,11 +144,12 @@ function body(value) {
   }
 }
 const fields = { v: literal(1), author: id, prev: (v) => v === null || id(v), time: instant, body }
-const signed = { ...fields, sig: signature }
+const delegated = { ...fields, v: literal(2), device: id, grant: id, prev: id }
 export function checkEvent(input, hasSignature) {
   // Snapshot untrusted data before the first asynchronous operation.
   const data = structuredClone(input)
-  if (!matches(data, hasSignature ? signed : fields))
+  const format = data?.v === 2 ? delegated : fields
+  if (!matches(data, hasSignature ? { ...format, sig: signature } : format))
     throw Error('Check the fields and length of your entry.')
   return data
 }

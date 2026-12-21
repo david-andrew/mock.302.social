@@ -49,6 +49,8 @@ Fields below are required unless marked optional. Text lengths count UTF-16 code
 | cut | to, block boolean | Unlink and set own block state |
 | report | to, reason | Suspected bot, Spam, Harassment, Impersonation, or null to withdraw. One current report per author/subject. Require a path for new reports |
 | app | namespace, data 1–4096 | Namespace matches `^[a-z][a-z0-9.-]{1,79}$`. Parse only recognized schemas and never execute downloaded code |
+| device | action, grant fields or checkpoint | Primary key only. See additional signing devices below |
+| mail | members, box | A direct or group message or letter. All participants must have mutual reachability |
 | dm | to, iv, cipher | Require current reachability in both directions. Reject reused IV for this sender and recipient |
 | post | text 1–4000, topic 0–40, place 0–80, optional image and alt | Optional JPEG data URL ≤420,000 characters. Alt text ≤200 |
 | reply | parent, text 1–2000 | All ancestors must be visible and mutually reachable |
@@ -57,13 +59,75 @@ Fields below are required unless marked optional. Text lengths count UTF-16 code
 
 Social records are a reference application vocabulary. A graph-only client must still verify, advance and retain author heads for all event types. A signed extension namespace does not authenticate a publisher as an official representative of a domain.
 
+## Additional signing devices
+
+Version 1 keeps the profile signing key as the only authority for editing the profile, cutting links, blocking, account-control proofs and administering devices. Add each extra device with its own fresh Ed25519 signing key and X25519 message key. Never copy the primary private keys for enrollment. Only a v1 record can carry a device control body.
+
+* `{type:"device",action:"grant",key,box}` binds both new public keys to this account. Neither key can be the corresponding primary key or a previously granted key on this account. Keep at most eight additional non-revoked devices. Identify the grant by its event ID.
+* `{type:"device",action:"revoke",grant,keep}` stops the grant. The primary chooses an exact previously received device event ID for keep, or the grant ID to retain no events. The record and its ancestry must belong to that grant. This checkpoint, independent of wall clock, determines the accepted prefix. Discard effects of all other device events, even ones seen before the revocation. A revoked key cannot be reactivated.
+
+A delegated wire record includes the same fields as v1 plus device (the signing public key) and grant (the grant ID). Set v to 2. Keep author equal to the profile ID. Set prev to the grant ID on first use and the device stream's last record thereafter. The signature covers `llap.event.v2`, LF and the canonical unsigned object. The ID is the digest of the complete signed wire record as before. Each device has a separate head. Never advance the primary stream for a delegated record. Version 2 permits meet, report, post, reply, vote, remove, mail and app. A well-formed signature alone proves no permission. Check the matching author, live grant, device key, operation, predecessor and body in the current graph.
+
+If a replay shows two valid successors in one device stream, suspend that grant and remove its effects pending a primary checkpoint. Keep unrelated streams active. Once revoked, only the exact primary-selected prefix may have effects. Apply the same body validation when replaying each branch. Retain the evidence in history. A conflict on the primary still freezes the entire profile. For a vote or report on the same subject from several devices, use the greatest pair (time, event ID) in ascending numeric time and ASCII ID order, including withdrawals.
+
+When a secondary signs a transfer, use `llap/2`, include device and grant in the header, and use `llap.transfer.v2` for the signature prefix. Check the signer against the verified history and the receiver's local view. Older clients that cannot check the new shapes must stop and request an upgrade. A revocation must reach other devices before they can enforce it. It cannot retract delivered content or wipe a device.
+
+### Pair a new device
+
+This optional exchange works over QR, copy and paste, a file or a private channel. Keep both screens present. Someone who tricks you into approving their device can act as you. Never send a device request to a contact for ordinary linking.
+
+1. On the new device generate fresh signing and message keys. Keep their private halves locally. Produce a request `{v:1,key,box,nonce,until,sig}` with the two public keys, a fresh random 32-byte nonce and an expiry 10 minutes from now in Unix milliseconds. Sign UTF-8 of `llap.device.v1`, LF and the canonical request without sig. Send `llap:device:1:` followed by base64url of the canonical signed request in UTF-8. Limit the complete code to 2,048 characters.
+2. The original device checks the signature, fields and expiry. Reject expired requests and those over 11 minutes in the future. Both screens display the comparison of SHA-256 over UTF-8 of `llap.device.compare.v1`, LF and the canonical **signed** request. The base64url digest is the request ID. Compare the eight words on the two devices before signing a grant. Only approve a request made on a device you own.
+3. Transfer a private update addressed to that exact grant from the primary, with the request ID in the header. The new device verifies it as below, checks the exact request, the primary signature and the live grant for its two keys. Both display a second comparison over `llap.device.confirm.v1`, LF and the canonical header, hashed as before. Confirm that the words match on the original screen before adopting the profile. Check expiry again and consume the request exactly once. Discard the pending secrets on cancellation. Revoke any unfinished grant on the original device.
+
+### Private device updates
+
+Use the prefix `llap:private:1:` and a canonical JSON object comprising the header fields plus box and sig. The complete file is limited to 36 MiB. Header fields are `{v:1,owner,signer,from,to,request}`. Owner is the profile key, signer is the sender’s actual signing key. From and to are distinct slots on that profile. A slot is the primary profile ID or the ID of a grant. Request is null outside enrollment. Encrypt UTF-8 JSON `{history,applicationData}` of at most 24 MiB with the envelope rules below. The context is the header with `purpose:"device"` added. Use exactly one key slot, to. History is a signed text transfer from the same profile and slot. ApplicationData is a well-formed string opaque to LLAP. Never include the vault, passphrase or long-term private keys. Only share selected app data with your own active devices.
+
+Sign UTF-8 of `llap.private.v1`, LF and the canonical header with box added, excluding sig. Verify the outer signature, destination, envelope, inner transfer and both grants before accepting any state. For ongoing sync, check both slots in the local, incoming and reconciled histories. Reject enrollment approvals during sync. Validate private data separately in the receiving app. Apply history and app data together. The sender may omit records. Exchange an update each way for two-way sync. A device that hasn’t received a revocation can still send to the old key.
+
 ## Transport
 
 * GET /v1/events?after=0 returns {events, next, more, previous, tip}. Use the returned integer next with the same relay only. Repeat while more is true. Replay entries in order. Keep cursors synchronized with validated state. Start at zero with a new client. A page holds at most 100 events. Start with a null checkpoint. To extend it compute base64url(SHA-256(UTF-8(“llap.log.v1” + LF + prior + LF + event ID))), substituting an empty string for null prior. The previous and tip fields must match the local checkpoint before and after this page. A mismatch indicates an inconsistent prefix and requires review. This is a local consistency check, not an attestation of completeness. The reader validates a whole refresh before replacing its view. The reference reader caps each response at 1,600,000 bytes and each refresh at 25,000 records.
 * POST /v1/events accepts one wire object as application/json up to 500 KiB and returns {id}. A 400 indicates invalid input or incompatible state. Refresh and review the action before re-signing. The reference rate limit is 90 submissions per remote IP per minute. A 429 means retry later. A 409 is a stale author tip. A 413 means the request was too large. A 415 means the media type or content encoding was unsupported. A 503 means a write failed or the relay was busy. New events reach memory and subscribers only after durable storage succeeds.
 * GET /v1/updates is an event stream carrying the current log size as decimal text. Treat it as a hint and fetch the missing signed events. No bearer tokens are required.
-* Configured repeaters pull, verify and deduplicate. A relay may withhold records, serve conflicting views or fall behind. Replicas may order different authors differently. Recheck merges, revocations and conflicting keys as specified below. Use one writer per profile, choose relay peers deliberately, and verify against more than one source for important decisions.
+* Configured repeaters pull, verify and deduplicate. A relay may withhold records, serve conflicting views or fall behind. Replicas may order different authors differently. Recheck merges, revocations and conflicting keys as specified below. Use one writer per signing key, choose relay peers deliberately, and verify against more than one source for important decisions.
 * Signed bytes may be carried by other transports, but a receiver still needs history and current policy checks. This implementation ships HTTP and server-sent events. An SMS address is neither a credential nor evidence of a path.
+
+## Optional live transport
+
+Implementations can exchange history and establish calls without a shared event relay. Use an authenticated, ordered WebRTC data channel. The signaling service routes connection setup only. It can delay, deny, correlate or record requests. It sees network addresses and room traffic. An observer with a copy of the graph can calculate room codes. A peer can learn your network address. Ask before enabling this transport. Keep media capture off until a separate, explicit call action.
+
+### Connection setup
+
+Each endpoint is a primary ID or a device grant ID (a slot). Check both slots locally at each step. A granted slot uses its grant's signing and message keys. Require distinct active endpoints of the same owner or a current path in both directions between the owners. Never let the remote party supply the graph or an unrecognized identity for this check. Close the connection when the condition fails.
+
+1. Host supplies a fresh random 32-byte challenge, first. Guest supplies its own independent random 32-byte nonce, second. Encode both as base64url. Use one state machine per attempt and expire it within 60 seconds. The guest knows the intended host slot in advance.
+2. Exchange three signed objects, guest knock, host offer, then guest answer. Each has `{v:1,kind,from,to,first,second,prior,sdp,sig}`. Use lowercase kinds `knock`, `offer`, `answer`. From and to are slot IDs. Prior is null for the knock. Otherwise it is base64url of SHA-256 over UTF-8 of `llap.live.transcript.v1`, LF and the canonical preceding signed object. SDP is the empty string for a knock. For an offer or answer it is the complete session description including the DTLS certificate fingerprint, bounded to 49,152 code units. Sign the UTF-8 bytes of `llap.live.v1`, LF and the canonical object excluding sig.
+3. Encode each canonical signed object in UTF-8 (at most 65,536 bytes). Encrypt with the envelope rules, one recipient at to and context `{purpose:"live",v:1}`. For transfer only, replace keys with its only entry's wrapped field at top level. The recipient restores the keys array with its own slot before opening. Send the base64url of the canonical resulting envelope in UTF-8. Verify every field, both nonces, sequence, prior digest, authorization and signature before proceeding. Consume each step once. Submit only the authenticated SDP to WebRTC.
+4. Use an ordered reliable channel labeled `llap/1` with negotiated ID 0. Negotiate empty audio and video transceivers for later use. Once both descriptions are set and the channel opens, the host sends the text `llap-ready`. The guest waits for that confirmation before closing its signaling connection. No camera or microphone is needed for a data exchange. See the [WebRTC security architecture](https://www.rfc-editor.org/rfc/rfc8827.html) and [WebRTC specification](https://www.w3.org/TR/webrtc/).
+
+### Sloppy room adapter
+
+The reference adapter uses the game namespace `llap-v1`. Encode the first 60 bits of SHA-256 over UTF-8 of `llap.room.v1`, LF and the slot ID in uppercase RFC 4648 base32 without padding. This is the 12-character room address. Keep a separate fresh 32-byte base64url hosting key per device, local to the chosen service. This key only reserves the room. It has no identity authority. Use a secure WebSocket outside loopback tests.
+
+Host sends `host llap-v1 ROOM KEY`, receives `hosting ROOM` and later `guest ID`. Guest sends `join llap-v1 ROOM` and receives `asking` or `wait REASON`. Route host packets by `invite ID PACKET` (delivered as `invite PACKET`) and guest packets by `reply PACKET` (delivered as `reply ID PACKET`). Host sends the initial challenge as `hello.FIRST`. Split each encrypted signal, at most 124,000 characters, into ordered 3,400-character pieces with a possibly shorter last piece. Each packet is `INDEX.COUNT.PIECE`, with zero-based decimal indices. Reject a size, count or order mismatch. Keep lines below 4,096 bytes. Host sends `done ID` when finished. Handle disconnects, room conflicts, capacity failures and expiry. Use ping and pong every 20 seconds on an idle socket. The adapter ignores optional service credentials.
+
+### Ordered updates
+
+After connection confirmation, each packet starts with one text frame containing JSON `{v:1,type,bytes,gzip}` of at most 192 bytes. Type matches `[a-z][a-z0-9.-]{0,31}`. Bytes is the positive encoded payload size. Gzip is a boolean indicating gzip compression. Follow with contiguous binary frames of 12,000 bytes except for a potentially shorter final frame. Cap both compressed and decompressed payloads at 36 MiB. Decode fatal UTF-8. Apply stricter per-type limits. Bound queued input, apply backpressure and close on framing errors.
+
+* `inventory` is a JSON array of up to 25,000 distinct event IDs the peer already has. This list is only a hint. Send missing events in local log order.
+* `events` is a JSON array of up to 25,000 signed wire records within 24 MiB. Replay against a copy, validating each record and its dependencies. Commit atomically. Duplicates are harmless. Never assume a peer's log is complete.
+* `private` carries an encrypted private device update. Only accept it between different active devices of the same profile. Applications may define other types for mutually supported features.
+
+### Calls
+
+A call is temporary. Send control packets as JSON in the `call` frame type, capped at 2,048 UTF-8 bytes. Never put them in public history. The transport authenticates only its immediate peer. Do not relay a join under someone else’s name.
+
+* The host chooses an exact device for each of two to eight distinct profiles including its own slot. Sort slots in ascending ASCII order. Require all slots active and every profile to have a current path to every other. The invitation is `{v:1,kind:"invite",id,host,slots,nonce,video}`. Host is the sending slot. Nonce is a fresh random 32-byte base64url value. Video is a boolean indicating the requested mode. ID is base64url of SHA-256 over UTF-8 of `llap.call.v1`, LF and canonical `{host,slots,nonce,video}`. Show participants before accepting. Ignore duplicate invitations and expire unanswered calls.
+* After a local user accepts, send `{v:1,kind:"join",id,mic,video}` to the other participants over one authenticated channel per pair. The booleans describe the local microphone and camera. A host replies with its own join on acceptance. An invitee can answer with voice alone. A peer that received a join before accepting may ignore it. Respond to a first valid join even if a join was already sent. Never treat another person’s message as consent on behalf of the user.
+* Attach local media to an endpoint only after local consent and a direct join from that exact endpoint for that call ID. Use the same schema with kind `state` for changes to mic or video flags. This status carries no permission. A participant declining or leaving sends `{v:1,kind:"decline",id}` or `{v:1,kind:"leave",id}`. Stop media on departure, loss of authorization, lock or channel failure. A change of audience requires a fresh invitation.
 
 ## View and reporting policy
 
@@ -113,6 +177,26 @@ Language uses a [BCP 47](https://www.w3.org/International/articles/language-tags
 Each criterion is a consensus axis naming one version ID. People can suggest new criteria, argue about them and assess each one separately. There is no fixed list or universal translation score. If showing credit, count distinct original and language pairs with at least one current thanks from another visible profile for one of that translator's active versions. Credit does not unlock any privilege or increase a reviewer's weight.
 
 ## Message protection
+
+### Current messages and letters
+
+An immutable roster is an array of 2–8 distinct profile IDs including the author, sorted by ascending ASCII code. Always require paths from each member to every other member, both when sending and when displaying messages. Re-evaluate on any graph change. A roster change starts a separate conversation. Keep quoted replies in the same conversation. The signed mail body contains type, members and box. The context is the object `{purpose:"mail",author,members}`. Everyone who receives the public log can see who is speaking, when, the roster, which devices were addressed and approximate sizes.
+
+Plaintext is a JSON object, UTF-8, at most 256 KiB. A short message uses mode `message` and text of 1–2,000 units. A letter uses mode `letter`, subject of 1–150 units and text of 1–64,000 units. Both support an optional reply event ID. A group of three or more may include a group name of 1–64 units in group. Names and subjects exclude ASCII controls and bidirectional override and isolate controls. Parse unambiguously, validate fields again after opening and display as text only.
+
+### Envelopes
+
+Use standard [Web Crypto](https://www.w3.org/TR/WebCryptoAPI/) operations. This experimental combination requires independent review. Domain labels below mean UTF-8 of the literal label, one LF, and the canonical JSON value. Binary fields are unpadded base64url. Generate fresh keys and randomness for every envelope.
+
+1. Generate an ephemeral X25519 key pair, random 32-byte salt, random 12-byte iv and a random AES-256-GCM content key. Set ephemeral to the raw public key. Form header `{context,ephemeral,salt,iv}`.
+2. Include one slot per recipient key. For a new mail record use every member's primary ID with its profile box key, plus every active grant ID with its device box key. Sort unique slots by ASCII. A new record must use the exact current set. Replaying an older message requires all primary slots and only known grants of roster members, including the sender's grant if delegated. Refuse reuse of an author's envelope public key.
+3. For each slot compute X25519 with the ephemeral private key and that recipient's message public key. Use the resulting 32 bytes as HKDF-SHA-256 input, the envelope salt and the label `llap.wrap.v1` with `{header,slot}` as info. Derive a 256-bit AES-KW key. Use [AES key wrap](https://www.rfc-editor.org/rfc/rfc3394) on the raw content key. Each item of keys is `{slot,wrapped}` with 40 wrapped bytes.
+4. Encrypt the plaintext with the content key, iv and 128-bit authentication tag. Use the label `llap.envelope.v1` with `{context,ephemeral,salt,iv,keys}` as additional authenticated data. The box is `{ephemeral,salt,iv,keys,cipher}`. Append the authentication tag to the ciphertext in cipher. Authenticate the enclosing signed record and current permission before use.
+5. Recipients use their own slot, private message key and ephemeral public key to derive the same wrapping key, unwrap and authenticate the message. A missing slot means that device was absent when the message was sealed. An already-authorized device can explicitly deliver a historical content key to another device of that same profile inside an authenticated encrypted transfer. Never send those keys as public events.
+
+The profile and device message keys are long-lived. Compromise of one may expose all messages addressed to it. Revocation only stops future addressing once received by a sender. Offline or dishonest senders can retain stale keys. Participants can share their own copies.
+
+### Legacy direct messages
 
 Apply X25519 using the sender and receiver message keys. Derive an AES-256-GCM key with HKDF-SHA-256, 32 zero salt bytes and UTF-8 info `llap.dm.v1/AUTHOR/RECIPIENT` with the two literal IDs substituted. Use a fresh random 12-byte IV, UTF-8 plaintext, no extra authenticated data, and append the 16-byte tag to the ciphertext. Sign the enclosing event as usual. Browser and Node use Web Crypto. See [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748), [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) and [AES-GCM parameters](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams).
 

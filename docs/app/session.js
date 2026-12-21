@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { verify, identity, encrypt } from '../protocol/events.js'
-import { id } from '../protocol/fields.js'
+import { verify, identity, decrypt } from '../protocol/events.js'
+import { prepareMail, openMail, roster } from '../protocol/mail.js'
+import { permitted } from '../protocol/live.js'
+import { reconcile } from '../protocol/channel.js'
+import { ownsKeys, canSign, currentDevice, revokeDevice } from '../protocol/devices.js'
+import { grantFor, deviceFile, receiveDeviceFile } from '../protocol/pairing.js'
+import { personal, versionChanges, importPrivate, exportPrivate } from './device-state.js'
 import { Network, sync } from '../protocol/network.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
 import { parseJson, readBounded } from '../protocol/codec.js'
@@ -25,21 +30,6 @@ export function relayOrigin(address) {
   return u.origin
 }
 
-function personal(state = {}) {
-  const list = (key) => new Set(Array.isArray(state[key]) ? state[key].filter(id) : [])
-  return {
-    saved: list('saved'),
-    following: list('following'),
-    drafts: new Map(state.drafts ?? []),
-    read: new Map(state.read ?? []),
-    muted: list('muted'),
-    hidden: list('hidden'),
-    cards: new Map(state.cards ?? []),
-    options: new Map(state.options ?? []),
-    live: state.live === true,
-  }
-}
-
 export class Session {
   net = new Network()
   listeners = new Set()
@@ -58,7 +48,13 @@ export class Session {
     return this.vault?.relay ?? ''
   }
   get frozen() {
-    return this.net.forks.has(this.me.id)
+    return !canSign(this.net, this.me)
+  }
+  get slot() {
+    return this.me.grant ?? this.me.id
+  }
+  get primary() {
+    return !this.me.device
   }
   get saved() {
     return this.prefs.saved
@@ -73,7 +69,16 @@ export class Session {
     return this.net.paths(this.user)
   }
   canTalk(id) {
-    return !this.offline && !this.frozen && this.net.canMessage(this.user, id)
+    return !this.closed && !this.offline && !this.frozen && this.net.canMessage(this.user, id)
+  }
+  canChat(members) {
+    return (
+      !this.closed &&
+      !this.offline &&
+      !this.frozen &&
+      members.includes(this.user) &&
+      this.net.canConverse(members)
+    )
   }
   person(id) {
     return this.net.people.get(id) ?? this.prefs.cards.get(id)?.profile
@@ -120,6 +125,7 @@ export class Session {
       await this.readDevice()
       const prefs = personal(this.state())
       await change(prefs)
+      versionChanges(this.prefs, prefs, this.me)
       await this.persist(this.net, prefs)
     })
   }
@@ -234,7 +240,7 @@ export class Session {
   send(body, as = this.me) {
     return this.serialize(async () => {
       await this.load()
-      if (typeof body === 'function') body = body()
+      if (typeof body === 'function') body = await body()
       const wire = await this.net.make(as, body)
       const next = this.net.copy()
       const event = await next.ingest(wire, true)
@@ -243,14 +249,39 @@ export class Session {
       if (body.type === 'cut' && body.block) {
         prefs.following.delete(body.to)
         prefs.cards.delete(body.to)
+        versionChanges(this.prefs, prefs, this.me)
       }
       await this.persist(next, prefs)
       return event
     })
   }
   async message(to, text) {
-    if (!this.canTalk(to)) throw Error('You both need a current link or path to talk.')
-    return this.send(await encrypt(this.me, to, this.net.people.get(to).box, text))
+    return this.mail([this.user, to], { mode: 'message', text })
+  }
+  async mail(members, data) {
+    const group = roster(members)
+    const draft = structuredClone(data)
+    if (!this.canChat(group)) throw Error('Everyone needs a current link or path to talk.')
+    return this.send(() => prepareMail(this.net, this.me, group, draft))
+  }
+  async openMessage(e) {
+    if (e.body.type === 'mail') {
+      if (!this.canChat(e.body.members)) throw Error('This conversation is unavailable.')
+      return openMail(this.net, this.me, e, this.prefs.historyKeys.get(e.id))
+    }
+    const peer = e.author === this.user ? e.body.to : e.author
+    if (
+      !this.primary ||
+      e.body.type !== 'dm' ||
+      (e.author !== this.user && e.body.to !== this.user) ||
+      !this.canTalk(peer) ||
+      this.net.events.get(e.id) !== e ||
+      this.net.archived.has(e.id)
+    )
+      throw Error('This message is only available on the original device.')
+    const text = await decrypt(this.me, this.person(peer).box, e)
+    if (!this.canTalk(peer)) throw Error('This conversation is unavailable.')
+    return { mode: 'message', text }
   }
   meet(to, as = this.me) {
     return this.send({ type: 'meet', to, epoch: this.net.epoch(as.id, to) }, as)
@@ -287,6 +318,51 @@ export class Session {
   packet() {
     return pack(this.net, this.me)
   }
+  async grant(invite, label) {
+    const event = await this.send(() => grantFor(invite))
+    if (label) await this.changePreferences((prefs) => prefs.labels.set(event.id, label))
+    return event.id
+  }
+  revoke(grant) {
+    return this.send(() => revokeDevice(this.net, grant))
+  }
+  privateUpdate(target, { request = null, history = true } = {}) {
+    return this.serialize(async () => {
+      await this.load()
+      const content = await exportPrivate(this.net, this.me, this.prefs, target, history)
+      return deviceFile(this.net, this.me, target, content, request)
+    })
+  }
+  acceptPrivate(raw, expectedSlot = null) {
+    return this.serialize(async () => {
+      await this.load()
+      const { next, records, applicationData, from } = await receiveDeviceFile(
+        raw,
+        this.net,
+        this.me,
+      )
+      if (
+        expectedSlot &&
+        (!this.prefs.live || !this.prefs.transport.get('devices') || expectedSlot !== from)
+      )
+        throw Error('This update doesn’t match the connected device.')
+      if (!this.browser && records.length)
+        throw Error('Sync your public history through the same relay first.')
+      const { prefs, changes } = await importPrivate(next, this.me, this.prefs, applicationData)
+      if (records.length || changes) await this.persist(next, prefs)
+      return { from, count: records.length + changes }
+    })
+  }
+  acceptChanges(slot, text) {
+    return this.serialize(async () => {
+      await this.readDevice()
+      if (!this.browser || !this.prefs.live || !permitted(this.net, this.me, slot))
+        throw Error('The connection ended.')
+      const { next, received } = await reconcile(this.net, text)
+      if (received.length) await this.persist(next)
+      return received
+    })
+  }
   async receive(input, expected) {
     if (!this.browser) throw Error('This profile gets updates from its relay.')
     const remote = typeof input === 'string' ? await readTransferText(input) : await unpack(input)
@@ -296,11 +372,14 @@ export class Session {
     return this.serialize(async () => {
       await this.readDevice()
       const { sender } = remote
-      if (sender === this.user) throw Error('This is your own code. Use the other person’s update.')
+      if (sender === this.user && (remote.grant ?? sender) === this.slot)
+        throw Error('This is your own code. Use the other person’s update.')
       if (expected && sender !== expected) throw Error('This update is from a different person.')
       if (this.net.blocked(this.user, sender))
         throw Error('This profile is blocked or unavailable.')
       const { next, records } = await merge(this.net, remote.net)
+      if (remote.device && !currentDevice(next, sender, remote.device, remote.grant))
+        throw Error('This update came from a device that no longer has access.')
       if (records.length) await this.persist(next)
       return { sender, count: records.length }
     })
@@ -321,6 +400,19 @@ export class Session {
     const s = new Session(me, { ...protectedKeys, browser: !relay, relay })
     s.fresh = true
     await s.send({ type: 'profile', kind: 'person', name, box: me.box, bio: '' })
+    return s
+  }
+  static async install(approval, password, address = '') {
+    if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
+    const { me, net, applicationData } = approval
+    const relay = relayOrigin(address)
+    const s = new Session(me, { ...(await protect(me, password)), browser: !relay, relay })
+    const { prefs } = await importPrivate(net, me, s.prefs, applicationData)
+    if (relay) await sync(net, relay, net.events.size)
+    if (!canSign(net, me)) throw Error('This device no longer has access.')
+    approval.confirm()
+    s.fresh = true
+    await s.persist(net, prefs)
     return s
   }
   static async resume(v, password, restore = false) {
@@ -344,7 +436,7 @@ export class Session {
         if (!v.history) throw error
       }
     }
-    if (s.net.people.get(me.id)?.box !== me.box)
+    if (!ownsKeys(s.net, me))
       throw Error('This network doesn’t know your profile yet. Try the site where you created it.')
     return s
   }

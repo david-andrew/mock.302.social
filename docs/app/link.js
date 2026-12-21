@@ -159,6 +159,7 @@ export function transfer(a, m, signal) {
           : ' · Already up to date.',
       ),
     p('Show your code or send a file, then open theirs. Both people need the new information.'),
+    !a.s.demo && btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
     warn(
       'This shares all public history you have, including names, links, reports, blocks and encrypted message addresses. It excludes your keys and drafts. Don’t share your backup.',
     ),

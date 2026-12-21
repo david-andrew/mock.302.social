@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A private entry is addressed by field and key. A deletion has a version
+// too, so reopening an old update cannot bring a removed bookmark back.
+import { id, instant, matches, literal, string } from '../protocol/fields.js'
+import { maxBundleBytes, parseJson } from '../protocol/codec.js'
+import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
+
+const lists = ['saved', 'following', 'muted', 'hidden']
+const synced = [...lists, 'labels', 'options', 'drafts', 'read']
+const maps = [...synced.slice(lists.length), 'cards', 'versions', 'historyKeys', 'transport']
+export function personal(state = {}) {
+  const prefs = { live: state.live === true }
+  for (const name of lists)
+    prefs[name] =
+      state[name] instanceof Set
+        ? new Set(state[name])
+        : new Set(Array.isArray(state[name]) ? state[name].filter(id) : [])
+  for (const name of maps) prefs[name] = new Map(state[name] ?? [])
+  return prefs
+}
+const address = (field, key) => field + '/' + key
+const valueAt = (prefs, field, key) =>
+  prefs[field] instanceof Set
+    ? prefs[field].has(key)
+      ? true
+      : null
+    : (prefs[field].get(key) ?? null)
+const slot = (me) => me.grant ?? me.id
+const known = (net, owner, who) => who === owner || net.devices.get(who)?.owner === owner
+
+function valid(field, key, value, net, owner) {
+  if (!synced.includes(field) || !string(352, true)(key)) return false
+  if (lists.includes(field)) return id(key) && (value === true || value === null)
+  if (field === 'labels')
+    return (
+      known(net, owner, key) &&
+      (value === null ||
+        (string(48, true)(value) && !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(value)))
+    )
+  if (field === 'options')
+    return (
+      key === 'language' &&
+      (value === null || (string(64, true)(value) && /^[a-z0-9-]+$/i.test(value)))
+    )
+  const peers = key.split('.')
+  if (
+    !peers.includes(owner) ||
+    conversationId(peers) !== key ||
+    peers.some((k) => !net.people.has(k))
+  )
+    return false
+  if (value === null) return true
+  if (field === 'read') return instant(value)
+  return matches(value, {
+    text: string(64000),
+    mode: (m) => ['message', 'letter'].includes(m),
+    subject: string(150),
+    group: string(64),
+    reply: (v) => v === null || id(v),
+  })
+}
+
+export function versionChanges(previous, next, me) {
+  for (const field of synced) {
+    for (const key of new Set([...previous[field].keys(), ...next[field].keys()])) {
+      if (valueAt(previous, field, key) === valueAt(next, field, key)) continue
+      const entry = address(field, key)
+      const prior = previous.versions.get(entry)
+      next.versions.set(entry, [(prior?.[0] ?? 0) + 1, slot(me)])
+    }
+  }
+}
+function entries(prefs, owner) {
+  const stamps = new Map(prefs.versions)
+  // Existing preferences created by pre-sync clients belong to the original device.
+  for (const field of synced) {
+    for (const key of prefs[field].keys()) {
+      const entry = address(field, key)
+      if (!stamps.has(entry)) stamps.set(entry, [0, owner])
+    }
+  }
+  return [...stamps].map(([entry, [n, who]]) => {
+    const [field, key] = entry.split('/')
+    return [field, key, valueAt(prefs, field, key), n, who]
+  })
+}
+export async function exportPrivate(net, me, prefs, target, withHistory = true) {
+  const keys = []
+  if (withHistory) {
+    for (const e of net.activeEvents()) {
+      if (!canOpen(net, me, e) || e.body.box.keys.some((k) => k.slot === target)) continue
+      const retained = prefs.historyKeys.get(e.id)
+      if (!retained && !e.body.box.keys.some((k) => k.slot === slot(me))) continue
+      try {
+        const key = retained ?? (await messageKeyForSync(net, me, e))
+        keys.push([e.id, key])
+      } catch {
+        // A single unreadable message must not prevent adding a device.
+      }
+    }
+  }
+  return JSON.stringify({ format: '302.private/1', entries: entries(prefs, me.id), keys })
+}
+
+function invalid() {
+  throw Error('The private data is incomplete or uses a newer format. Nothing was saved.')
+}
+const bounded = (rows) => Array.isArray(rows) && rows.length <= 100000
+export async function importPrivate(net, me, prefs, raw) {
+  const data = parseJson(raw, maxBundleBytes)
+  if (!matches(data, { format: literal('302.private/1'), entries: bounded, keys: bounded }))
+    invalid()
+  const seen = new Set()
+  const updated = personal(prefs)
+  let changes = 0
+  for (const row of data.entries) {
+    if (!Array.isArray(row) || row.length !== 5) invalid()
+    const [field, key, value, n, who] = row
+    if (
+      !instant(n) ||
+      n > 1e12 ||
+      !id(who) ||
+      !known(net, me.id, who) ||
+      !valid(field, key, value, net, me.id)
+    )
+      invalid()
+    const name = address(field, key)
+    if (seen.has(name)) invalid()
+    seen.add(name)
+    const prev = prefs.versions.get(name) ?? (prefs[field].has(key) ? [0, me.id] : null)
+    if (prev && (prev[0] > n || (prev[0] === n && prev[1] >= who))) continue
+    updated.versions.set(name, [n, who])
+    if (value === null) updated[field].delete(key)
+    else if (lists.includes(field)) updated[field].add(key)
+    else updated[field].set(key, value)
+    changes++
+  }
+  for (const row of data.keys) {
+    if (!Array.isArray(row) || row.length !== 2 || !row.every(id)) invalid()
+    const [eventId, key] = row
+    const event = net.events.get(eventId)
+    if (
+      !canOpen(net, me, event) ||
+      updated.historyKeys.has(eventId) ||
+      event.body.box.keys.some((k) => k.slot === slot(me))
+    )
+      continue
+    await openMail(net, me, event, key)
+    updated.historyKeys.set(eventId, key)
+    changes++
+  }
+  return { prefs: updated, changes }
+}
