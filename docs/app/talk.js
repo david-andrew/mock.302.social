@@ -33,7 +33,7 @@ import { draftRows, draftStamp, draftChoices } from './drafts.js'
 import { chatDevices } from './audience.js'
 import { alertButton } from './alerts.js'
 import { attachmentLine, messageSummary } from './attachments.js'
-import { pausedFiles } from './service-status.js'
+import { accessPaused, pausedFiles } from './service-status.js'
 import { webText } from './web-links.js'
 import { jumpTo, stamp } from './chat-find.js'
 import {
@@ -831,13 +831,15 @@ function composer(a, m, id, access) {
     access.changed ? 'Review devices first' : letter ? 'Send letter' : 'Send message',
     access.changed ? 'ShieldCheck' : 'Send',
   )
+  // Reviewing recipients is useful even with an empty or unfinished draft.
+  send.formNoValidate = access.changed
   const update = () => {
     const long = !letter && text.value.length > 2000
     remaining.textContent = long
       ? 'This is over 2,000 characters. Switch to Letter to keep the whole text.'
       : ''
     remaining.hidden = !long
-    send.disabled = long || !!m.sending
+    send.disabled = (long && !access.changed) || !!m.sending
     clearDraft.hidden = !hasDraft(m.draft)
     m.discard = false
     clearDraft.textContent = 'Discard draft'
@@ -995,7 +997,7 @@ export function chat(a, m, signal) {
         title('Messages paused'),
         note(
           s.refreshIssue === 'access'
-            ? 'We couldn’t confirm access to the service. Check with your organizer.'
+            ? accessPaused(s)
             : s.refreshIssue === 'storage'
               ? 'This browser couldn’t save the latest updates. Check the space on this device.'
               : 'We lost touch with your shared relay. This conversation will reopen after we check your links.',

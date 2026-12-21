@@ -312,10 +312,17 @@
       <h3 id="devices">One profile on two devices</h3>
       <ol>
         <li>On the new device, choose <b>I have a profile → Link this device</b>. Keep the screen open.</li>
-        <li>On the original device, open <b>Settings → Devices → Add device</b>. Scan the request or paste it. Compare the eight words in order on both screens before approving.</li>
+        <li>On the original device, open <b>Settings → Devices → Add device</b>. Scan the request or paste it. Compare the eight words in order on both screens before approving. If you use a service, leave its address checked to include it in the encrypted approval.</li>
         <li>Choose <b>Receive directly</b> on the new device, then <b>Send directly</b> on the original. If you’re offline or the connection fails, open the approval file on the new device instead.</li>
-        <li>Compare the second set of words, then choose a passphrase for the new device. Stop if you see a different name or different words. If you don’t finish, choose <b>Remove unfinished device</b> on the original. Cancelling the transfer alone leaves permission in place.</li>
+        <li>Compare the second set of words, then choose a passphrase for the new device. Stop if you see a different name or different words.</li>
+        <li>If a service address appears, check it on both screens. Choose whether to get messages through that service or keep the new device offline. Choose <b>Finish linking</b>. You don’t need another invitation.</li>
       </ol>
+      <p>If you don’t finish, choose <b>Remove unfinished device</b> on the original. Cancelling the transfer alone leaves permission in place.</p>
+      <details>
+        <summary>I don’t see the service address</summary>
+        <p>Open <b>Using a shared relay?</b> and enter the address from Settings on your original device. If you joined by invitation, select <b>My relay is invitation-only</b>. If both devices only exchange files or share live, leave this blank.</p>
+        <p>For an older version that can’t read this approval, update both devices. You can also remove the unfinished device, start over and leave the service address unchecked on the original.</p>
+      </details>
       <p>Only add a device you control. It can write and send messages as you. To meet a friend, use <b>Link up</b>. Keep your original device for profile changes, blocks, removing links and managing devices.</p>
       <p>Direct transfer works best on shared Wi-Fi. Sloppy’s meeting service sees network addresses and room activity. On separate networks you can allow Google STUN on both screens. It sees your network addresses too. Only the one-time approval travels between devices. Live sharing stays off unless you choose it separately.</p>
       <p>Open <b>Settings → Devices</b> to send an encrypted update to another device on your profile. Send one back to bring changes both ways. Include older conversations if you want them there. For public activity, you can also use the ordinary exchange with friends. Share the change with them so they know where to send messages.</p>
@@ -344,7 +351,7 @@
     </section>
     <section class="prose" id="reading">
       <h2>Reading with JavaScript off</h2>
-      <p>The <a href="./#read">sample feed</a>, photos, nested replies, this guide and the <a href="protocol/protocol.md">protocol</a> are ordinary web pages and files. Use Find in Page to search, or your browser’s print command to keep a copy.</p>
+      <p>The <a href="./#read">sample feed</a>, its nested replies, this guide and the <a href="protocol/protocol.md">protocol</a> are ordinary web pages and files. Use Find in Page to search, or your browser’s print command to keep a copy.</p>
       <p>For someone’s own posts, ask them for a <a href="#writers">reading copy</a>. It opens in a browser with scripts off. The text of a page can be edited after publication. Use the original file on a device with JavaScript to check what was signed.</p>
       <p>Creating a profile, verifying anyone’s signature, loading your personal feed, posting, messaging and calling require code running on your device. With scripts disabled the website can’t open your saved keys. No account or cookie is needed for the pages you’re reading.</p>
       <p>Any public copy of a conversation can become outdated. Only a current signed history lets your app check links from your point of view.</p>

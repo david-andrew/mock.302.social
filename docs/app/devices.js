@@ -4,6 +4,7 @@ import { devicesFor, maxDevices } from '../protocol/devices.js'
 import { receiveApproval, sendApproval } from '../protocol/device-return.js'
 import { service, stun } from './live.js'
 import { Session } from './session.js'
+import { openApprovalData } from './device-state.js'
 import { comparison } from './compare.js'
 import { shareTextFile } from './carrier.js'
 import { camera } from './qr.js'
@@ -178,7 +179,7 @@ function directReturn(a, m, signal) {
         } else {
           const approved = await receiveApproval(m.pending, options)
           if (signal.aborted || stop.signal.aborted) return
-          m.approved = approved
+          m.approved = { ...approved, ...openApprovalData(approved.applicationData) }
           a.renderModal()
         }
       } catch (e) {
@@ -208,6 +209,67 @@ function directReturn(a, m, signal) {
   idle()
   return pane
 }
+// Older approvals and profiles without a service keep the manual option.
+function deliveryChoice(service) {
+  if (!service)
+    return h(
+      'details',
+      { class: 'localSetup' },
+      h('summary', null, 'Using a shared relay?'),
+      p(
+        'If you use a shared service, enter the address from your original device. Otherwise leave this blank.',
+      ),
+      label(
+        'Relay address',
+        input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' }),
+      ),
+      check('restricted', 'My relay is invitation-only. Sign in with this linked device.'),
+      check(
+        'publish',
+        'I checked this address in Settings. Anyone with relay access can read public history and message addresses.',
+      ),
+    )
+  return h(
+    'fieldset',
+    { class: 'deviceDelivery' },
+    h('legend', null, 'Get updates on this device?'),
+    p('Check this address against the one on your original device.'),
+    h('bdi', { dir: 'ltr', class: 'selectable' }, service.origin),
+    service.origin.startsWith('http:') &&
+      fine('This local address works only on the same computer.'),
+    fine(
+      service.restricted
+        ? 'Only people admitted to this service can download its history. They can see public posts, links and who messaged whom.'
+        : 'Anyone with this address can download public posts, links and who messaged whom.',
+    ),
+    check('delivery', 'Use this service for messages and updates', {
+      type: 'radio',
+      value: 'connect',
+      required: true,
+    }),
+    check('delivery', 'Keep this device offline for now', {
+      type: 'radio',
+      value: 'local',
+      required: true,
+    }),
+    fine('You can change this in Settings → Shared relay.'),
+  )
+}
+function deliverySettings(data, service) {
+  if (service) {
+    const choice = data.get('delivery')
+    if (choice === 'local') return { address: '', restricted: false }
+    if (choice !== 'connect') throw Error('Choose whether to use the service or stay offline.')
+    return { address: service.origin, restricted: service.restricted }
+  }
+  const address = data.get('relay').trim()
+  if (address && !data.get('publish'))
+    throw Error('Confirm the relay address on your original device.')
+  if (!address && data.get('restricted'))
+    throw Error('Enter the address of your invitation-only service.')
+  return { address, restricted: !!data.get('restricted') }
+}
+
 // This runs before opening a profile. Keep pending private keys only in
 // the active welcome dialog. The request QR contains public material only.
 export function enrollment(a, m, newPassphrase) {
@@ -231,7 +293,7 @@ export function enrollment(a, m, newPassphrase) {
       receive(signal, 'approval', async (raw) => {
         const approved = await inspectApproval(raw, pending)
         if (signal.aborted) return
-        m.approved = approved
+        m.approved = { ...approved, ...openApprovalData(approved.applicationData) }
         a.renderModal()
       }),
       cancel,
@@ -247,15 +309,13 @@ export function enrollment(a, m, newPassphrase) {
     form(
       async (d) => {
         if (!d.get('matches')) throw Error('Compare the words first.')
-        const address = d.get('relay').trim()
-        if (address && !d.get('publish'))
-          throw Error('Confirm the relay address on your original device.')
+        const { address, restricted } = deliverySettings(d, approved.service)
         const session = await Session.install(
           approved,
           d.get('password'),
           address,
           signal,
-          !!d.get('restricted'),
+          restricted,
         )
         if (signal.aborted) return session.close()
         a.open(session)
@@ -264,23 +324,7 @@ export function enrollment(a, m, newPassphrase) {
       compareStep(m, signal, approved.print, finish),
       newPassphrase('password', 'Passphrase for this device'),
       fine('This unlocks this browser. Your original device keeps its own passphrase and keys.'),
-      h(
-        'details',
-        { class: 'localSetup' },
-        h('summary', null, 'Using a shared relay?'),
-        p(
-          'If your original profile uses a relay, enter the same address here for automatic public updates. Otherwise leave this blank.',
-        ),
-        label(
-          'Relay address',
-          input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' }),
-        ),
-        check('restricted', 'My relay is invitation-only. Sign in with this linked device.'),
-        check(
-          'publish',
-          'I checked this address in Settings. Anyone with relay access can read public history and message addresses.',
-        ),
-      ),
+      deliveryChoice(approved.service),
       finish,
     ),
     cancel,
@@ -443,7 +487,11 @@ export function addDevice(a, m, signal) {
         btn(
           'Try without older messages',
           async () => {
-            m.sent = await s.privateUpdate(m.grant, { request: m.invite.code, history: false })
+            m.sent = await s.privateUpdate(m.grant, {
+              request: m.invite.code,
+              history: false,
+              service: m.service,
+            })
             if (!signal.aborted) a.renderModal()
           },
           'secondary',
@@ -460,7 +508,13 @@ export function addDevice(a, m, signal) {
       comparison(m.sent.print, (m.words ??= {}), signal),
       directReturn(a, m, signal),
       showCode(m.sent.file, 'Approval', signal),
-      !s.browser && note('For automatic updates, enter ' + s.base + ' on the new device.'),
+      m.service
+        ? note(
+            'On your new device, check that the service address is ',
+            h('bdi', { dir: 'ltr' }, m.service.origin),
+            ' before connecting.',
+          )
+        : !s.browser && note('For automatic updates, enter ' + s.base + ' on the new device.'),
       fine(
         'This device has permission. Cancelling the transfer keeps that permission in place. If you don’t finish, remove it here or in Settings → Devices.',
       ),
@@ -489,6 +543,7 @@ export function addDevice(a, m, signal) {
         { scan: true, limit: 2048 },
       ),
     )
+  const offer = s.serviceOffer
   const approve = submit('Approve my device', 'ShieldCheck')
   return stack(
     title('Check both screens'),
@@ -502,10 +557,12 @@ export function addDevice(a, m, signal) {
         const label = d.get('label').trim()
         if (!label || invalidLabel(label)) throw Error('Choose a short name for this device.')
         try {
+          m.service = d.get('includeService') ? offer : null
           m.grant = await s.grant(m.invite, label)
           if (!signal.aborted)
             m.sent = await s.privateUpdate(m.grant, {
               request: m.invite.code,
+              service: m.service,
               history: !!d.get('history'),
             })
         } catch (e) {
@@ -528,6 +585,18 @@ export function addDevice(a, m, signal) {
         input('label', 'For example, my laptop', { maxlength: 48, required: true }),
       ),
       historyChoice(),
+      offer &&
+        check(
+          'includeService',
+          h(
+            'span',
+            { class: 'serviceOffer' },
+            'Include the service address ',
+            h('bdi', { dir: 'ltr' }, offer.origin),
+            ' in this encrypted approval. You’ll choose whether to connect on the new device.',
+          ),
+          { checked: true },
+        ),
       fine(
         'Follows, bookmarks and drafts travel privately. Device keys and the fact that you added a device are public. Your original signing key stays here.',
       ),
@@ -596,7 +665,9 @@ export function removeDevice(a, m) {
     return stack(
       title('Device removed'),
       note(
-        'Send the new public history to your contacts and other devices. They can enforce the removal once they receive it.',
+        s.browser
+          ? 'Send the new public history to your contacts and other devices. They can enforce the removal once they receive it.'
+          : 'Your service has the change. Other people will stop sending to this device when they get the update. Copies already on it can’t be erased here.',
       ),
       s.browser && btn('Exchange updates', () => a.show('transfer'), 'primary', 'RefreshCw'),
       btn(

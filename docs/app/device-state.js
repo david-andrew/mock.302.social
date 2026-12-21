@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A private entry is addressed by field and key. A deletion has a version
 // too, so reopening an old update cannot bring a removed bookmark back.
-import { id, instant, matches, literal, string } from '../protocol/fields.js'
+import { id, instant, matches, literal, string, isRecord } from '../protocol/fields.js'
+import { accessOrigin } from '../protocol/relay-access.js'
 import { maxBundleBytes, parseJson } from '../protocol/codec.js'
 import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
@@ -139,7 +140,25 @@ function entries(prefs, owner) {
     return row
   })
 }
-export async function exportPrivate(net, me, prefs, target, withHistory = true) {
+// The optional service address belongs to this one approval. Ordinary sync
+// packets and backup preferences must never change another device’s transport.
+const serviceShape = (value) =>
+  matches(value, { origin: accessOrigin, restricted: (entry) => typeof entry === 'boolean' })
+
+export function openApprovalData(raw) {
+  const data = parseJson(raw, maxBundleBytes)
+  if (data?.format !== '302.approval/1') return { applicationData: raw, service: null }
+  if (
+    !matches(data, {
+      format: literal('302.approval/1'),
+      service: serviceShape,
+      preferences: isRecord,
+    })
+  )
+    invalid()
+  return { applicationData: JSON.stringify(data.preferences), service: Object.freeze(data.service) }
+}
+export async function exportPrivate(net, me, prefs, target, withHistory = true, service = null) {
   const keys = []
   if (withHistory) {
     for (const e of net.activeEvents()) {
@@ -160,7 +179,10 @@ export async function exportPrivate(net, me, prefs, target, withHistory = true) 
     : prefs.draftBranches.size
       ? '302.private/2'
       : '302.private/1'
-  return JSON.stringify({ format, entries: rows, keys })
+  const preferences = { format, entries: rows, keys }
+  if (service === null) return JSON.stringify(preferences)
+  if (!serviceShape(service)) invalid()
+  return JSON.stringify({ format: '302.approval/1', service, preferences })
 }
 
 function invalid() {

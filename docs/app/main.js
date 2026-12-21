@@ -25,7 +25,13 @@ import { recovery, checkBackup } from './recovery.js'
 import { delivery, inboxFile } from './carrier.js'
 import { stored } from './store.js'
 import { storage, capacityNotice } from './storage.js'
-import { serviceNotice, serviceStatus, updateService, compareHistory } from './service-status.js'
+import {
+  serviceNotice,
+  serviceStatus,
+  updateService,
+  compareHistory,
+  accessPaused,
+} from './service-status.js'
 import { Live } from './live.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
@@ -566,7 +572,7 @@ class App {
         div(
           'warning',
           s.refreshIssue === 'access'
-            ? 'This service couldn’t confirm access. Check with the organizer or check your device in Settings. '
+            ? accessPaused(s) + ' '
             : s.refreshIssue === 'storage'
               ? 'This device couldn’t save your latest network. Messages and calls are paused. '
               : s.refreshIssue === 'relay'

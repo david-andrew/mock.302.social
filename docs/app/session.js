@@ -850,11 +850,25 @@ export class Session {
   revoke(grant) {
     return this.send(() => revokeDevice(this.net, grant))
   }
-  privateUpdate(target, { request = null, history = true } = {}) {
+  get serviceOffer() {
+    if (this.demo || this.browser || !this.primary || !accessOrigin(this.base)) return null
+    return Object.freeze({ origin: this.base, restricted: this.restricted })
+  }
+  privateUpdate(target, { request = null, history = true, service = null } = {}) {
     return this.serialize(async () => {
       await this.load()
       this.requireReady()
-      const content = await exportPrivate(this.net, this.me, this.prefs, target, history)
+      if (service !== null) {
+        const current = this.serviceOffer
+        if (
+          !request ||
+          !current ||
+          current.origin !== service.origin ||
+          current.restricted !== service.restricted
+        )
+          throw Error('The service changed. Review it before approving another device.')
+      }
+      const content = await exportPrivate(this.net, this.me, this.prefs, target, history, service)
       return deviceFile(this.net, this.me, target, content, request)
     })
   }
@@ -1017,24 +1031,37 @@ export class Session {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const { me, net, applicationData } = approval
     const relay = relayOrigin(address)
+    if (
+      relay &&
+      approval.service &&
+      (approval.service.origin !== relay || approval.service.restricted !== restricted)
+    )
+      throw Error('Use the service approved by your original device or keep this copy offline.')
     const s = new Session(me, { ...(await protect(me, password)), browser: !relay, relay })
-    const { prefs } = await importPrivate(net, me, s.prefs, applicationData)
-    if (relay) {
-      if (restricted) {
-        prefs.transport.set('authorizedOrigin', relay)
-        s.serviceAccess = new RelayAccess(relay, me)
-        await s.serviceAccess.connect(null, signal)
+    try {
+      signal?.throwIfAborted()
+      const { prefs } = await importPrivate(net, me, s.prefs, applicationData)
+      if (relay) {
+        signal?.throwIfAborted()
+        if (restricted) {
+          prefs.transport.set('authorizedOrigin', relay)
+          s.serviceAccess = new RelayAccess(relay, me)
+          await s.serviceAccess.connect(null, signal)
+        }
+        const { next, position } = await new RelayView(relay, s.serviceAccess).join(net)
+        net.replace(next)
+        if (position) prefs.transport.set('relayPosition', position)
       }
-      const { next, position } = await new RelayView(relay, s.serviceAccess).join(net)
-      net.replace(next)
-      if (position) prefs.transport.set('relayPosition', position)
+      if (!canSign(net, me)) throw Error('This device no longer has access.')
+      signal?.throwIfAborted()
+      approval.confirm()
+      s.fresh = true
+      await s.persist(net, prefs)
+      return s
+    } catch (error) {
+      s.close()
+      throw error
     }
-    if (!canSign(net, me)) throw Error('This device no longer has access.')
-    signal?.throwIfAborted()
-    approval.confirm()
-    s.fresh = true
-    await s.persist(net, prefs)
-    return s
   }
   static async resume(v, password, restore = false) {
     const me = await unlock(v, password)

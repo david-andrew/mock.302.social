@@ -20,6 +20,14 @@ import { comparison } from './compare.js'
 import { fingerprint } from '../protocol/words.js'
 import { decode } from '../protocol/events.js'
 
+// A service can deny a removed device before it gets the signed change.
+// Denial alone doesn't tell us whether the device or the group lost access.
+export function accessPaused(s) {
+  return s.primary
+    ? 'This service couldn’t confirm access. Messages and calls are paused. Check with the person who runs the service.'
+    : 'This device can’t reach the group. Check Settings → Devices on your original device. If this one is still listed, ask the person who runs the service.'
+}
+
 const effects = {
   normal: ['Working normally', 'The service isn’t reporting any delays.'],
   busy: ['Older updates may take longer', 'New messages go first while the service catches up.'],
