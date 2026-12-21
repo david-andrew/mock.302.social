@@ -30,7 +30,7 @@ import {
 import { personalWords } from './compare.js'
 import { post } from './feed.js'
 import { writerControls } from './authors.js'
-import { due, reportReview, reviewLink } from './reviews.js'
+import { due, pathLabels, reportReview, reviewLink } from './reviews.js'
 import { impact, knownGroups, pathButton } from './reach.js'
 import { pendingButton } from './pending.js'
 
@@ -483,15 +483,7 @@ export function profile(a, m, signal) {
         writerControls(a, id) ?? '',
       )
     else {
-      summary.append(
-        div(
-          'path',
-          path.map((k, i) => [
-            i > 0 && icon('ChevronRight'),
-            btn(i === 0 ? 'You' : s.person(k).name, () => a.show('profile', { id: k }), 'text'),
-          ]),
-        ),
-      )
+      summary.append(pathLabels(a, path))
       if (direct) {
         const stamp = s.net.checked.get(me + '/' + id)
         summary.append(fine('Last confirmed ' + new Date(stamp).toLocaleDateString()))
@@ -506,6 +498,10 @@ export function profile(a, m, signal) {
         help = advice(a, id)
       if (risk) summary.append(risk)
       if (help) summary.append(help)
+      if (!s.frozen)
+        summary.append(
+          btn('Check our paths', () => a.show('connectionPreview', { id }), 'text', 'Network'),
+        )
       summary.append(
         btn('Receiving devices', () => a.show('audience', { id }), 'text', 'MonitorSmartphone'),
       )

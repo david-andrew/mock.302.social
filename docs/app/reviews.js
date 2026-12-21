@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { reportOptions } from '../protocol/review.js'
+import { connectionPaths } from '../protocol/connection.js'
 import {
   h,
   div,
@@ -185,7 +186,7 @@ export function reviews(a, m) {
   )
 }
 
-function pathLabels(a, path) {
+export function pathLabels(a, path) {
   const route = div('path')
   let shown = 0
   const draw = () => {
@@ -211,6 +212,80 @@ function pathLabels(a, path) {
   }
   draw()
   return route
+}
+
+export function connectionPreview(a, m) {
+  const { id } = m
+  const { me, s, v } = a
+  if (s.frozen || !v.linked(id) || me === id)
+    return stack(
+      title('Connection changed'),
+      note('You no longer have an active path to this profile.'),
+    )
+  const days = m.days ?? 90
+  const select = h('select', { name: 'checkedWithin' })
+  for (const [value, text] of [
+    [0, 'Any time'],
+    [30, 'In the last 30 days'],
+    [90, 'In the last 90 days'],
+    [365, 'In the last year'],
+  ])
+    select.append(h('option', { value }, text))
+  select.value = String(days)
+  select.onchange = () => {
+    m.days = Number(select.value)
+    a.renderModal(true)
+  }
+  const result = connectionPaths(s.net, me, id, { since: days ? Date.now() - days * day : 0 })
+  const { paths, more, hops } = result
+  const directLink = hops === 1
+  const labelTime = (path) => {
+    let oldest = Infinity
+    for (let i = 1; i < path.length; i++)
+      oldest = Math.min(oldest, s.net.checked.get(path[i - 1] + '/' + path[i]))
+    return (
+      (path.length === 2 ? 'Direct link · ' : 'Oldest check-in · ') +
+      new Date(oldest).toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      })
+    )
+  }
+  return stack(
+    title('Your connection to ' + s.person(id).name),
+    p('How many ways can you reach each other without relying on the same person in between?'),
+    label('Every link confirmed', select),
+    paths.length
+      ? div(
+          'previewRoutes',
+          sub((more ? 'At least ' : '') + plural(paths.length, 'separate path')),
+          paths.map((path) => [pathLabels(a, path), fine(labelTime(path))]),
+        )
+      : note(
+          strong('Every path includes an older link.'),
+          p('You’re still connected. Your links stay active.'),
+          btn(
+            'Include older links',
+            () => {
+              m.days = 0
+              a.renderModal()
+            },
+            'text',
+            'Clock',
+          ),
+        ),
+    fine(
+      'These dates come from the devices that confirmed each link. A check-in can’t tell you who controls a profile today. This preview changes nothing and stays on this device.',
+    ),
+    btn(
+      directLink ? 'Check in again' : 'Link in person',
+      () => a.show('link', { id }),
+      'secondary',
+      'QrCode',
+    ),
+    fine('Only confirm when you’re together and have compared your words.'),
+  )
 }
 const options = (a, candidates) =>
   candidates.filter(({ id }) => !a.s.prefs.muted.has(id) && !a.v.reports.has(id))
