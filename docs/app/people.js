@@ -647,7 +647,6 @@ export function cut(a, m) {
       if (s.net.tip !== tip) throw Error('Your network changed. Check the preview again.')
       return { type: 'cut', to: id, block }
     })
-    if (block && s.following.has(id)) await s.toggle('following', id)
     a.dismiss()
     if (m.replacement && block) {
       a.show('replacement', { id })

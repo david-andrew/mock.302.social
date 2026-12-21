@@ -496,7 +496,12 @@ class App {
       notices.push(
         div(
           'warning',
-          'These links may be out of date. ',
+          s.refreshIssue === 'storage'
+            ? 'This device couldn’t save your latest network. Messages and calls are paused. '
+            : s.refreshIssue === 'relay'
+              ? 'The relay sent more data than this device can accept in one update. Contact its operator. '
+              : 'These links may be out of date. ',
+          s.refreshIssue === 'storage' && btn('Review storage', () => this.show('storage'), 'text'),
           btn('Try again', () => s.refresh(), 'text'),
         ),
       )

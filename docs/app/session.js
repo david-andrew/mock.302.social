@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { verify, identity, decrypt } from '../protocol/events.js'
+import { identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
 import { prepareMail, openMail, roster } from '../protocol/mail.js'
 import { audienceSlots, checkAudience } from '../protocol/audience.js'
@@ -33,10 +33,10 @@ import {
 } from './device-state.js'
 import { Network, sync } from '../protocol/network.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
-import { parseJson, readBounded } from '../protocol/codec.js'
+import { parseJson, readBounded, TransferLimit } from '../protocol/codec.js'
 import { example } from './demo.js'
 import { protect, unlock, backup, enablePasskey } from './vault.js'
-import { openSnapshot, snapshot, SnapshotLimit } from './local.js'
+import { openSnapshot, snapshot, snapshotBytes, SnapshotLimit } from './local.js'
 import { stored, create, replace } from './store.js'
 
 export function relayOrigin(address) {
@@ -53,6 +53,21 @@ export function relayOrigin(address) {
   )
     throw Error('Enter a relay such as https://relay.example.org with no path or login.')
   return u.origin
+}
+
+// Apply local blocks consistently whether they arrived on this tab, from a
+// second device or from a relay. Unblocking must never restore a subscription.
+function afterBlocks(net, me, prefs) {
+  let next = prefs
+  for (const id of prefs.following) {
+    if (!net.blocks.has(me.id + '/' + id)) continue
+    if (next === prefs) next = personal(prefs)
+    next.following.delete(id)
+    next.cards.delete(id)
+    next.sources.delete(id)
+  }
+  if (next !== prefs) versionChanges(prefs, next, me)
+  return next
 }
 
 export class Session {
@@ -141,6 +156,7 @@ export class Session {
   }
   async persist(net, prefs = this.prefs, options) {
     if (this.closed) throw Error('This tab is locked.')
+    prefs = afterBlocks(net, this.me, prefs)
     if (options?.receipt) prefs = withReceipt(prefs, options.receipt)
     if (
       prefs !== this.prefs &&
@@ -236,18 +252,27 @@ export class Session {
       const next = this.net.copy()
       try {
         await sync(next, this.base, next.events.size)
+        const notify = this.offline
+        this.refreshIssue = null
+        // On creation, install profile and history only after the signed profile comes back.
+        if (next.tip !== this.net.tip && (!this.fresh || next.people.has(this.user)))
+          await this.persist(next)
+        else if (this.fresh) this.net.replace(next)
+        this.offline = false
+        if (notify) this.notify()
       } catch (error) {
+        // Even a successful download can exceed local storage. Pause all
+        // contact until the verified copy (including any cuts) is durable.
         this.offline = true
+        this.refreshIssue =
+          error instanceof TransferLimit
+            ? 'relay'
+            : error instanceof SnapshotLimit || error?.name === 'QuotaExceededError'
+              ? 'storage'
+              : null
         this.notify()
         throw error
       }
-      const notify = this.offline
-      this.offline = false
-      // On creation, install profile and history only after the signed profile comes back.
-      if (next.tip !== this.net.tip && (!this.fresh || next.people.has(this.user)))
-        await this.persist(next)
-      else if (this.fresh) this.net.replace(next)
-      else if (notify) this.notify()
     }
   }
   refresh() {
@@ -288,26 +313,46 @@ export class Session {
     this.channel?.close()
     this.listeners.clear()
   }
-  async post(wire) {
-    const response = await fetch(this.base + '/v1/events', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(wire),
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      signal: AbortSignal.timeout(15000),
-    })
-    const receipt = parseJson(await readBounded(response.body, 4096), 4096)
+  async post(wire, event) {
+    let response, receipt
+    try {
+      response = await fetch(this.base + '/v1/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(wire),
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(15000),
+      })
+      receipt = parseJson(await readBounded(response.body, 4096), 4096)
+    } catch {
+      // A missing receipt can follow a successful write. Look for this
+      // exact signed record in the refreshed log without sending it again.
+      await this.load().catch(() => {})
+      if (this.net.events.has(event.id)) return event
+      throw Error('Couldn’t confirm delivery. Check for updates before trying again.')
+    }
+    if (!response.ok && receipt?.code === 'history-capacity')
+      throw Error(
+        'The relay has too little space for this change. Ask its operator for help. Your copy is unchanged.',
+      )
     if (!response.ok)
       throw Error(
-        typeof receipt.error === 'string'
+        typeof receipt?.error === 'string'
           ? receipt.error.slice(0, 200)
           : 'Couldn’t send this. Please try again.',
       )
-    const event = await verify(wire)
-    await this.load()
-    if (receipt.id !== event.id || !this.net.events.has(event.id))
+    try {
+      await this.load()
+    } catch {
+      if (receipt?.id !== event.id)
+        throw Error('Couldn’t confirm delivery. Check for updates before trying again.')
+      throw Error(
+        'The relay accepted this change but this browser couldn’t save the update. Check for updates before trying again.',
+      )
+    }
+    if (receipt?.id !== event.id || !this.net.events.has(event.id))
       throw Error('Couldn’t confirm delivery. Check for updates before retrying.')
     return event
   }
@@ -319,15 +364,15 @@ export class Session {
       const wire = await this.net.make(as, body)
       const next = this.net.copy()
       const event = await next.ingest(wire, true)
-      if (!this.browser && !this.demo) return this.post(wire)
-      const prefs = personal(this.state())
-      if (body.type === 'cut' && body.block) {
-        prefs.following.delete(body.to)
-        prefs.cards.delete(body.to)
-        prefs.sources.delete(body.to)
-        versionChanges(this.prefs, prefs, this.me)
+      if (!this.browser && !this.demo) {
+        const prefs = afterBlocks(next, this.me, this.prefs)
+        // Reject a known local size failure before releasing a signature.
+        // Discardable exchange hints get the same treatment as in persist().
+        snapshotBytes(next, this.state({ ...prefs, exchangeHints: new Map() }))
+        if (this.closed) throw Error('This tab is locked.')
+        return this.post(wire, event)
       }
-      await this.persist(next, prefs)
+      await this.persist(next)
       return event
     })
   }

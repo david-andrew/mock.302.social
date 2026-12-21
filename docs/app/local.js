@@ -24,14 +24,18 @@ function metadata(me, tip) {
   return utf(JSON.stringify(h))
 }
 export class SnapshotLimit extends Error {}
-export async function snapshot(me, net, state = {}) {
-  const tip = net.tip
-  if (!tip) throw Error('There is no network to save yet.')
+export function snapshotBytes(net, state = {}) {
   const raw = utf(JSON.stringify({ ...state, events: Array.from(net.events.values(), wireOf) }))
   if (raw.length > maxBundleBytes)
     throw new SnapshotLimit(
       'This browser network has reached the 24 MiB pilot limit. Back up your profile and check Storage and backups.',
     )
+  return raw
+}
+export async function snapshot(me, net, state = {}) {
+  const tip = net.tip
+  if (!tip) throw Error('There is no network to save yet.')
+  const raw = snapshotBytes(net, state)
   const iv = random(12),
     salt = random(16)
   const data = await crypto.subtle.encrypt(
