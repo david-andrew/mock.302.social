@@ -43,7 +43,7 @@ function choose(a, m, id) {
   if (!s.net.people.has(id))
     throw Error('Their profile is missing. Exchange an update or check your shared relay.')
   if (s.net.blocked(me, id)) throw Error('This link is blocked or unavailable.')
-  if (m.id && id !== m.id)
+  if ((m.id && id !== m.id) || (m.expected && id !== m.expected))
     throw Error('You’re already reviewing someone else. Close this window to start again.')
   if (m.id === id) return
   m.id = id
@@ -74,7 +74,7 @@ async function receive(a, m, data) {
   if (m.working) return
   m.working = true
   try {
-    const result = await a.s.receive(data, m.kind === 'link' ? m.id : undefined)
+    const result = await a.s.receive(data, m.kind === 'link' ? (m.id ?? m.expected) : undefined)
     if (a.modal !== m) return
     if (m.kind === 'link') choose(a, m, result.sender)
     else {

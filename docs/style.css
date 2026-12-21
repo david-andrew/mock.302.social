@@ -1998,6 +1998,14 @@ button:disabled {
 .incomingMeeting .text {
   justify-self: start;
 }
+.offlineSteps {
+  margin: 0;
+  padding-inline-start: 1.4em;
+  display: grid;
+  gap: 10px;
+}
+.offlineSteps li::marker { color: var(--green); font-weight: 700; }
+.offlineSteps li { padding-inline-start: 5px; color: #505e57; }
 @media (max-width: 720px) {
   .welcomeHero:has(.incomingMeeting) img { display: none; }
   .welcomeHero .incomingMeeting .text { justify-self: center; }

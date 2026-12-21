@@ -234,6 +234,7 @@ export function settings(a) {
     links.append(
       ...(s.restoring ? [btn('Finish restoring', () => a.show('recovery'), '', 'History')] : []),
       btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
+      btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
       ...(!s.frozen ? [btn('Live sharing', () => a.show('live'), '', 'Radio')] : []),
       btn('Back up profile', () => a.show('backup'), '', 'Download'),
       btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),

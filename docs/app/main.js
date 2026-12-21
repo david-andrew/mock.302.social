@@ -65,6 +65,7 @@ import { inbox, chat, newGroup, letterView } from './talk.js'
 import { devices, addDevice, sendDevice, receiveDevice, removeDevice } from './devices.js'
 import { audience, deviceWords, lostDevice, replacement } from './audience.js'
 import { readInvitation } from '../protocol/encounter.js'
+import { offline, prepareOffline } from './offline.js'
 
 const nav = [
   ['Home', 'House'],
@@ -97,6 +98,7 @@ const modalViews = {
   lostDevice,
   replacement,
   storage,
+  offline,
   addDevice,
   sendDevice,
   receiveDevice,
@@ -697,10 +699,7 @@ async function boot() {
   } else welcome()
   window.addEventListener('hashchange', () => void visitLink())
   await visitLink(meeting)
-  if ('serviceWorker' in navigator)
-    navigator.serviceWorker
-      .register('./sw.js')
-      .catch(() => toast('Offline reading isn’t available in this browser.'))
+  prepareOffline()
 }
 boot().catch((e) => {
   const where = document.querySelector('main') || root

@@ -31,7 +31,6 @@ import {
   label,
   errorText,
   copyText,
-  link,
   icon,
   strong,
 } from './dom.js'
@@ -49,6 +48,7 @@ const descriptions = {
 function reset(a, m, offline = false) {
   m.dispose?.()
   m.keep = m.dispose = m.encounter = undefined
+  if (offline && m.guest) m.expected = m.guest.slot
   delete m.guest
   m.offline = offline
   a.renderModal()
@@ -142,7 +142,18 @@ export function linkChoice(a, m, signal) {
     fine(
       'Only confirm someone you’ve actually met. A link can’t prove a person is honest or has only one profile.',
     ),
-    link('guide.html#links', 'How to link up'),
+    btn(
+      'Get ready to meet offline',
+      () =>
+        a.show('offline', {
+          resume: () => {
+            a.back()
+            reset(a, m, true)
+          },
+        }),
+      'text',
+      'WifiOff',
+    ),
   )
 }
 
