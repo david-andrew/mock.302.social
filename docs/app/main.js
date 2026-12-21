@@ -25,7 +25,7 @@ import { recovery, checkBackup } from './recovery.js'
 import { delivery, inboxFile } from './carrier.js'
 import { stored } from './store.js'
 import { storage, capacityNotice } from './storage.js'
-import { serviceNotice, serviceStatus, updateService } from './service-status.js'
+import { serviceNotice, serviceStatus, updateService, compareHistory } from './service-status.js'
 import { Live } from './live.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
@@ -108,6 +108,7 @@ const modalViews = {
   replacement,
   storage,
   serviceStatus,
+  compareHistory,
   chatAlerts,
   offline,
   addDevice,
@@ -295,6 +296,7 @@ class App {
           'settings',
           'storage',
           'serviceStatus',
+          'compareHistory',
           'chatAlerts',
           'devices',
           'audience',
@@ -835,8 +837,11 @@ async function boot() {
     )
       return
     if (!current || current.s.closed) requestedInbox = true
-    else if (current.modal) toast('New activity in Messages. Your current screen is still open.')
-    else if (!current.s.frozen) current.go('Messages')
+    else {
+      current.s.stream?.wake?.()
+      if (current.modal) toast('New activity in Messages. Your current screen is still open.')
+      else if (!current.s.frozen) current.go('Messages')
+    }
   })
   const v = await stored()
   if (v) {

@@ -86,9 +86,15 @@ export function comparison(
   print,
   state,
   signal,
-  { personal = false, device = false, ready = () => {} } = {},
+  { personal = false, device = false, history = false, ready = () => {} } = {},
 ) {
-  const label = device ? 'Device words' : personal ? 'Personal words' : 'Compare together'
+  const label = history
+    ? 'History check'
+    : device
+      ? 'Device words'
+      : personal
+        ? 'Personal words'
+        : 'Compare together'
   const select = h(
     'select',
     { 'aria-label': label + ' language' },

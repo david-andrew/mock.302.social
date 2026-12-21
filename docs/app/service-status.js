@@ -17,6 +17,9 @@ import {
   toast,
 } from './dom.js'
 import { relayUsage } from './storage.js'
+import { comparison } from './compare.js'
+import { fingerprint } from '../protocol/words.js'
+import { decode } from '../protocol/events.js'
 
 const effects = {
   normal: ['Working normally', 'The service isn’t reporting any delays.'],
@@ -292,11 +295,16 @@ function help(a, m, signal, x) {
 export function serviceStatus(a, m, signal) {
   const { s } = a
   const x = situation(s)
+  const compare =
+    s.restricted &&
+    s.net.tip &&
+    btn('Compare saved history', () => a.show('compareHistory'), 'text', 'ShieldCheck')
   m.keep = () => m.saving
   if (!x)
     return stack(
       title('Service status'),
       p('No current report. Ask the person who invited you if you need help.'),
+      compare,
       btn('Check for updates', () => s.refresh(), 'secondary', 'RefreshCw'),
     )
   const reason = reasons[x.reason]
@@ -361,10 +369,50 @@ export function serviceStatus(a, m, signal) {
         ),
       ),
     x.offline && btn('Try again', () => s.refresh(), 'secondary', 'RefreshCw'),
+    compare,
     fine(
       'Reported by ',
       h('bdi', { dir: 'ltr', class: 'selectable' }, s.base),
       '. Check with someone you know before sharing private information.',
+    ),
+  )
+}
+export function compareHistory(a, m, signal) {
+  const { s } = a
+  const titleNode = title('Compare saved history')
+  const position = s.prefs.transport.get('relayPosition')
+  // People can join a service after their device made its own profile first.
+  // Only the service's order of the same verified events matches its backup.
+  const tip = position?.tip ?? s.net.tip
+  if (
+    !s.restricted ||
+    !tip ||
+    (position && (position.source !== s.base || position.local !== s.net.tip))
+  )
+    return stack(titleNode, p('Check your service and saved history before comparing.'))
+  return stack(
+    titleNode,
+    p(
+      'Use this check with someone restoring your group’s service. Confirm the address and number of saved changes first.',
+    ),
+    note(
+      h('bdi', { dir: 'ltr', class: 'selectable' }, s.base),
+      p(
+        strong(
+          s.net.events.size.toLocaleString() +
+            ' signed ' +
+            (s.net.events.size === 1 ? 'change' : 'changes'),
+        ),
+      ),
+    ),
+    s.offline &&
+      fine('This is the last copy on this device. Ask everyone if there have been later changes.'),
+    comparison(fingerprint(decode(tip)), (m.history ??= {}), signal, { history: true }),
+    p(
+      'Give the volunteer only these public words. Never share a passphrase, invitation or profile backup.',
+    ),
+    fine(
+      'If the words match, the two copies agree on signed history. Check for newer changes and removed devices with the group before anyone reconnects.',
     ),
   )
 }

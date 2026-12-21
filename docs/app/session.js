@@ -577,6 +577,31 @@ export class Session {
         this.stream = this.access.watch(changed, paused, () =>
           this.notify({ serviceChanged: true }),
         )
+        // A sleeping phone may still have an apparently healthy connection
+        // to its old network. Get a new count without replacing the screen.
+        this.waking = new AbortController()
+        const options = { signal: this.waking.signal }
+        let hiddenAt = document.hidden ? Date.now() : null
+        const wake = () => this.stream.wake()
+        window.addEventListener('online', wake, options)
+        window.addEventListener(
+          'pageshow',
+          (e) => {
+            if (e.persisted) wake()
+          },
+          options,
+        )
+        document.addEventListener(
+          'visibilitychange',
+          () => {
+            if (document.hidden) hiddenAt = Date.now()
+            else {
+              if (this.offline || (hiddenAt !== null && Date.now() - hiddenAt >= 15000)) wake()
+              hiddenAt = null
+            }
+          },
+          options,
+        )
       } else {
         this.stream = new EventSource(this.base + '/v1/updates')
         this.stream.onmessage = (e) => changed(Number(e.data))
@@ -586,6 +611,7 @@ export class Session {
   }
   close() {
     this.closed = true
+    this.waking?.abort()
     this.stream?.close()
     this.serviceAccess?.close()
     this.channel?.close()
