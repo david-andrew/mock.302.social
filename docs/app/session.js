@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { verify, identity, encrypt } from '../protocol/events.js'
+import { id } from '../protocol/fields.js'
+import { Network, sync } from '../protocol/network.js'
+import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
+import { parseJson, readBounded } from '../protocol/codec.js'
+import { example } from './demo.js'
+import { protect, unlock, backup, enablePasskey } from './vault.js'
+import { openSnapshot, snapshot } from './local.js'
+import { stored, create, replace } from './store.js'
+
+export function relayOrigin(address) {
+  if (!address) return ''
+  const u = new URL(address)
+  const local = u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)
+  if (
+    (u.protocol !== 'https:' && !local) ||
+    u.username ||
+    u.password ||
+    u.search ||
+    u.hash ||
+    u.pathname !== '/'
+  )
+    throw Error('Enter a relay such as https://relay.example.org with no path or login.')
+  return u.origin
+}
+
+function personal(state = {}) {
+  const list = (key) => new Set(Array.isArray(state[key]) ? state[key].filter(id) : [])
+  return {
+    saved: list('saved'),
+    following: list('following'),
+    drafts: new Map(state.drafts ?? []),
+    read: new Map(state.read ?? []),
+    muted: list('muted'),
+    hidden: list('hidden'),
+    cards: new Map(state.cards ?? []),
+    live: state.live === true,
+  }
+}
+
+export class Session {
+  net = new Network()
+  listeners = new Set()
+  queue = Promise.resolve()
+  offline = false
+  closed = false
+  constructor(me, vault) {
+    this.me = me
+    this.vault = vault
+    this.prefs = personal()
+  }
+  get browser() {
+    return !!this.vault?.browser
+  }
+  get base() {
+    return this.vault?.relay ?? ''
+  }
+  get frozen() {
+    return this.net.forks.has(this.me.id)
+  }
+  get saved() {
+    return this.prefs.saved
+  }
+  get following() {
+    return this.prefs.following
+  }
+  get user() {
+    return this.me.id
+  }
+  get paths() {
+    return this.net.paths(this.user)
+  }
+  canTalk(id) {
+    return !this.offline && !this.frozen && this.net.canMessage(this.user, id)
+  }
+  person(id) {
+    return this.net.people.get(id) ?? this.prefs.cards.get(id)?.profile
+  }
+  serialize(work) {
+    const run = () => {
+      if (this.closed) throw Error('This tab is locked.')
+      return work()
+    }
+    const job = this.queue.then(run, run)
+    this.queue = job.catch(() => {})
+    return job
+  }
+  notify() {
+    for (const fn of this.listeners) fn()
+  }
+  subscribe(fn) {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+  state(prefs = this.prefs) {
+    const output = {}
+    for (const [key, value] of Object.entries(prefs))
+      output[key] = typeof value === 'boolean' ? value : [...value]
+    return output
+  }
+  async persist(net, prefs = this.prefs) {
+    if (this.closed) throw Error('This tab is locked.')
+    if (!this.demo) {
+      const history = await snapshot(this.me, net, this.state(prefs))
+      const next = { ...this.vault, history }
+      if (this.fresh) {
+        this.vault = await create(next)
+        this.fresh = false
+      } else this.vault = await replace(this.vault, next)
+      this.channel?.postMessage('changed')
+    }
+    if (this.net !== net) this.net.replace(net)
+    this.prefs = prefs
+    this.notify()
+  }
+  changePreferences(change) {
+    return this.serialize(async () => {
+      await this.readDevice()
+      const prefs = personal(this.state())
+      await change(prefs)
+      await this.persist(this.net, prefs)
+    })
+  }
+  toggle(key, id) {
+    return this.changePreferences((prefs) => {
+      const set = prefs[key]
+      if (set.has(id)) set.delete(id)
+      else {
+        if (
+          key === 'following' &&
+          (id === this.user || !this.person(id) || this.net.blocked(this.user, id))
+        )
+          throw Error('Choose an available person to follow.')
+        set.add(id)
+      }
+    })
+  }
+  async readDevice() {
+    if (this.demo || this.fresh) return
+    const latest = await stored()
+    if (!latest || latest.id !== this.me.id)
+      throw Error('This profile was removed on another tab. Reload this page.')
+    if (latest.history?.iv !== this.vault.history?.iv) {
+      const { net, state } = await openSnapshot(this.me, latest.history)
+      this.net.replace(net)
+      this.prefs = personal(state)
+      this.vault = latest
+      this.notify()
+    } else this.vault = latest
+  }
+  async load() {
+    await this.readDevice()
+    if (!this.browser && !this.demo) {
+      const next = this.net.copy()
+      try {
+        await sync(next, this.base, next.events.size)
+      } catch (error) {
+        this.offline = true
+        this.notify()
+        throw error
+      }
+      const notify = this.offline
+      this.offline = false
+      // On creation, install profile and history only after the signed profile comes back.
+      if (next.tip !== this.net.tip && (!this.fresh || next.people.has(this.user)))
+        await this.persist(next)
+      else if (this.fresh) this.net.replace(next)
+      else if (notify) this.notify()
+    }
+  }
+  refresh() {
+    return this.serialize(() => this.load())
+  }
+  watch() {
+    if (this.demo) return
+    const channel = (this.channel = globalThis.BroadcastChannel
+      ? new BroadcastChannel('302-device')
+      : null)
+    if (channel)
+      channel.onmessage = (event) => {
+        if (event.data === 'lock') {
+          this.closed = true
+          location.reload()
+          return
+        }
+        void this.serialize(() => this.readDevice()).catch(() => {
+          this.offline = true
+          this.notify()
+        })
+      }
+    if (!this.browser) {
+      this.stream = new EventSource(this.base + '/v1/updates')
+      this.stream.onmessage = (e) => {
+        if (this.offline || Number(e.data) !== this.net.events.size)
+          void this.refresh().catch(() => {})
+      }
+      this.stream.onerror = () => {
+        this.offline = true
+        this.notify()
+      }
+    }
+  }
+  close() {
+    this.closed = true
+    this.stream?.close()
+    this.channel?.close()
+    this.listeners.clear()
+  }
+  async post(wire) {
+    const response = await fetch(this.base + '/v1/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(wire),
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(15000),
+    })
+    const receipt = parseJson(await readBounded(response.body, 4096), 4096)
+    if (!response.ok)
+      throw Error(
+        typeof receipt.error === 'string'
+          ? receipt.error.slice(0, 200)
+          : 'Couldn’t send this. Please try again.',
+      )
+    const event = await verify(wire)
+    await this.load()
+    if (receipt.id !== event.id || !this.net.events.has(event.id))
+      throw Error('Couldn’t confirm delivery. Check for updates before retrying.')
+    return event
+  }
+  send(body, as = this.me) {
+    return this.serialize(async () => {
+      await this.load()
+      const wire = await this.net.make(as, body)
+      const next = this.net.copy()
+      const event = await next.ingest(wire, true)
+      if (!this.browser && !this.demo) return this.post(wire)
+      const prefs = personal(this.state())
+      if (body.type === 'cut' && body.block) {
+        prefs.following.delete(body.to)
+        prefs.cards.delete(body.to)
+      }
+      await this.persist(next, prefs)
+      return event
+    })
+  }
+  async message(to, text) {
+    if (!this.canTalk(to)) throw Error('You both need a current link or path to talk.')
+    return this.send(await encrypt(this.me, to, this.net.people.get(to).box, text))
+  }
+  meet(to, as = this.me) {
+    return this.send({ type: 'meet', to, epoch: this.net.epoch(as.id, to) }, as)
+  }
+  async backup() {
+    if (!this.vault) throw Error('No personal profile to back up.')
+    await this.serialize(() => this.readDevice())
+    backup(this.vault, this.vault.history)
+  }
+  async usePasskey() {
+    const prior = this.vault
+    const next = await enablePasskey(this.me, this.person(this.user).name, prior)
+    this.vault = await replace(prior, next)
+    this.notify()
+  }
+  packet() {
+    return pack(this.net, this.me)
+  }
+  async receive(input, expected) {
+    if (!this.browser) throw Error('This profile gets updates from its relay.')
+    const remote = typeof input === 'string' ? await readTransferText(input) : await unpack(input)
+    return this.merge(remote, expected)
+  }
+  merge(remote, expected) {
+    return this.serialize(async () => {
+      await this.readDevice()
+      const { sender } = remote
+      if (sender === this.user) throw Error('This is your own code. Use the other person’s update.')
+      if (expected && sender !== expected) throw Error('This update is from a different person.')
+      if (this.net.blocked(this.user, sender))
+        throw Error('This profile is blocked or unavailable.')
+      const { next, records } = await merge(this.net, remote.net)
+      if (records.length) await this.persist(next)
+      return { sender, count: records.length }
+    })
+  }
+  static async sample() {
+    const demo = await example()
+    const s = new Session(demo.me)
+    s.demo = demo
+    s.net = demo.net
+    s.prefs.following = new Set([1, 3, 6].map((i) => demo.keys[i].id))
+    return s
+  }
+  static async create(name, password, address = '') {
+    if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
+    const relay = relayOrigin(address)
+    const me = await identity()
+    const protectedKeys = await protect(me, password)
+    const s = new Session(me, { ...protectedKeys, browser: !relay, relay })
+    s.fresh = true
+    await s.send({ type: 'profile', kind: 'person', name, box: me.box, bio: '' })
+    return s
+  }
+  static async resume(v, password, restore = false) {
+    const me = await unlock(v, password)
+    const s = new Session(me, v)
+    if (v.history) {
+      const { net, state } = await openSnapshot(me, v.history)
+      s.net = net
+      s.prefs = personal(state)
+      if (restore) {
+        s.prefs.live = false
+        s.fresh = true
+        await s.persist(net)
+      }
+    } else if (restore || v.browser) throw Error('This file needs a copy of your network history.')
+    if (!s.browser) {
+      if (v.relay) relayOrigin(v.relay)
+      try {
+        await s.refresh()
+      } catch (error) {
+        if (!v.history) throw error
+      }
+    }
+    if (s.net.people.get(me.id)?.box !== me.box)
+      throw Error('This network doesn’t know your profile yet. Try the site where you created it.')
+    return s
+  }
+}

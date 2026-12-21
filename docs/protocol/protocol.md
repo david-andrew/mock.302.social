@@ -1,0 +1,107 @@
+# 🖖 Local Link Attestation Protocol (LLAP)
+
+Draft 1. This document specifies the experimental interoperability profile used by the reference relay. It has no registry of people, global trust score or privileged root.
+
+## Link ceremony
+
+1. Create independent Ed25519 signing and X25519 message key pairs locally. Publish a signed profile. The ID is the raw 32-byte signing public key in canonical unpadded base64url. The profile binds that ID to the raw message public key, which is immutable.
+2. Show a QR encoding the ASCII string `llap:1:` followed by the full ID. Display the first 10 bytes of SHA-256 over the UTF-8 string `llap.meet.v1/` followed by that ID as 20 uppercase hex digits grouped in fours. A manual lookup must resolve exactly one profile. Ignore spaces and hyphens in input. Reject self-links.
+3. Compare those digits on both screens. Check the person is present, ask whether this is their current device, and explicitly confirm. Never auto-confirm an incoming request. The code identifies a key. It is public, reusable and does not prove proximity.
+4. Each party publishes a meet naming the other. Either may go first. The epoch is the sorted list of the latest cut event ID in each direction, omitting absent directions. A half-link grants no rights. When matching statements in both directions are less than 600,000 ms apart, consume them, add the edge and mark the later time as last confirmed. A new pair refreshes it. A partial refresh leaves the existing edge alone.
+5. Either party can publish a cut. Remove the edge, discard pending confirmations and advance the epoch. A block also prevents new meets until the blocking party sends a non-blocking cut. Unblocking never restores an old link. Reports and blocks are public. Unlinking may leave alternate paths.
+
+Relays reject new meets older than ten minutes. Events over two minutes in the future fail validation. Historical replay compares signed times. A signer can lie about time. A remote ceremony, shared code, coerced signature, dishonest introducer or copied key can defeat the social check. Check both devices again after loss or a suspicious change.
+
+## Wire format
+
+Send a single UTF-8 JSON object with exactly the following fields. All IDs, public keys, hashes, IVs, signatures and ciphertexts use unpadded base64url unless specified otherwise.
+
+| Field | Meaning |
+| --- | --- |
+| v | Integer 1 |
+| author | Signing public key |
+| prev | Author's last accepted event ID, or null for their first profile |
+| time | Nonnegative safe integer, milliseconds since Unix epoch |
+| body | One strict object from the table below |
+| sig | 64-byte Ed25519 signature |
+
+Canonicalize recursively. Sort object keys in ascending UTF-16 code unit order. Use JSON.stringify escaping and number spelling. Preserve array order. No whitespace. Do not normalize strings. Version 1 allows only fixed ASCII field names, integers, strings, booleans, null and the specified array. Extension data is an opaque string. Reject extra fields, lone UTF-16 surrogates in signed text and negative zero. Reject duplicate keys, including keys spelled with JSON escapes. The relay and transfer reader reject malformed UTF-8 and nesting beyond twelve levels.
+
+Sign the bytes of the ASCII prefix `llap.event.v1` plus one LF byte followed by the canonical UTF-8 object without sig. The event ID is SHA-256 of the canonical signed wire object including sig. Never include the computed ID in the wire object. Verify signatures and all transitions on the reading client as well as the relay. The [signed examples](vectors.json) are public test records with no private material.
+
+Fields below are required unless marked optional. Text lengths count UTF-16 code units. Targets are profile IDs and cannot be the author. Parent values are event IDs. The first accepted profile establishes an author. An exact duplicate event is a no-op. Each other event must extend that author's current tip.
+
+| body.type | Other fields | Semantics |
+| --- | --- | --- |
+| profile | name 1–48, bio 0–240, box, kind | The only kind is person. Early records omit kind and mean person. No organization accounts. This self-declaration cannot prove who controls the key. Latest name and biography, same X25519 key |
+| meet | to, epoch array of 0–2 IDs | Attest in either order |
+| cut | to, block boolean | Unlink and set own block state |
+| report | to, reason | Suspected bot, Spam, Harassment, Impersonation, or null to withdraw. One current report per author/subject. Require a path for new reports |
+| app | namespace, data 1–4096 | Namespace matches `^[a-z][a-z0-9.-]{1,79}$`. Parse only recognized schemas and never execute downloaded code |
+| dm | to, iv, cipher | Require current reachability in both directions. Reject reused IV for this sender and recipient |
+| post | text 1–4000, topic 0–40, place 0–80, optional image and alt | Optional JPEG data URL ≤420,000 characters. Alt text ≤200 |
+| reply | parent, text 1–2000 | All ancestors must be visible and mutually reachable |
+| vote | parent, value | Replace previous vote with −1, 0 or 1 on an available post or reply |
+| remove | parent | Original author marks a post or reply as hidden. It remains in history |
+
+Social records are a reference application vocabulary. A graph-only client must still verify, advance and retain author heads for all event types. A signed extension namespace does not authenticate a publisher as an official representative of a domain.
+
+## Transport
+
+* GET /v1/events?after=0 returns {events, next, more, previous, tip}. Use the returned integer next with the same relay only. Repeat while more is true. Replay entries in order. Keep cursors synchronized with validated state. Start at zero with a new client. A page holds at most 100 events. Start with a null checkpoint. To extend it compute base64url(SHA-256(UTF-8(“llap.log.v1” + LF + prior + LF + event ID))), substituting an empty string for null prior. The previous and tip fields must match the local checkpoint before and after this page. A mismatch indicates an inconsistent prefix and requires review. This is a local consistency check, not an attestation of completeness. The reader validates a whole refresh before replacing its view. The reference reader caps each response at 1,600,000 bytes and each refresh at 25,000 records.
+* POST /v1/events accepts one wire object as application/json up to 500 KiB and returns {id}. A 400 indicates invalid input or incompatible state. Refresh and review the action before re-signing. The reference rate limit is 90 submissions per remote IP per minute. A 429 means retry later. A 409 is a stale author tip. A 413 means the request was too large. A 415 means the media type or content encoding was unsupported. A 503 means a write failed or the relay was busy. New events reach memory and subscribers only after durable storage succeeds.
+* GET /v1/updates is an event stream carrying the current log size as decimal text. Treat it as a hint and fetch the missing signed events. No bearer tokens are required.
+* Configured repeaters pull, verify and deduplicate. A relay may withhold records, serve conflicting views or fall behind. Replicas may order different authors differently. Recheck merges, revocations and conflicting keys as specified below. Use one writer per profile, choose relay peers deliberately, and verify against more than one source for important decisions.
+* Signed bytes may be carried by other transports, but a receiver still needs history and current policy checks. This implementation ships HTTP and server-sent events. An SMS address is neither a credential nor evidence of a path.
+
+## View and reporting policy
+
+Run breadth-first search from the viewer, excluding anyone who blocks them or whom they block. A mutual edge counts once. A DM is admitted only when both searches succeed. A client must also filter old conversations against the current view. Copies already delivered are beyond recall.
+
+To assess a report, remove the subject and search again. Include only reporters reachable in the original view. Give zero weight to reporters reachable only through the subject. Give the viewer and direct links weight 1, two hops 1/2, three 1/4 and so on. Group by first step on the selected shortest path, count only the maximum in each group and sum the maxima. Equal-distance paths follow ascending ASCII key order at each branch. The score is a review aid. It is neither a probability nor proof of independent witnesses. Branches can rejoin, honest groups can share a bridge and cooperating accounts can create multiple paths. Silence carries no positive vote.
+
+Remove one intermediary at a time to identify accounts on every path to a subject. Ask about fragile links and offer rechecks. The social client suggests a check after 90 days. No expiry, automatic guilt or transitive punishment follows. A forged accusation can itself be abuse.
+
+## Message protection
+
+Apply X25519 using the sender and receiver message keys. Derive an AES-256-GCM key with HKDF-SHA-256, 32 zero salt bytes and UTF-8 info `llap.dm.v1/AUTHOR/RECIPIENT` with the two literal IDs substituted. Use a fresh random 12-byte IV, UTF-8 plaintext, no extra authenticated data, and append the 16-byte tag to the ciphertext. Sign the enclosing event as usual. Browser and Node use Web Crypto. See [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748), [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) and [AES-GCM parameters](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams).
+
+This pilot uses static message keys. It lacks forward secrecy, post-compromise recovery, key rotation and metadata hiding. A stolen key or malicious web client may expose past messages and enable impersonation. Serve a trusted client over HTTPS. A compromised device calls for a new profile and fresh links. A backup restores the same authority and does not revoke the original.
+
+## Third-party check
+
+A relying service keeps a single-use request {v:1, origin, nonce, until} in its own session. Use a canonical HTTPS origin, 32 random bytes for nonce and a five-minute deadline. After explicit consent, sign `llap.membership.v1`, LF and canonical {request,id}. Return {request,id,sig} privately. The service checks the original request, expiration, signature and single-use state, then queries its own fresh graph from its chosen root. Never trust a claimant-supplied path. The copied origin string alone cannot establish who requested the signature.
+
+## Boundaries
+
+The append-only log is public. Membership, revocations, all historical profile versions, reports, interactions, timestamps and ciphertext are enumerable even across disconnected components. The network filter is an application policy. A custom client can read public posts directly. Anyone can model arbitrary bytes as data outside the DM feature. No protocol can force unrelated services to obey its rules.
+
+The reference implementation materializes the full log in memory on each client and server. It is a small-network experiment. Do not accept untrusted public traffic before addressing storage exhaustion, moderation, history privacy, response limits, peer equivocation, key recovery, denial of service and independent implementation review. [Douceur's Sybil attack analysis](https://www.microsoft.com/en-us/research/publication/the-sybil-attack/) explains why multiple keys alone cannot establish distinct people.
+
+
+## Browser transfers and replica reconciliation
+
+An LLAP transfer is a JSON object with a signed header and records. All keys below are top-level.
+
+| Key | Value |
+| --- | --- |
+| format | llap/1 |
+| sender | A signing public key with a profile in this transfer |
+| tip | Digest of the complete ordered history as defined under Transport |
+| records | Number of events, 1–25,000 |
+| signature | Ed25519 over UTF-8 of `llap.transfer.v1`, LF and the canonical object containing only the four header fields above |
+| events | Array of signed wire objects in the order of the sender's log |
+
+Files carry plain JSON. Text and QR transfers use `llap:transfer:1:` followed by base64url of gzipped UTF-8 JSON. The reader caps inflated transfers at 24 MiB. Transfer only to people who should receive a copy of the entire public log, including past records and encrypted message envelopes. Private identity keys never belong in a transfer. A signature authenticates the sending key's snapshot. It does not establish that the snapshot is recent, complete, or true.
+
+Validate the container signature and record count. Independently verify and replay every event into a fresh graph. Reject missing ancestors, duplicate records, wrong senders, altered tips and unsupported formats. Merge only missing records in the order supplied into a staged copy. Keep local records the other party lacks. A failed import must leave the previous view intact. Use a conditional durable write against the previous local tip before publishing the new view. Relay pulls also stage the complete batch before a single SQLite transaction.
+
+Fresh submissions use `Network.ingest(wire, true)`. `Network.replay` is for historical streams. Both verify the same signatures. Replication can encounter an interaction that no longer has a path, a removed parent, or an older meeting after a cut. Preserve the signed bytes to continue that author's chain and mark the record archived. Do not deliver archived messages or show archived content. Applications iterate `activeEvents()` and still check current paths. Concurrent interactions may be hidden on one replica. History preservation does not imply identical content delivery.
+
+Within one pair and cut epoch, process confirmations in ascending order by signed time then ASCII event ID. A new statement replaces the same side's unmatched half. Consume both sides once when their times differ by less than ten minutes. Clear the pending halves and check-in history when either side cuts. Two valid signatures by the same author over different successors of a known predecessor, including two genesis profiles, are evidence of a fork. On historic import, quarantine that author, retain the evidence and stop trusting or routing through that key. Do not choose the newest timestamp to resolve it. A stale online submission returns 409 instead of publishing a fork. Never let a record referring to another user's predecessor suspend that other user.
+
+## Permission to use the specification
+
+The LLAP specification and accompanying public test vectors are dedicated to the public domain under [CC0 1.0 Universal](CC0-1.0.txt). You can write an independent implementation, translate these documents and use the fixtures without obtaining permission. CC0 includes a fallback license where the waiver is ineffective. It does not grant patent or trademark rights.
+
+The reference software has its own [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). The conformance tests are software. The public example data they consume is CC0.

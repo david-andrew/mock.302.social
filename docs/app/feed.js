@@ -1,0 +1,595 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  h,
+  div,
+  stack,
+  row,
+  p,
+  btn,
+  tool,
+  icon,
+  input,
+  form,
+  submit,
+  label,
+  area,
+  title,
+  sub,
+  face,
+  person,
+  age,
+  note,
+  warn,
+  empty,
+  fine,
+  fileButton,
+  toast,
+  download,
+  link,
+} from './dom.js'
+
+const follow = (a, id) =>
+  btn(
+    a.s.following.has(id) ? 'Following' : 'Follow',
+    () => a.s.toggle('following', id),
+    'secondary compact',
+    a.s.following.has(id) ? 'Check' : 'Plus',
+  )
+export function topics(a) {
+  const counts = new Map()
+  const symbols = {
+    Outdoors: 'Mountain',
+    Community: 'Wrench',
+    Cycling: 'Bike',
+    Coffee: 'Coffee',
+    Books: 'BookOpen',
+    Photography: 'Aperture',
+  }
+  for (const {
+    body: { topic },
+  } of a.v.feed())
+    if (topic) counts.set(topic, (counts.get(topic) || 0) + 1)
+  const choices = [...counts].sort((x, y) => y[1] - x[1]).slice(0, 5)
+  return div(
+    'panel topics',
+    sub('In your network'),
+    choices.length
+      ? choices.map(([topic, count]) =>
+          btn(
+            [
+              h('span', null, icon(Object.hasOwn(symbols, topic) ? symbols[topic] : 'Hash'), topic),
+              fine(count + (count === 1 ? ' post' : ' posts')),
+            ],
+            () => a.search('#' + topic),
+          ),
+        )
+      : p('Topics appear here as people post.'),
+  )
+}
+export function feed(a) {
+  const { s, query: q } = a
+  const saved = a.page === 'Saved'
+  const tab = saved ? 'Saved' : q ? 'Search' : a.tab
+  const items = a.v.feed(tab, q)
+  const result = div('feed')
+  const heading = q ? 'Search results' : saved ? 'Saved posts' : 'Your feed'
+  const sort = btn(
+    a.latestFirst ? 'Latest' : 'Oldest',
+    () => {
+      a.latestFirst = !a.latestFirst
+      a.offset = 0
+      a.render()
+    },
+    'sort',
+    'ArrowUpDown',
+    { 'aria-label': 'Change order, ' + (a.latestFirst ? 'latest first' : 'oldest first') },
+  )
+  result.append(div('feedHead', h('h1', null, heading), sort))
+  if (q)
+    result.append(
+      btn([q, icon('X')], () => a.search(''), 'secondary compact clearQuery', null, {
+        'aria-label': 'Clear search',
+      }),
+    )
+  if (!q && !saved) {
+    result.append(
+      div(
+        'panel composer',
+        face(s, a.me, 42),
+        btn('What’s on your mind?', () => a.show('write')),
+        tool('Add a photo', 'Image', () => a.show('write', { photo: true })),
+        tool('Add a place', 'MapPin', () => a.show('write', { place: true })),
+      ),
+      div(
+        'tabs',
+        ...['Network', 'Following'].map((t) =>
+          btn(
+            t === 'Network' ? 'My network' : t,
+            () => a.go('Home', t),
+            a.tab === t ? 'selected' : '',
+            null,
+            { 'aria-pressed': String(a.tab === t) },
+          ),
+        ),
+        btn(
+          'Find people',
+          () => a.go('My network', 'Discover'),
+          'push discoverPeople',
+          'UserRoundPlus',
+        ),
+      ),
+    )
+  }
+  if (q) {
+    const found = [...s.net.people.keys()].filter(
+      (id) => a.v.readable(id) && s.person(id).name.toLowerCase().includes(q.trim().toLowerCase()),
+    )
+    if (found.length)
+      result.append(
+        div('panel stack', sub('People'), ...found.slice(0, 5).map((id) => person(a, id))),
+      )
+    result.append(
+      btn(
+        'Look outside your network',
+        () => {
+          a.peopleQuery = q
+          a.go('My network', 'Discover')
+        },
+        'text extraSearch',
+        'Search',
+      ),
+    )
+  }
+  if (tab === 'Following')
+    result.append(
+      div(
+        'footnote',
+        icon('Info'),
+        'Only the people you follow appear here. People outside your network can’t contact you.',
+      ),
+    )
+  if (!items.length) {
+    const fresh = !saved && !q && tab === 'Network'
+    result.append(
+      empty(
+        saved ? 'Bookmark' : fresh ? 'UsersRound' : 'Search',
+        saved
+          ? 'No saved posts yet'
+          : q
+            ? 'No matching posts'
+            : fresh
+              ? 'This is the start of your feed'
+              : 'Who would you like to read?',
+        saved
+          ? 'Use the bookmark on a post to keep it here.'
+          : q
+            ? 'Try a different topic, person or place.'
+            : fresh
+              ? 'Meet a friend, link up and share your first note. Posts appear when you exchange updates.'
+              : 'Follow someone from your network or find an outside writer.',
+        !saved &&
+          !q &&
+          btn(
+            fresh ? 'Link up' : 'Find people',
+            () => (fresh ? a.show('link') : a.go('My network', 'Discover')),
+            'primary',
+            fresh ? 'QrCode' : 'Search',
+          ),
+      ),
+    )
+    return result
+  }
+  if (!a.latestFirst) items.reverse()
+  const perPage = 6
+  a.offset = Math.min(a.offset, Math.floor((items.length - 1) / perPage) * perPage)
+  const step = (by) => {
+    a.offset += by
+    a.render()
+    window.scrollTo(0, 0)
+    a.main.focus({ preventScroll: true })
+  }
+  result.append(...items.slice(a.offset, a.offset + perPage).map((e) => post(a, e)))
+  result.append(
+    div(
+      'pager',
+      a.offset > 0 && btn('Previous', () => step(-perPage), 'secondary', 'ChevronLeft'),
+      a.offset + perPage < items.length
+        ? btn(
+            a.latestFirst ? 'Older posts' : 'Newer posts',
+            () => step(perPage),
+            'secondary',
+            'ChevronRight',
+          )
+        : fine('You’re all caught up.'),
+    ),
+  )
+  return result
+}
+
+function tag(a, body) {
+  if (!body.topic && !body.place) return null
+  return div(
+    'tags',
+    body.place && btn(body.place, () => a.search(body.place), '', 'MapPin'),
+    body.topic && btn(body.topic, () => a.search('#' + body.topic), '', 'Hash'),
+  )
+}
+function vote(a, e, value) {
+  const mine = a.s.net.votes.get(a.me + '/' + e.id) ?? 0
+  const active = mine === value
+  const name = value > 0 ? 'Upvote' : 'Downvote'
+  return btn(
+    value > 0 ? a.v.score(e.id) : null,
+    () => a.s.send({ type: 'vote', parent: e.id, value: active ? 0 : value }),
+    active ? 'liked' : '',
+    value > 0 ? 'ArrowUp' : 'ArrowDown',
+    { 'aria-label': name, title: name, 'aria-pressed': String(active) },
+  )
+}
+function byline(a, e) {
+  const show = () => a.show('profile', { id: e.author })
+  const outside = !a.v.linked(e.author)
+  const date = new Date(e.time)
+  const stamp = Number.isFinite(date.getTime())
+    ? h('time', { datetime: date.toISOString(), title: date.toLocaleString() }, age(e.time))
+    : fine('Date unavailable')
+  return div(
+    'byline',
+    btn(face(a.s, e.author, 44), show, '', '', {
+      'aria-label': 'View ' + a.s.person(e.author).name,
+    }),
+    div(
+      'bylineText',
+      row(btn(a.s.person(e.author).name, show, 'author'), h('span', null, '·'), stamp),
+      btn(
+        a.v.distance(e.author),
+        show,
+        'distance' + (outside ? ' outside' : ''),
+        outside ? 'Link2Off' : 'Link2',
+      ),
+    ),
+    outside
+      ? follow(a, e.author)
+      : tool('Post options', 'Ellipsis', () => a.show('remove', { id: e.id }), 'icon more'),
+  )
+}
+export function post(a, e, expanded = false) {
+  const { s, v } = a
+  const open = () => a.show('post', { id: e.id })
+  const outside = !v.linked(e.author)
+  const image = e.body.image || s.demo?.art.get(e.id)
+  const saved = s.saved.has(e.id)
+  const count = v.count(e)
+  const replyText = count + ' ' + (count === 1 ? 'reply' : 'replies')
+  const actions = div('postActions')
+  if (!outside && (e.author === a.me || s.canTalk(e.author))) {
+    actions.append(vote(a, e, 1), vote(a, e, -1))
+    if (!expanded)
+      actions.append(
+        btn(replyText, open, '', 'MessageCircle', { 'aria-label': 'Open ' + replyText }),
+      )
+    else actions.append(fine(replyText))
+  } else if (outside) actions.append(fine('Reading only'))
+  actions.append(
+    btn(null, () => s.toggle('saved', e.id), saved ? 'marked' : '', 'Bookmark', {
+      'aria-label': saved ? 'Remove bookmark' : 'Bookmark',
+      'aria-pressed': String(saved),
+      title: saved ? 'Remove bookmark' : 'Bookmark',
+    }),
+  )
+  return h(
+    'article',
+    { class: 'panel post' },
+    byline(a, e),
+    expanded || outside
+      ? pText(e.body.text)
+      : h('button', { class: 'postText openPost', type: 'button', onclick: open }, e.body.text),
+    image &&
+      btn(
+        h('img', { src: image, alt: e.body.alt || 'Post photo', loading: 'lazy' }),
+        () => a.show('photo', { src: image, alt: e.body.alt || 'Post photo' }),
+        'picture',
+      ),
+    tag(a, e.body),
+    actions,
+  )
+}
+const pText = (text) => h('p', { class: 'postText' }, text)
+
+function replyBox(a, m, parent) {
+  const text = area('reply', 'Write a public reply…', {
+    rows: 2,
+    required: true,
+    maxlength: 2000,
+    value: m.draft || '',
+    oninput: (e) => (m.draft = e.target.value),
+  })
+  return form(
+    async (d) => {
+      const value = d.get('reply').trim()
+      if (!value) throw Error('Write a reply first.')
+      await a.s.send({ type: 'reply', parent: parent.id, text: value })
+      m.draft = ''
+      m.reply = null
+      a.renderModal(true)
+    },
+    text,
+    row(
+      submit('Send', 'Send'),
+      parent.id !== m.id &&
+        btn(
+          'Cancel',
+          () => {
+            m.reply = null
+            m.draft = ''
+            a.renderModal(true)
+          },
+          'text',
+        ),
+    ),
+  )
+}
+export function thread(a, m) {
+  const { s, v } = a,
+    root = s.net.events.get(m.id)
+  if (!root || !v.linked(root.author) || !v.posts.includes(root))
+    return warn('This discussion is no longer available.')
+  const allowed = root.author === a.me || s.canTalk(root.author)
+  const hidden = (m.collapsed ??= new Set())
+  const sort = (items) =>
+    items
+      .slice()
+      .sort((x, y) =>
+        m.newest ? y.time - x.time : v.score(y.id) - v.score(x.id) || x.time - y.time,
+      )
+  const container = div(
+    'thread stack',
+    post(a, root, true),
+    row(
+      sub('Replies'),
+      btn(
+        m.newest ? 'Newest first' : 'Top replies',
+        () => {
+          m.newest = !m.newest
+          a.renderModal(true)
+        },
+        'text push',
+        'ArrowUpDown',
+      ),
+    ),
+    allowed && !m.reply && replyBox(a, m, root),
+  )
+  // An iterative walk keeps long discussions usable and avoids recursive rendering.
+  const queue = sort(v.children(root))
+    .reverse()
+    .map((e) => [e, 0])
+  let shown = 0
+  while (queue.length && shown++ < (m.limit ?? 40)) {
+    const [e, depth] = queue.pop(),
+      collapsed = hidden.has(e.id)
+    const toggle = () => {
+      if (collapsed) hidden.delete(e.id)
+      else hidden.add(e.id)
+      a.renderModal(true)
+    }
+    const children = sort(v.children(e))
+    const comment = div(
+      'comment',
+      row(
+        tool(
+          collapsed ? 'Expand replies' : 'Collapse replies',
+          collapsed ? 'Plus' : 'Minus',
+          toggle,
+        ),
+        face(s, e.author, 26),
+        btn(s.person(e.author).name, () => a.show('profile', { id: e.author }), 'author'),
+        fine(age(e.time)),
+        collapsed && fine('· ' + children.length + ' below'),
+      ),
+      !collapsed && p(e.body.text),
+    )
+    if (!collapsed) {
+      const rate = allowed && (e.author === a.me || s.canTalk(e.author))
+      comment.append(
+        div(
+          'ratings row',
+          rate && vote(a, e, 1),
+          rate && vote(a, e, -1),
+          rate &&
+            btn(
+              'Reply',
+              () => {
+                m.reply = e.id
+                a.renderModal(true)
+                a.dialog.querySelector('[name="reply"]')?.focus()
+              },
+              'text',
+              'Reply',
+            ),
+          e.author === a.me && btn('Remove', () => a.show('remove', { id: e.id }), 'subtle'),
+        ),
+      )
+      if (m.reply === e.id && rate) comment.append(replyBox(a, m, e))
+      for (const child of children.reverse()) queue.push([child, depth + 1])
+    }
+    if (depth) {
+      comment.classList.add('indent')
+      comment.style.marginLeft = Math.min(depth * 12, 60) + 'px'
+    }
+    container.append(comment)
+  }
+  if (queue.length)
+    container.append(
+      btn(
+        'Show more replies',
+        () => {
+          m.limit = (m.limit ?? 40) + 40
+          a.renderModal(true)
+        },
+        'secondary',
+      ),
+    )
+  return container
+}
+
+// A deliberate, one-post public export. No script, remote font, key, graph, reaction or reply.
+export function readingCopy(e, name) {
+  const doc = document.implementation.createHTMLDocument('A note from ' + name)
+  doc.documentElement.lang = 'en'
+  doc.head.prepend(
+    h('meta', { charset: 'utf-8' }),
+    h('meta', { name: 'viewport', content: 'width=device-width,initial-scale=1' }),
+    h('meta', {
+      'http-equiv': 'Content-Security-Policy',
+      content:
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'",
+    }),
+  )
+  doc.head.append(
+    h(
+      'style',
+      null,
+      'body{font:18px/1.6 system-ui;color:#202723;background:#fff;max-width:39em;margin:7vh auto;padding:1em;overflow-wrap:anywhere}h1{font-size:1.35em}p{white-space:pre-wrap}small{color:#536258}img{width:100%;border-radius:1em}',
+    ),
+  )
+  doc.body.append(
+    h(
+      'main',
+      null,
+      fine('302.social · Reading copy'),
+      h('h1', null, name),
+      fine(new Date(e.time).toUTCString()),
+      p(e.body.text),
+      e.body.image && h('img', { src: e.body.image, alt: e.body.alt || '' }),
+      p([e.body.topic, e.body.place].filter(Boolean).join(' · ')),
+      fine(
+        'Static copy shared by the author. This page cannot verify authorship or show later changes.',
+      ),
+    ),
+  )
+  return '<!doctype html>\n' + doc.documentElement.outerHTML
+}
+export function removeDialog(a, m) {
+  const e = a.s.net.events.get(m.id)
+  if (!e) return warn('That post is unavailable.')
+  if (e.author !== a.me)
+    return stack(
+      title('Post options'),
+      btn(
+        'Hide this post on my device',
+        async () => {
+          await a.s.toggle('hidden', e.id)
+          a.dismiss()
+        },
+        'secondary',
+        'EyeOff',
+      ),
+      btn('Open profile', () => a.show('profile', { id: e.author }), 'secondary', 'UserRound'),
+      btn('Report', () => a.show('report', { id: e.author }), 'text danger', 'Flag'),
+    )
+  return stack(
+    title(e.body.type === 'post' ? 'Your post' : 'Your reply'),
+    e.body.type === 'post' &&
+      btn(
+        'Save a reading copy',
+        () =>
+          download(
+            '302-note.html',
+            readingCopy(e, a.s.person(a.me).name),
+            'text/html;charset=utf-8',
+          ),
+        'secondary',
+        'Download',
+      ),
+    e.body.type === 'post' &&
+      fine(
+        'A standalone HTML page with your name, words and photo. You decide who gets the file. No replies, links or JavaScript.',
+      ),
+    warn(
+      'Removing this hides it and replies below it. Copies already shared can remain in public history.',
+    ),
+    btn(
+      'Hide this in the app',
+      async () => {
+        await a.s.send({ type: 'remove', parent: e.id })
+        a.back()
+        toast('Removed from the conversation.')
+      },
+      'secondary danger',
+      'Trash2',
+    ),
+  )
+}
+async function photo(file) {
+  if (!['image/jpeg', 'image/webp', 'image/png'].includes(file.type) || file.size > 10000000)
+    throw Error('Choose a JPEG, PNG or WebP under 10 MB.')
+  const bitmap = await createImageBitmap(file)
+  try {
+    const canvas = document.createElement('canvas')
+    const scale = Math.min(1, 1440 / Math.max(bitmap.width, bitmap.height))
+    for (const size of [1, 0.75, 0.5]) {
+      canvas.width = Math.max(1, Math.floor(bitmap.width * scale * size))
+      canvas.height = Math.max(1, Math.floor(bitmap.height * scale * size))
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = 'white'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      const jpeg = canvas.toDataURL('image/jpeg', 0.81)
+      if (jpeg.length <= 420000) return jpeg
+    }
+    throw Error('Choose a smaller photo.')
+  } finally {
+    bitmap.close()
+  }
+}
+export function compose(a, m) {
+  const image = div('stack'),
+    alt = input('alt', 'Describe the image for someone who can’t see it', { maxlength: 200 })
+  const remove = () => {
+    delete m.image
+    image.replaceChildren()
+  }
+  const picker = fileButton('Add a photo', 'image/jpeg,image/png,image/webp', async (file) => {
+    m.image = await photo(file)
+    image.replaceChildren(
+      h('img', { src: m.image, alt: 'New photo', class: 'preview' }),
+      label('Image description', alt),
+      btn('Remove photo', remove, 'text'),
+    )
+  })
+  const text = area('text', 'What’s on your mind?', {
+    rows: 6,
+    maxlength: 4000,
+    required: true,
+    autofocus: !m.place,
+  })
+  const topic = input('topic', 'e.g. Outdoors', { maxlength: 40 })
+  const place = input('place', 'e.g. Redwood trail', { maxlength: 80, autofocus: m.place })
+  return stack(
+    title('New post'),
+    form(
+      async (d) => {
+        const t = d.get('text').trim()
+        if (!t) throw Error('Add some words before posting.')
+        await a.s.send({
+          type: 'post',
+          text: t,
+          topic: d.get('topic').trim().replace(/^#/, ''),
+          place: d.get('place').trim(),
+          ...(m.image ? { image: m.image, alt: alt.value.trim() } : {}),
+        })
+        a.go('Home')
+        toast(a.s.browser ? 'Saved here. Exchange updates to share.' : 'Posted.')
+      },
+      text,
+      image,
+      label('Topic', topic),
+      label('Place', place),
+      picker,
+      fine(
+        'Public post. Anyone who receives a copy can read it and pass it on. Photo metadata is stripped.',
+      ),
+      submit('Post', 'Send'),
+    ),
+  )
+}

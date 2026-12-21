@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Never infer an introduction from a subscription. Only the explicit author's
+// own top-level posts can cross into Following or a saved-post view.
+export function view(session) {
+  const { net, user, following, prefs } = session
+  const paths = net.paths(user)
+  const available = (id) => !net.blocked(user, id) && !!session.person(id)
+  const linked = (id) => paths.has(id) && available(id)
+  const readable = (id) => linked(id) || (following.has(id) && available(id))
+  const visible = (e) =>
+    !net.removed.has(e.id) && !prefs.hidden.has(e.id) && !prefs.muted.has(e.author)
+  const posts = []
+  const replies = new Map(),
+    reactions = new Map()
+  const seen = new Set()
+  for (const e of net.activeEvents()) {
+    if (!visible(e)) continue
+    if (e.body.type === 'post') {
+      posts.push(e)
+      seen.add(e.id)
+    } else if (e.body.type === 'reply' && linked(e.author)) {
+      const children = replies.get(e.body.parent) ?? []
+      children.push(e)
+      replies.set(e.body.parent, children)
+    } else if (e.body.type === 'vote' && linked(e.author)) {
+      const key = e.body.parent
+      const votes = reactions.get(key) ?? new Map()
+      votes.set(e.author, e.body.value)
+      reactions.set(key, votes)
+    }
+  }
+  for (const [id, card] of prefs.cards) {
+    if (linked(id)) continue
+    for (const e of card.posts) if (!seen.has(e.id) && e.author === id && visible(e)) posts.push(e)
+  }
+  posts.sort((a, b) => b.time - a.time || a.id.localeCompare(b.id))
+  const score = (id) => Array.from(reactions.get(id)?.values() ?? []).reduce((sum, v) => sum + v, 0)
+  const profilePosts = (id) => (available(id) ? posts.filter((e) => e.author === id) : [])
+  const children = (parent) => (linked(parent.author) ? (replies.get(parent.id) ?? []) : [])
+  function count(parent) {
+    const queue = [parent]
+    for (const e of queue) queue.push(...children(e))
+    return queue.length - 1
+  }
+  const match = (s, q) => s.toLowerCase().includes(q.trim().toLowerCase())
+  function feed(tab = 'Network', q = '') {
+    return posts.filter((e) => {
+      if (!readable(e.author)) return false
+      if (tab === 'Saved' && !session.saved.has(e.id)) return false
+      if (tab === 'Following' && !following.has(e.author)) return false
+      if (tab === 'Network' && !linked(e.author)) return false
+      if (!q) return true
+      const { text, topic, place } = e.body
+      if (q[0] === '#') return match(topic, q.slice(1))
+      return [text, topic, place, session.person(e.author).name].some((value) => match(value, q))
+    })
+  }
+  function distance(id) {
+    if (user === id) return 'You'
+    if (!available(id)) return 'Unavailable'
+    if (!linked(id)) return 'Outside your network'
+    const n = paths.get(id).length - 1
+    return n === 1 ? 'Direct link' : n + ' links away'
+  }
+  return {
+    paths,
+    posts,
+    available,
+    linked,
+    readable,
+    children,
+    count,
+    score,
+    profilePosts,
+    feed,
+    distance,
+  }
+}

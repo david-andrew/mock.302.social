@@ -1,0 +1,18 @@
+302.social serves these resources from its own origin.
+
+QR Code generator by Project Nayuki (MIT)
+https://www.nayuki.io/res/qr-code-generator-library/qrcodegen.js
+The copy here includes its license. A local ES module export was appended and trailing whitespace removed.
+
+jsQR 1.4.0 by Cosmo Wolfe and contributors (Apache-2.0)
+https://github.com/cozmo/jsQR
+The self-contained jsQR.js distribution is loaded for camera scanning on browsers without a native QR reader. See jsQR-license.txt.
+
+Lucide icons (ISC, with Feather-derived icons under MIT)
+https://lucide.dev/
+Selected geometry is stored as an SVG symbol sheet. See ../art/lucide-license.txt.
+
+DM Sans and Space Grotesk (SIL Open Font License)
+https://github.com/googlefonts/dm-fonts
+https://github.com/floriankarsten/space-grotesk
+Local Latin variable fonts. See ../fonts/dm-sans-license.txt and ../fonts/space-grotesk-license.txt.

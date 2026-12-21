@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  h,
+  div,
+  stack,
+  row,
+  p,
+  link,
+  strong,
+  btn,
+  tool,
+  submit,
+  input,
+  form,
+  face,
+  logo,
+  icon,
+  toast,
+  errorText,
+} from './dom.js'
+import { Session } from './session.js'
+import { stored } from './store.js'
+import { view } from './views.js'
+import { start, settings, gate, backupDialog, verify, edit, forgetDialog } from './account.js'
+import { feed, topics, compose, thread, removeDialog } from './feed.js'
+import { network, networkCard, profile, report, cut } from './people.js'
+import { linkUp, transfer } from './link.js'
+import { polls } from './polls.js'
+import { inbox, chat, newGroup } from './talk.js'
+
+const nav = [
+  ['Home', 'House'],
+  ['My network', 'UsersRound'],
+  ['Messages', 'MessageCircle'],
+  ['Saved', 'Bookmark'],
+  ['Profile', 'UserRound'],
+]
+const root = document.getElementById('app')
+const modalViews = {
+  start,
+  settings,
+  edit,
+  backup: backupDialog,
+  verify,
+  forget: forgetDialog,
+  link: linkUp,
+  transfer,
+  profile,
+  report,
+  cut,
+  write: compose,
+  post: thread,
+  remove: removeDialog,
+  polls,
+  chat,
+  newGroup,
+  photo: (_, m) => h('img', { class: 'largePhoto', src: m.src, alt: m.alt }),
+  find: (a) =>
+    form(
+      (d) => a.search(d.get('query')),
+      h('h2', null, 'Search your network'),
+      input('query', 'People, topics, and places', { autofocus: true, value: a.query }),
+      submit('Search', 'Search'),
+      topics(a),
+    ),
+}
+
+class App {
+  page = 'Home'
+  tab = 'Network'
+  query = ''
+  offset = 0
+  modals = []
+  latestFirst = true
+  get modal() {
+    return this.modals.at(-1)
+  }
+  get me() {
+    return this.s.me.id
+  }
+  constructor(s) {
+    this.s = s
+    this.open = open
+    this.main = h('main', { id: 'main', tabindex: -1 })
+    this.right = h('aside', { class: 'right' })
+    this.left = h('aside', { class: 'left' })
+    this.dialog = h('dialog', {
+      'aria-label': '302.social',
+      oncancel: (e) => {
+        e.preventDefault()
+        this.dismiss()
+      },
+    })
+    this.dialog.addEventListener('click', (e) => {
+      if (e.target === this.dialog && this.modal?.kind === 'photo') this.dismiss()
+    })
+    this.searchField = input('search', 'Search people, topics, and places', {
+      type: 'search',
+      'aria-label': 'Search',
+      oninput: (e) => this.search(e.target.value),
+    })
+    this.top = div('topActions')
+    this.startButton = () =>
+      btn('Start my network', () => this.show('start'), 'text', 'ArrowUpRight')
+    root.className = ''
+    root.replaceChildren(
+      h(
+        'header',
+        null,
+        div(
+          'wrap top',
+          btn(logo(), () => this.go('Home'), '', '', { 'aria-label': 'Home' }),
+          div('search', icon('Search'), this.searchField),
+          this.top,
+        ),
+      ),
+      div('wrap layout', this.left, this.main, this.right),
+      this.dialog,
+    )
+    this.render()
+    this.unsubscribe = s.subscribe(() => {
+      this.render()
+      if (
+        this.modal &&
+        ['link', 'transfer', 'chat', 'profile', 'post', 'polls', 'settings'].includes(
+          this.modal.kind,
+        )
+      )
+        this.renderModal(true)
+    })
+    s.watch()
+  }
+  destroy() {
+    this.unsubscribe?.()
+    this.dismiss()
+    this.s.close()
+  }
+  go(page, tab = 'Network') {
+    this.dismiss()
+    this.page = page
+    this.tab = tab
+    this.offset = 0
+    this.query = this.searchField.value = ''
+    this.render()
+    window.scrollTo(0, 0)
+    this.main.focus({ preventScroll: true })
+  }
+  search(query) {
+    this.dismiss()
+    this.page = 'Home'
+    this.query = this.searchField.value = query
+    this.offset = 0
+    this.tab = 'Network'
+    this.render()
+    window.scrollTo(0, 0)
+  }
+  show(kind, fields = {}) {
+    if(kind==='start' && this.s.demo) {
+      const target=document.documentElement.dataset.home||new URL('./',document.baseURI).href
+      location.assign(target+'#start')
+      return
+    }
+    this.modals.push({ kind, ...fields })
+    this.renderModal()
+  }
+  back() {
+    const m = this.modals.pop()
+    m?.dispose?.()
+    if (!this.modal) this.dismiss()
+    else this.renderModal()
+  }
+  dismiss() {
+    this.abort?.abort()
+    for (const m of this.modals) m.dispose?.()
+    this.modals = []
+    this.dialog.close()
+    this.dialog.replaceChildren()
+    document.querySelectorAll('.toast').forEach((el) => el.remove())
+  }
+  renderModal(refresh = false) {
+    const m = this.modal
+    if (!m) return
+    if (refresh && m.keep?.()) return
+    this.abort?.abort()
+    this.abort = new AbortController()
+    const signal = this.abort.signal
+    const y = refresh ? this.dialog.scrollTop : 0
+    const old = document.activeElement
+    const activeName = old?.getAttribute('name')
+    const sel =
+      activeName && old.selectionStart != null ? [old.selectionStart, old.selectionEnd] : null
+    const tools = div(
+      'dialogTools',
+      this.modals.length > 1 && tool('Back', 'ArrowLeft', () => this.back()),
+      tool('Close', 'X', () => this.dismiss()),
+    )
+    const body = modalViews[m.kind](this, m, signal)
+    this.dialog.replaceChildren(div('dialogBody', tools, body))
+    const heading = body.querySelector('h2')
+    this.dialog.setAttribute('aria-label', heading?.textContent || '302.social')
+    if (!this.dialog.open) this.dialog.showModal()
+    this.dialog.scrollTop = y
+    if (refresh && activeName) {
+      const next = this.dialog.querySelector('[name="' + CSS.escape(activeName) + '"]')
+      next?.focus({ preventScroll: true })
+      if (sel && next?.setSelectionRange) next.setSelectionRange(...sel)
+    } else if (!refresh) {
+      const next = body.querySelector('[autofocus]') || heading || tools.lastElementChild
+      if (next === heading) next.tabIndex = -1
+      next?.focus({ preventScroll: true })
+    }
+  }
+  render() {
+    const s = this.s
+    this.v = view(s)
+    this.top.replaceChildren(
+      tool('Open search', 'Search', () => this.show('find'), 'icon mobile'),
+      btn('Link up', () => this.show('link'), 'secondary linkButton', 'QrCode'),
+      btn(
+        [face(s, this.me, 36), icon('ChevronDown')],
+        () => this.show('settings'),
+        'account',
+        null,
+        { 'aria-label': 'Account and settings' },
+      ),
+    )
+    const menu = h(
+      'nav',
+      { 'aria-label': 'Your space' },
+      nav.map(([name, symbol]) =>
+        btn(name, () => this.go(name), this.page === name && !this.query ? 'active' : '', symbol),
+      ),
+    )
+    this.left.replaceChildren(
+      menu,
+      btn('New post', () => this.show('write'), 'primary newPost', 'Plus'),
+    )
+    if (s.demo)
+      this.left.append(
+        div(
+          'sample',
+          h('b', null, h('span', { class: 'dot' }), 'Sample network'),
+          p('Try it here. Changes reset on reload.'),
+          this.startButton(),
+        ),
+      )
+    this.left.append(
+      div(
+        'foot',
+        btn('Network polls', () => this.show('polls'), '', 'ChartNoAxesColumn'),
+        h('a', { href: 'guide.html#about' }, icon('CircleHelp'), 'Why 302?'),
+        btn('Settings', () => this.show('settings'), '', 'Settings2'),
+        h('a', { href: 'source.html' }, icon('FileText'), 'Source & licenses'),
+      ),
+    )
+    const notices = []
+    if (s.frozen)
+      notices.push(
+        h(
+          'p',
+          { class: 'warning', role: 'alert' },
+          'This profile signed conflicting histories. Links and new changes are paused. Create a new profile and link up again in person.',
+        ),
+      )
+    if (s.demo)
+      notices.push(
+        btn(['Sample network', strong('Start my own ↗')], () => this.show('start'), 'try mobile'),
+      )
+    if (s.browser)
+      notices.push(
+        btn(
+          [
+            h('span', null, s.prefs.live ? 'Live sharing on' : 'Saved in this browser'),
+            'Exchange updates ↗',
+          ],
+          () => this.show('transfer'),
+          'syncLink',
+        ),
+      )
+    if (s.offline)
+      notices.push(
+        div(
+          'warning',
+          'These links may be out of date. ',
+          btn('Try again', () => s.refresh(), 'text'),
+        ),
+      )
+    const body =
+      this.page === 'My network'
+        ? network(this)
+        : this.page === 'Messages'
+          ? inbox(this)
+          : this.page === 'Profile'
+            ? profile(this, { id: this.me })
+            : feed(this)
+    this.main.replaceChildren(...notices, body)
+    this.right.replaceChildren(
+      networkCard(this),
+      topics(this),
+      div(
+        'fine',
+        link('guide.html', 'How it works', ''),
+        ' · ',
+        link('protocol/protocol.md', 'Open protocol ↗', ''),
+      ),
+    )
+  }
+}
+let current
+function open(s, fresh = false) {
+  current?.destroy()
+  current = new App(s)
+  if (fresh) current.show('backup', { fresh: true })
+}
+async function boot() {
+  const sample=document.documentElement.dataset.sample==='true'
+  if(sample && location.hash)return
+  if (!isSecureContext || !crypto.subtle)
+    throw Error('Use HTTPS or localhost to unlock profiles. You can keep reading here.')
+  if (window.top !== window.self) throw Error('Open 302.social in its own tab to sign in.')
+  if(sample){open(await Session.sample());return}
+  const v = await stored()
+  if (v) {
+    const body = gate(v, open)
+    root.className = ''
+    root.replaceChildren(
+      div('gate', logo(), body, link('guide.html#recovery', 'Help with a lost device')),
+    )
+  } else welcome()
+  if ('serviceWorker' in navigator)
+    navigator.serviceWorker
+      .register('./sw.js')
+      .catch(() => toast('Offline reading isn’t available in this browser.'))
+}
+boot().catch((e) => {
+  const where = document.querySelector('main') || root
+  where.prepend(div('warning', errorText(e), ' ', link('guide.html#reading', 'Reading mode')))
+})

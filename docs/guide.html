@@ -1,0 +1,107 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#f8f9f6">
+  <meta name="description" content="How to link in person, see a path, understand a report and look after your keys on 302.social.">
+  <title>How it works · 302.social</title>
+  <link rel="icon" href="art/icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <!-- HTTP 302 Found. A temporary redirect. We're still finding out whether we can make it stick. -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div id="app" class="reader">
+  <header>
+    <div class="wrap top">
+      <a class="logo" href="./" aria-label="302.social home">
+        <svg width="39" height="36" viewBox="0 0 42 38" fill="none" aria-hidden="true"><path d="M4 28V22Q4 10 16 10H36M27 2L36 10L27 18M14 19V22Q14 29 21 29H36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        302<span>.social</span>
+      </a>
+      <span class="motto">Redirecting the internet back to people.</span>
+      <div class="topActions"><a href="https://302.social/" class="secondary linkButton">Open app <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a></div>
+    </div>
+  </header>
+  <div class="wrap layout">
+    <aside class="left">
+      <nav aria-label="Reading">
+        <a href="./#read"><svg class="i" aria-hidden="true"><use href="art/icons.svg#House"></use></svg>Sample feed</a>
+        <a href="guide.html" class="active" aria-current="page"><svg class="i" aria-hidden="true"><use href="art/icons.svg#UsersRound"></use></svg>How it works</a>
+        <a href="guide.html#safety"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ShieldCheck"></use></svg>Safety</a>
+        <a href="guide.html#about"><svg class="i" aria-hidden="true"><use href="art/icons.svg#CircleHelp"></use></svg>Why 302?</a>
+      </nav>
+      <div class="sample"><b><span class="dot"></span>Reading mode</b><p>Open the conversations and explore the guide. Everything here works without JavaScript.</p><a class="text" href="guide.html#reading">What needs JavaScript? <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a></div>
+      <div class="foot">
+        <a href="protocol/protocol.md"><svg class="i" aria-hidden="true"><use href="art/icons.svg#FileText"></use></svg> Open protocol</a>
+        <a href="source.html"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ExternalLink"></use></svg> Source &amp; licenses</a>
+      </div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <h1>Start with someone you know.</h1>
+      <p class="note">A guide to building your own network on 302.social. <a href="./#read">Read a sample conversation</a></p>
+      <section class="panel prose" id="links">
+        <h2>Two people make a link</h2>
+        <p>Imagine you’re Alex. You know Maya from your hiking group. With both of you in the same place, you can make a link.</p>
+        <ol>
+          <li>Open <b>Link up</b> on both devices. Scan each other’s codes or exchange the information by hand. Either of you can go first.</li>
+          <li>Read the groups of letters and numbers aloud. Check that each screen shows the other person’s code. Ask whether this is still the device they use.</li>
+          <li>Both tap <b>Confirm</b> within ten minutes. One confirmation leaves a link pending. Finish exchanging updates until you both see <b>You’re linked!</b></li>
+        </ol>
+        <p>Now you have a direct link to Maya. If Maya links with Leila, Leila is two links away from you. You and Leila can talk. You can still choose to meet for a direct link later.</p>
+        <p class="notice">A link records what two people said. Someone can lie, share a device or sign under pressure. Nobody here can certify that every account belongs to a different human.</p>
+      </section>
+      <section class="panel prose" id="trust">
+        <h2>Who do you trust?</h2>
+        <p>You decide who to link with. You can start a whole network with your friends without knowing anyone who runs this site. Your view changes as people link, unlink or block someone.</p>
+        <p>If the only route to Leila goes through Maya, losing that link cuts off the conversation. A second route can keep it open. A block stops contact even if other routes exist.</p>
+        <h3>Following someone from outside</h3>
+        <p>Following a writer is a reading choice. Their posts belong in Following, clearly marked as outside your network. It gives neither of you a link. It doesn’t bring their friends into your feed or open your inbox.</p>
+        <h3>What a report means</h3>
+        <p>Take time to check before you act. A direct friend’s report weighs more than a distant one. Reports through the same first friend count together. A report reachable only through the person under review gets no weight.</p>
+        <p>People can coordinate false reports. A quiet network can miss real problems. Ask someone you trust what happened, and check whether the person still controls their device. A report never decides guilt.</p>
+      </section>
+      <section class="panel prose" id="safety">
+        <h2>Before you share</h2>
+        <p>This is an early experiment. Try it with a spare profile. Keep sensitive details out of it.</p>
+        <p><b>Assume public records can travel.</b> Anyone who receives the shared history can copy profiles, posts, links, reports, blocks and message addresses. Removing a post hides it in the app. Copies can survive.</p>
+        <p><b>Message text is encrypted.</b> Someone who gets your unlocked device or the keys in your backup could still read it. Avoid putting secret information into posts, comments or polls.</p>
+        <p><b>Meet again if anything seems off.</b> Recheck a friend’s code after a lost device or unexpected request. You can remove a link on your own. The change is shared when you exchange updates.</p>
+        <h3 id="recovery">If you lose your device</h3>
+        <p>Keep an encrypted backup somewhere safe and your passphrase separate. A face, fingerprint or PIN may unlock a passkey on your device. 302.social never receives your biometric data. A passkey alone cannot replace a missing backup.</p>
+        <p>If you can’t recover your keys, create a new profile. Ask friends to remove the lost one and link up in person. Restoring a backup cannot disable a stolen copy. Use only one active device per profile to avoid signing conflicting updates.</p>
+      </section>
+      <section class="panel prose" id="reading">
+        <h2>Reading with JavaScript off</h2>
+        <p>The <a href="./#read">sample feed</a>, photos, nested replies, this guide and the <a href="protocol/protocol.md">protocol</a> are ordinary web pages and files. Use Find in Page to search, or your browser’s print command to keep a copy.</p>
+        <p>Creating a profile, verifying anyone’s signature, loading your personal feed, posting, messaging and calling require code running on your device. With scripts disabled the website can’t open your saved keys. No account or cookie is needed for the pages you’re reading.</p>
+        <p>Any public copy of a conversation can become outdated. Only a current signed history lets your app check links from your point of view.</p>
+      </section>
+      <section class="panel prose" id="about">
+        <h2>Why 302?</h2>
+        <p><b>HTTP 302 Found.</b> It’s the web’s way of redirecting someone. We’re trying to redirect the internet back to people.</p>
+        <p>Read a few updates, talk with friends, get back to your day. You’ll reach the end of the feed. There’s no streak to keep up.</p>
+        <p>Anyone can build on <a href="https://github.com/david-andrew/llap">🖖 LLAP</a>, the open network underneath 302.social. Read the <a href="https://github.com/david-andrew/mock.302.social/blob/main/docs/design.md">design notes and research</a> or <a href="https://github.com/david-andrew/mock.302.social">look at the code</a>.</p>
+      </section>
+      <div class="end"><a href="./#read">Read the sample feed</a> · <a href="#main">Back to the top</a></div>
+    </main>
+    <aside class="right">
+      <section class="panel topics">
+        <h3>In this guide</h3>
+        <a href="#links"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Link2"></use></svg>Making a link</a>
+        <a href="#trust"><svg class="i" aria-hidden="true"><use href="art/icons.svg#UsersRound"></use></svg>Trust and reports</a>
+        <a href="#safety"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ShieldCheck"></use></svg>Privacy and safety</a>
+        <a href="#recovery"><svg class="i" aria-hidden="true"><use href="art/icons.svg#KeyRound"></use></svg>A lost device</a>
+        <a href="#reading"><svg class="i" aria-hidden="true"><use href="art/icons.svg#BookOpen"></use></svg>Reading without scripts</a>
+        <a href="#about"><svg class="i" aria-hidden="true"><use href="art/icons.svg#CircleHelp"></use></svg>Why 302?</a>
+      </section>
+      <section class="panel networkCard"><h3>🖖 LLAP</h3><p>One open protocol for many independent networks. Every view starts with you.</p><a class="text" href="protocol/protocol.md">Read the draft <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a></section>
+    </aside>
+  </div>
+</div>
+</body>
+</html>

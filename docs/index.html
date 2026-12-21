@@ -1,0 +1,141 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en" data-sample="true" data-home="https://302.social/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <base href="./">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f8f9f6">
+  <meta name="description" content="A social network that starts with people you’ve met. Read a conversation or learn how to build a network of your own.">
+  <title>Sample network · 302.social</title>
+  <link rel="icon" href="art/icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <!-- HTTP 302 Found. A temporary redirect. We're still finding out whether we can make it stick. -->
+</head>
+<body>
+<a class="skip" href="./#main">Skip to content</a>
+<div id="app" class="reader">
+  <header>
+    <div class="wrap top">
+      <a class="logo" href="./" aria-label="302.social home">
+        <svg width="39" height="36" viewBox="0 0 42 38" fill="none" aria-hidden="true"><path d="M4 28V22Q4 10 16 10H36M27 2L36 10L27 18M14 19V22Q14 29 21 29H36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        302<span>.social</span>
+      </a>
+      <span class="motto">Redirecting the internet back to people.</span>
+      <div class="topActions"><a href="guide.html" class="secondary linkButton">Start here <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a></div>
+    </div>
+  </header>
+  <div class="wrap layout">
+    <aside class="left">
+      <nav aria-label="Reading">
+        <a href="./#read" class="active" aria-current="page"><svg class="i" aria-hidden="true"><use href="art/icons.svg#House"></use></svg>Sample feed</a>
+        <a href="guide.html"><svg class="i" aria-hidden="true"><use href="art/icons.svg#UsersRound"></use></svg>How it works</a>
+        <a href="guide.html#safety"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ShieldCheck"></use></svg>Safety</a>
+        <a href="guide.html#about"><svg class="i" aria-hidden="true"><use href="art/icons.svg#CircleHelp"></use></svg>Why 302?</a>
+      </nav>
+      <div class="sample"><b><span class="dot"></span>Reading mode</b><p>Open the conversations and explore the guide. Everything here works without JavaScript.</p><a class="text" href="guide.html#reading">What needs JavaScript? <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a></div>
+      <div class="foot">
+        <a href="protocol/protocol.md"><svg class="i" aria-hidden="true"><use href="art/icons.svg#FileText"></use></svg> Open protocol</a>
+        <a href="source.html"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ExternalLink"></use></svg> Source &amp; licenses</a>
+      </div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <div id="read" class="feedHead"><h1>Sample feed</h1><span class="eyebrow"><span class="dot"></span>Fictional network</span></div>
+      <p class="note">Meet Alex’s circle. Maya and Alex met in person. Friends of friends can join the conversation too. <a href="guide.html#reading">About reading mode</a></p>
+      <article id="yosemite" class="panel post">
+        <div class="byline"><span class="face"><img src="art/p2.jpg" alt=""></span>
+          <div><b class="author">Maya Chen</b><span class="distance"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Link2"></use></svg>Direct link</span></div>
+        </div>
+        <p class="postText">Woke up at 4 to catch the first light in Yosemite Valley. For about ten minutes, we had this whole bend in the river to ourselves.</p>
+        <a class="picture" href="art/scene8.jpg"><img src="art/scene8.jpg" alt="Pink light behind the granite walls and pines along the Merced River"></a>
+        <div class="tags"><span><svg class="i" aria-hidden="true"><use href="art/icons.svg#MapPin"></use></svg>Yosemite Valley, CA</span><span><svg class="i" aria-hidden="true"><use href="art/icons.svg#Hash"></use></svg>Outdoors</span></div>
+        <details>
+          <summary>3 replies</summary>
+          <blockquote><b>Leila Park</b><p>That reflection! Was this near Sentinel Beach?</p>
+            <blockquote><b>Maya Chen</b><p>Yes! Just a short walk upstream from the picnic area.</p></blockquote>
+          </blockquote>
+          <blockquote><b>Sam Rivera</b><p>I can almost hear how quiet it was.</p></blockquote>
+        </details>
+      </article>
+      <article id="repairs" class="panel post">
+        <div class="byline"><span class="face"><img src="art/p3.jpg" alt=""></span>
+          <div><b class="author">Jon Bell</b><span class="distance"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Link2"></use></svg>Direct link</span></div>
+        </div>
+        <p class="postText">Anyone up for a little neighborhood repair café this Saturday? I can bring tools for bikes and small appliances. Looking for someone who knows their way around a sewing machine.</p>
+
+        <div class="tags"><span><svg class="i" aria-hidden="true"><use href="art/icons.svg#MapPin"></use></svg>Oakland, CA</span><span><svg class="i" aria-hidden="true"><use href="art/icons.svg#Hash"></use></svg>Community</span></div>
+        <details>
+          <summary>3 replies</summary>
+          <blockquote><b>Leila Park</b><p>I can bring my machine! Do we have power?</p>
+            <blockquote><b>Jon Bell</b><p>Yes, there are outlets along the back wall.</p></blockquote>
+          </blockquote>
+          <blockquote><b>Sam Rivera</b><p>Count me in for bike repairs.</p></blockquote>
+        </details>
+      </article>
+      <article id="coffee" class="panel post">
+        <div class="byline"><span class="face"><img src="art/p6.jpg" alt=""></span>
+          <div><b class="author">Nina Ellis</b><span class="distance"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Link2"></use></svg>2 links away via Sam</span></div>
+        </div>
+        <p class="postText">Finally figured out why my pour-overs were coming out bitter. A coarser grind did more than a new kettle ever did. What’s your go-to brew ratio?</p>
+        <a class="picture" href="art/scene6.jpg"><img src="art/scene6.jpg" alt="Freshly brewed coffee dripping into a glass carafe" loading="lazy"></a>
+        <div class="tags"><span><svg class="i" aria-hidden="true"><use href="art/icons.svg#Hash"></use></svg>Coffee</span></div>
+        <details>
+          <summary>2 replies</summary>
+          <blockquote><b>Sam Rivera</b><p>15 g to 250 g water. I write it on the bag so I can remember which beans needed a little more.</p></blockquote>
+          <blockquote><b>Alex Morgan</b><p>We should have a taste test at the repair café.</p></blockquote>
+        </details>
+      </article>
+      <article id="books" class="panel post">
+        <div class="byline"><span class="face"><img src="art/p8.jpg" alt=""></span>
+          <div><b class="author">Leo Brooks</b><span class="distance"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Link2"></use></svg>2 links away via Jo</span></div>
+        </div>
+        <p class="postText">Who has a favorite used bookstore with a decent poetry section? Putting together a walking tour for friends.</p>
+
+        <div class="tags"><span><svg class="i" aria-hidden="true"><use href="art/icons.svg#MapPin"></use></svg>San Francisco, CA</span><span><svg class="i" aria-hidden="true"><use href="art/icons.svg#Hash"></use></svg>Books</span></div>
+        <details>
+          <summary>2 replies</summary>
+          <blockquote><b>Jo Green</b><p>Let’s start with the little one by the park. I’ve got a map.</p></blockquote>
+          <blockquote><b>Zara Woods</b><p>Can we end at the library? They have a whole shelf of local poets.</p></blockquote>
+        </details>
+      </article>
+      <div class="end"><p>That’s the whole collection.</p><p><a href="guide.html">Find out how links work</a> · <a href="./#read">Back to the top</a></p></div>
+    </main>
+    <aside class="right">
+      <section class="panel networkCard">
+        <a href="guide.html#links" class="heading">Alex’s network <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a>
+        <div class="orbit" aria-hidden="true">
+          <svg viewBox="0 0 280 155" fill="none">
+            <g stroke="#bdd9ce" stroke-dasharray="3 4"><circle cx="140" cy="76" r="44"/><circle cx="140" cy="76" r="76"/><circle cx="140" cy="76" r="112"/></g>
+            <path d="M49 40 L140 76 L193 23 M241 87 L140 76 L74 131 M19 99 L140 76" stroke="#71a790" stroke-width="1.5"/>
+            <path d="M19 99 L49 40 L111 14 L193 23 M241 87 L179 137 M19 99 L179 137 L74 131" stroke="#9cbfb4" stroke-dasharray="4 3"/>
+          </svg>
+          <img class="orb self" src="art/p1.jpg" width="50" height="50" alt="" style="object-fit:cover;left:50.00%;top:49.03%">
+          <img class="orb" src="art/p2.jpg" width="36" height="36" alt="" style="object-fit:cover;left:17.50%;top:25.81%">
+          <img class="orb" src="art/p3.jpg" width="36" height="36" alt="" style="object-fit:cover;left:68.93%;top:14.84%">
+          <img class="orb" src="art/p5.jpg" width="36" height="36" alt="" style="object-fit:cover;left:86.07%;top:56.13%">
+          <img class="orb" src="art/p7.jpg" width="36" height="36" alt="" style="object-fit:cover;left:26.43%;top:84.52%">
+          <img class="orb" src="art/p10.jpg" width="36" height="36" alt="" style="object-fit:cover;left:6.79%;top:63.87%">
+          <img class="orb" src="art/p4.jpg" width="26" height="26" alt="" style="object-fit:cover;left:39.64%;top:9.03%">
+          <img class="orb" src="art/p8.jpg" width="26" height="26" alt="" style="object-fit:cover;left:63.93%;top:88.39%">
+        </div>
+        <p>Alex has 5 direct links. Their connections bring 5 more people into reach.</p>
+        <a href="guide.html#links" class="text">How links work <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowRight"></use></svg></a>
+      </section>
+      <section class="panel topics">
+        <h3>Browse topics</h3>
+        <a href="./#yosemite"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Mountain"></use></svg> Outdoors</a>
+        <a href="./#repairs"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Wrench"></use></svg> Community</a>
+        <a href="./#coffee"><svg class="i" aria-hidden="true"><use href="art/icons.svg#Coffee"></use></svg> Coffee</a>
+        <a href="./#books"><svg class="i" aria-hidden="true"><use href="art/icons.svg#BookOpen"></use></svg> Books</a>
+      </section>
+      <div class="fine"><a href="guide.html#about">About 302.social</a> · <a href="art/sources.txt">Photo credits</a></div>
+    </aside>
+  </div>
+</div>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>
