@@ -30,6 +30,7 @@ import { conversationId, roster, maxMembers, maxLetter } from '../protocol/mail.
 import { conversationStatus } from './live-view.js'
 import { callActions } from './call-view.js'
 import { chatDevices } from './audience.js'
+import { attachmentLine, messageSummary } from './attachments.js'
 import {
   activeThreads,
   threadOf,
@@ -93,9 +94,7 @@ function preview(a, t) {
         if (t.draft) return
         const author =
           t.latest.author === s.user ? 'You' : t.group ? s.person(t.latest.author).name : ''
-        detail.textContent =
-          (author ? author + ' · ' : '') +
-          (data.mode === 'letter' ? 'Letter · ' + data.subject : data.text).slice(0, 140)
+        detail.textContent = (author ? author + ' · ' : '') + messageSummary(data).slice(0, 140)
       })
       .catch(() => {
         if (!t.draft) detail.textContent = 'Sync with another device to read this.'
@@ -155,7 +154,7 @@ export function inbox(a) {
         btn('New group', () => a.show('newGroup'), 'secondary compact', 'UsersRound'),
     ),
     fine(
-      'Messages and letters stay together. Only people with a current path to you can take part.',
+      'Write, record or call in the same conversation. Everyone needs a current path to everyone else.',
     ),
     s.browser &&
       !s.demo &&
@@ -346,7 +345,7 @@ function replyTo(a, m, e, data) {
     m.change('mode', 'letter')
     if (!m.draft.subject) m.change('subject', data.subject)
   }
-  m.replyHint = data.mode === 'letter' ? data.subject : data.text.slice(0, 90)
+  m.replyHint = data.mode === 'letter' ? data.subject : messageSummary(data).slice(0, 90)
   a.renderModal(true)
   a.dialog.querySelector('[name=text]')?.focus()
 }
@@ -403,7 +402,9 @@ function bubble(a, m, signal, body, e) {
             ),
             fine('A downloaded copy is plain text.'),
           )
-        : p(data.text)
+        : data.mode === 'message'
+          ? p(data.text)
+          : attachmentLine(data, signal)
       const action = btn('Reply', () => replyTo(a, m, e, data), 'replyAction', 'Reply')
       line.replaceChildren(
         div('messageHead', fine(name + ' · ' + stamp(e)), action),
@@ -423,6 +424,18 @@ function composer(a, m, id, access) {
   const { s } = a
   const draft = m.draft
   const letter = draft.mode === 'letter'
+  const attach = (type, label, symbol) =>
+    btn(
+      label,
+      () => {
+        if (m.sending || a.modal !== m) return
+        if (access.changed) return access.review()
+        a.show('attachment', { chat: m, members: m.members, reviewed: access.slots, type })
+      },
+      'attachMode',
+      symbol,
+      { 'aria-label': label, title: label },
+    )
   const mode = (value, label, symbol) =>
     btn(
       label,
@@ -526,9 +539,13 @@ function composer(a, m, id, access) {
       }
     },
     div(
-      'composeModes',
-      mode('message', 'Message', 'MessageCircle'),
-      mode('letter', 'Letter', 'Mail'),
+      'composeTools',
+      div(
+        'composeModes',
+        mode('message', 'Message', 'MessageCircle'),
+        mode('letter', 'Letter', 'Mail'),
+      ),
+      div('composeAdd', attach('voice', 'Voice note', 'Mic'), attach('photo', 'Photo', 'Image')),
     ),
     draft.reply &&
       div(
@@ -573,7 +590,8 @@ export function chat(a, m, signal) {
   const limit = m.limit ?? 40
   for (const e of events.slice(-limit)) bubble(a, m, signal, body, e)
   markRead(s, m, id, m.last?.time)
-  return stack(
+  return div(
+    'stack chatPane',
     m.heading,
     group &&
       h(
@@ -588,20 +606,26 @@ export function chat(a, m, signal) {
           'UsersRound',
         ),
       ),
-    fine('Text and subjects are encrypted. Participants and times are public.'),
-    access.info,
-    conversationStatus(a, m, signal),
-    s.browser &&
-      !s.demo &&
-      btn(
-        'Send via another app',
-        () =>
-          access.changed
-            ? access.review()
-            : a.show('delivery', { members, expected: access.slots }),
-        'text',
-        'Share2',
-      ),
+    div(
+      'chatInfo',
+      access.info,
+      fine('Encrypted content. Participants, times and sizes are public.'),
+    ),
+    div(
+      'chatDelivery',
+      conversationStatus(a, m, signal),
+      s.browser &&
+        !s.demo &&
+        btn(
+          'Send via another app',
+          () =>
+            access.changed
+              ? access.review()
+              : a.show('delivery', { members, expected: access.slots }),
+          'text',
+          'Share2',
+        ),
+    ),
     callActions(a, m, access),
     events.length > limit &&
       btn(

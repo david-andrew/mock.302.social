@@ -133,7 +133,7 @@ export function audience(a, m) {
     title(chat ? 'Who can read this?' : 'Receiving devices'),
     p(
       chat
-        ? 'New messages and letters go to every active device listed here, including yours.'
+        ? 'Messages, letters and media go to every active device listed here, including yours.'
         : 'These devices can receive new messages for this profile.',
     ),
     changed &&
@@ -155,7 +155,7 @@ export function audience(a, m) {
     fine(
       'Based on the signed updates you have. Other devices may be missing. Anyone with a backup may hold another copy of a key.',
     ),
-    changed && [
+    (changed || (m.attachment && (view.removed.length || view.added.length))) && [
       btn('Use these devices', accept, 'primary', 'Check'),
       fine('This returns you to your draft. Nothing is sent.'),
     ],
@@ -169,7 +169,12 @@ export function audience(a, m) {
     chat &&
       !s.demo &&
       btn('Manage my devices', () => a.show('devices'), 'text', 'MonitorSmartphone'),
-    btn(chat ? 'Back to conversation' : 'Back to profile', () => a.back(), 'text', 'ArrowLeft'),
+    btn(
+      m.attachment ? 'Back to attachment' : chat ? 'Back to conversation' : 'Back to profile',
+      () => a.back(),
+      'text',
+      'ArrowLeft',
+    ),
     link('guide.html#device-words', 'About device words'),
   )
 }

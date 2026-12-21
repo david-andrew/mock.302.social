@@ -62,6 +62,7 @@ import { makeList, sharedList, addEntry, myEntries, listAction } from './tools.j
 import { debate, idea, related, withdrawPoint } from './consensus.js'
 import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from './translations.js'
 import { inbox, chat, newGroup, letterView } from './talk.js'
+import { attachment } from './attachments.js'
 import { devices, addDevice, sendDevice, receiveDevice, removeDevice } from './devices.js'
 import { audience, deviceWords, lostDevice, replacement } from './audience.js'
 import { readInvitation } from '../protocol/encounter.js'
@@ -141,6 +142,7 @@ const modalViews = {
   withdrawVersion,
   suggestAxis,
   chat,
+  attachment,
   newGroup,
   letterView,
   photo: (_, m) => h('img', { class: 'largePhoto', src: m.src, alt: m.alt }),
@@ -239,6 +241,7 @@ class App {
           'withdrawLink',
           'transfer',
           'chat',
+          'attachment',
           'delivery',
           'letterView',
           'placeCall',
@@ -326,6 +329,7 @@ class App {
         'newGroup',
         'transfer',
         'delivery',
+        'attachment',
         'inboxFile',
         'shareWriter',
         'receiveDevice',

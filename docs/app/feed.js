@@ -27,6 +27,7 @@ import {
   download,
   link,
 } from './dom.js'
+import { photo } from './capture.js'
 import { translationLink } from './translations.js'
 import { subscriptions } from './authors.js'
 import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
@@ -667,28 +668,6 @@ export function removeDialog(a, m) {
       'Trash2',
     ),
   )
-}
-async function photo(file) {
-  if (!['image/jpeg', 'image/webp', 'image/png'].includes(file.type) || file.size > 10000000)
-    throw Error('Choose a JPEG, PNG or WebP under 10 MB.')
-  const bitmap = await createImageBitmap(file)
-  try {
-    const canvas = document.createElement('canvas')
-    const scale = Math.min(1, 1440 / Math.max(bitmap.width, bitmap.height))
-    for (const size of [1, 0.75, 0.5]) {
-      canvas.width = Math.max(1, Math.floor(bitmap.width * scale * size))
-      canvas.height = Math.max(1, Math.floor(bitmap.height * scale * size))
-      const ctx = canvas.getContext('2d')
-      ctx.fillStyle = 'white'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const jpeg = canvas.toDataURL('image/jpeg', 0.81)
-      if (jpeg.length <= 420000) return jpeg
-    }
-    throw Error('Choose a smaller photo.')
-  } finally {
-    bitmap.close()
-  }
 }
 export function compose(a, m) {
   const image = div('stack'),
