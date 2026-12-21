@@ -5,6 +5,18 @@ import { maxBundleBytes, parseJson } from '../protocol/codec.js'
 export { stored, forget } from './store.js'
 
 const random = (n) => crypto.getRandomValues(new Uint8Array(n))
+export const minPassphrase = 16,
+  maxPassphrase = 64
+export function passphraseIssue(value) {
+  if (typeof value !== 'string' || !value.isWellFormed() || /[\r\n]/.test(value))
+    return 'Enter a single line of text.'
+  const count = Array.from(value).length
+  if (count > maxPassphrase)
+    return 'Use at most ' + maxPassphrase + ' characters. Your entry has not been shortened.'
+  if (count < minPassphrase || !value.trim())
+    return 'Use at least ' + minPassphrase + ' characters. Try several unrelated words.'
+  return ''
+}
 async function derive(password, salt) {
   const material = await crypto.subtle.importKey('raw', utf(password), 'PBKDF2', false, [
     'deriveKey',
@@ -23,8 +35,8 @@ async function seal(me, key, salt) {
   return { salt, iv: encode(iv), data: encode(new Uint8Array(data)) }
 }
 export async function protect(me, password) {
-  if (password.trim().length < 12)
-    throw Error('Choose at least 12 characters. A few unrelated words work well.')
+  const problem = passphraseIssue(password)
+  if (problem) throw Error(problem)
   const salt = encode(random(16))
   return { version: 1, id: me.id, password: await seal(me, await derive(password, salt), salt) }
 }

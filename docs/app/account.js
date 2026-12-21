@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Session } from './session.js'
+import { generatePhrase } from './passphrase.js'
 import { forget, lockAll } from './store.js'
-import { readBackup, maxBackupBytes } from './vault.js'
+import {
+  readBackup,
+  maxBackupBytes,
+  passphraseIssue,
+  minPassphrase,
+  maxPassphrase,
+} from './vault.js'
 import { parseJson } from '../protocol/codec.js'
 import { readRequest, answerRequest } from '../protocol/membership.js'
 import {
@@ -28,6 +35,105 @@ import {
   toast,
 } from './dom.js'
 
+export function newPassphrase(name = 'password', caption = 'Passphrase') {
+  const help = 'length-' + name
+  // HTML maxlength counts UTF-16 units and silently truncates pasted phrases.
+  // Validate the complete input here and at the vault boundary instead.
+  const field = input(name, minPassphrase + '–' + maxPassphrase + ' characters', {
+    type: 'password',
+    autocomplete: 'new-password',
+    required: true,
+    minlength: minPassphrase,
+    autocapitalize: 'none',
+    spellcheck: 'false',
+    'aria-describedby': help,
+  })
+  const counter = h('small', { id: help, class: 'phraseCount' })
+  const update = () => {
+    const problem = passphraseIssue(field.value)
+    const count = Array.from(field.value).length
+    field.setCustomValidity(problem)
+    counter.textContent =
+      count +
+      ' of ' +
+      maxPassphrase +
+      ' characters · ' +
+      (count > maxPassphrase
+        ? 'Remove ' + (count - maxPassphrase) + ' to continue'
+        : count < minPassphrase
+          ? 'Minimum ' + minPassphrase
+          : problem
+            ? 'Use a few unrelated words'
+            : 'Length accepted')
+    counter.classList.toggle('danger', count > maxPassphrase)
+  }
+  const readable = h('code', { class: 'secretWords', hidden: true, dir: 'ltr' })
+  const details = div('generatedHelp')
+  let generated = false
+  const showPhrase = (show) => {
+    field.type = show ? 'text' : 'password'
+    reveal.textContent = show ? 'Hide' : 'Show'
+    reveal.setAttribute('aria-label', (show ? 'Hide ' : 'Show ') + caption.toLowerCase())
+    readable.hidden = !show || !generated
+    readable.textContent = readable.hidden ? '' : field.value
+  }
+  const reveal = btn('Show', () => showPhrase(field.type === 'password'), 'text', null, {
+    'aria-label': 'Show ' + caption.toLowerCase(),
+  })
+  const count = h(
+    'select',
+    { 'aria-label': 'Number of random words' },
+    [5, 6, 7, 8].map((n) => h('option', { selected: n === 6, value: String(n) }, n + ' words')),
+  )
+  const generate = btn(
+    'Generate words',
+    async () => {
+      const previous = field.value
+      const phrase = await generatePhrase(Number(count.value))
+      if (!field.isConnected || previous !== field.value) return
+      field.value = phrase
+      generated = true
+      showPhrase(false)
+      update()
+      generate.textContent = 'Generate again'
+      const saved = check('keptPhrase', 'I saved these private words somewhere safe.', {
+        required: true,
+      })
+      details.replaceChildren(
+        fine(
+          'Generated on this device. Use Show to read all the words. Keep them private. Never use the public words from Link up.',
+        ),
+        btn('Copy passphrase', () => copyText(field.value), 'text', 'Copy'),
+        saved,
+      )
+    },
+    'secondary compact',
+  )
+  field.addEventListener('input', () => {
+    generated = false
+    details.replaceChildren()
+    readable.hidden = true
+    readable.textContent = ''
+    generate.textContent = field.value ? 'Replace with random words' : 'Generate words'
+    update()
+  })
+  update()
+  return div(
+    'phraseInput',
+    label(caption, field),
+    reveal,
+    counter,
+    readable,
+    div(
+      'phraseTools',
+      fine(
+        'Let your password manager generate and save a random password, or use five or more random words.',
+      ),
+      div('row wrapRow', count, generate),
+      details,
+    ),
+  )
+}
 export function gate(v, open, restore = false) {
   const pass = input('password', 'Your passphrase', {
     required: true,
@@ -80,13 +186,6 @@ export function start(a, m) {
     autocomplete: 'nickname',
     autofocus: true,
   })
-  const pass = input('password', 'At least 12 characters', {
-    required: true,
-    type: 'password',
-    minlength: 12,
-    maxlength: 512,
-    autocomplete: 'new-password',
-  })
   const signup = form(
     async (d) => {
       if (!d.get('consent')) throw Error('Confirm this is your personal profile.')
@@ -96,8 +195,8 @@ export function start(a, m) {
       a.open(session, true)
     },
     label('Your name', name),
-    label('Passphrase', pass),
-    fine('Use several unrelated words. You’ll need this and your backup if you lose this device.'),
+    newPassphrase(),
+    fine('You’ll need this passphrase and a backup if you lose this device.'),
     check(
       'consent',
       'This is my personal profile. I understand that people who receive my updates can copy my profile, links and public activity.',
@@ -143,6 +242,7 @@ export function settings(a) {
   else
     links.append(
       btn('Back up profile', () => a.show('backup'), '', 'Download'),
+      btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
       !s.vault.passkey
         ? btn(
             'Set up passkey',
@@ -181,6 +281,63 @@ export function settings(a) {
     link('guide.html#about', 'Why 302?'),
     link('protocol/protocol.md', 'Read the open protocol ↗'),
     link('source.html', 'Source & licenses'),
+  )
+}
+export function changePassphrase(a, m) {
+  if (m.saved)
+    return stack(
+      title('Passphrase changed'),
+      note(
+        'Use your new passphrase on this device. Download a new backup now. Existing backup files still use the passphrase they were saved with.',
+      ),
+      btn(
+        'Download new backup',
+        async () => {
+          await a.s.backup()
+          a.dismiss()
+          toast('Backup requested. Check your downloads.')
+        },
+        'primary',
+        'Download',
+      ),
+      btn('Done', () => a.dismiss(), 'text'),
+    )
+  return stack(
+    title('Change passphrase'),
+    p(
+      'This changes how you unlock this browser and locks your other open tabs. Your profile, passkey and history stay the same.',
+    ),
+    form(
+      async (d) => {
+        const next = d.get('newPassword')
+        if (next !== d.get('repeat')) throw Error('The two new passphrases don’t match.')
+        await a.s.changePassphrase(d.get('currentPassword'), next)
+        if (a.modal === m) {
+          m.saved = true
+          a.renderModal()
+        }
+      },
+      label(
+        'Current passphrase',
+        input('currentPassword', 'Current passphrase', {
+          type: 'password',
+          autocomplete: 'current-password',
+          autofocus: true,
+          required: true,
+        }),
+      ),
+      newPassphrase('newPassword', 'New passphrase'),
+      label(
+        'Repeat new passphrase',
+        input('repeat', 'Enter it again', {
+          type: 'password',
+          autocomplete: 'new-password',
+          required: true,
+        }),
+      ),
+      fine('Older backups still unlock with their original passphrase.'),
+      submit('Save passphrase', 'Check'),
+    ),
   )
 }
 export function edit(a) {

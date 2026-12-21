@@ -2575,3 +2575,56 @@ button:disabled {
     display: none;
   }
 }
+.phraseInput {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 10px;
+}
+.phraseInput .text {
+  min-height: 44px;
+  min-width: 44px;
+}
+.phraseCount {
+  grid-column: 1/-1;
+}
+.phraseCount.danger {
+  color: #ad2f12;
+}
+.phraseTools,
+.secretWords {
+  grid-column: 1/-1;
+}
+.phraseTools,
+.generatedHelp:not(:empty) {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.generatedHelp:empty {
+  display: none;
+}
+.secretWords {
+  padding: 12px;
+  background: var(--mint);
+  font-size: 17px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  border-radius: 11px;
+}
+.phraseTools select {
+  background: white;
+  border: 1px solid #cbd2ca;
+  border-radius: 12px;
+  padding: 8px;
+  font-size: 14px;
+  min-height: 38px;
+}
+.phraseTools .consent {
+  font-size: 14px;
+}
+@media print {
+  .phraseInput {
+    display: none;
+  }
+}

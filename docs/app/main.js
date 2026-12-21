@@ -21,7 +21,16 @@ import {
 import { Session } from './session.js'
 import { stored } from './store.js'
 import { view } from './views.js'
-import { start, settings, gate, backupDialog, verify, edit, forgetDialog } from './account.js'
+import {
+  start,
+  settings,
+  gate,
+  backupDialog,
+  verify,
+  edit,
+  forgetDialog,
+  changePassphrase,
+} from './account.js'
 import { feed, topics, compose, thread, removeDialog } from './feed.js'
 import { network, networkCard, profile, report, cut } from './people.js'
 import { linkUp, transfer } from './link.js'
@@ -43,6 +52,7 @@ const root = document.getElementById('app')
 const modalViews = {
   start,
   settings,
+  changePassphrase,
   edit,
   backup: backupDialog,
   verify,

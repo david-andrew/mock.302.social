@@ -16,3 +16,11 @@ DM Sans and Space Grotesk (SIL Open Font License)
 https://github.com/googlefonts/dm-fonts
 https://github.com/floriankarsten/space-grotesk
 Local Latin variable fonts. See ../fonts/dm-sans-license.txt and ../fonts/space-grotesk-license.txt.
+
+EFF's Long Wordlist by the Electronic Frontier Foundation (2016)
+https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt
+https://www.eff.org/dice
+https://www.eff.org/copyright
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Stored unmodified as eff-large-wordlist.txt. The passphrase generator reads the word column.

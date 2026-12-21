@@ -266,6 +266,24 @@ export class Session {
     this.vault = await replace(prior, next)
     this.notify()
   }
+  changePassphrase(current, next) {
+    return this.serialize(async () => {
+      if (this.demo || !this.vault)
+        throw Error('Use your personal profile to change its passphrase.')
+      await this.readDevice()
+      const prior = this.vault
+      if (!current || typeof current !== 'string') throw Error('Enter your current passphrase.')
+      const me = await unlock(prior, current)
+      if (me.signKey !== this.me.signKey || me.boxKey !== this.me.boxKey)
+        throw Error('The profile changed. Unlock it again.')
+      if (next === current) throw Error('Choose a different passphrase.')
+      const { password } = await protect(me, next)
+      if (this.closed) throw Error('This tab is locked.')
+      this.vault = await replace(prior, { ...prior, password })
+      this.channel?.postMessage('lock')
+      this.notify()
+    })
+  }
   packet() {
     return pack(this.net, this.me)
   }
