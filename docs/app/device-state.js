@@ -26,6 +26,7 @@ const maps = [
   'sources',
   'recovery',
   'backupCheck',
+  'exchangeHints',
 ]
 export function personal(state = {}) {
   const prefs = { live: state.live === true }
@@ -36,6 +37,18 @@ export function personal(state = {}) {
         : new Set(Array.isArray(state[name]) ? state[name].filter(id) : [])
   for (const name of maps) prefs[name] = new Map(state[name] ?? [])
   return prefs
+}
+
+// Local, encrypted transport hints. A newly linked device has its own history.
+// Limit the number of peers and evict the oldest entries first.
+export function withReceipt(prefs, { slot, tips }) {
+  const prior = prefs.exchangeHints.get(slot)
+  if (prior?.length === tips.length && tips.every((id, i) => id === prior[i])) return prefs
+  const hints = new Map(prefs.exchangeHints)
+  hints.delete(slot)
+  hints.set(slot, tips.slice())
+  while (hints.size > 64) hints.delete(hints.keys().next().value)
+  return { ...prefs, exchangeHints: hints }
 }
 const address = (field, key) => field + '/' + key
 const valueAt = (prefs, field, key) =>

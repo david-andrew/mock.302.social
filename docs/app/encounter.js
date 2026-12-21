@@ -266,9 +266,9 @@ class Meeting {
     if (type === 'history' && this.state === 'exchanging') {
       const wire = await s.serialize(async () => {
         await s.readDevice()
-        const { next, wire } = await gate.prepare(text)
+        const { next, wire, receipt } = await gate.prepare(text)
         if (this.closed || this.error) throw Error('Meeting closed.')
-        await s.persist(next)
+        await s.persist(next, undefined, { receipt })
         return wire
       })
       this.sent = true

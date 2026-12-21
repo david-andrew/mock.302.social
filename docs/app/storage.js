@@ -189,6 +189,16 @@ export function storage(a, m, signal) {
         p('Saved writer pages · ', strong(data('cards'))),
         p('Unsent message drafts · ', strong(data('drafts'))),
         p('Access to earlier messages · ', strong(data('historyKeys'))),
+        p('Recent exchanges · ', strong(data('exchangeHints'))),
+        s.prefs.exchangeHints.size > 0 &&
+          btn(
+            'Clear exchange hints',
+            () => s.changePreferences((prefs) => prefs.exchangeHints.clear()),
+            'text',
+          ),
+        fine(
+          'Exchange hints help make smaller encrypted files. Clearing them keeps your messages and may make the next file larger.',
+        ),
         fine(
           'These are approximate sizes. You can unfollow a writer or clear an unwanted draft. Those changes sync to paired devices. Removing a post keeps its signed record.',
         ),

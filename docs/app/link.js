@@ -31,7 +31,7 @@ import { comparison, personalWords, findProfile } from './compare.js'
 import { meetingFingerprint } from '../protocol/words.js'
 import { qrText, readQr } from '../protocol/events.js'
 import { transferText, transferPrefix } from '../protocol/transfer.js'
-import { deliveryPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
+import { deliveryPrefix, changesPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
 import { maxBundleBytes } from '../protocol/codec.js'
 import { linkStatus } from '../protocol/links.js'
 import { pendingButton, refreshAt } from './pending.js'
@@ -62,7 +62,8 @@ function readCode(a, m) {
       !a.s.browser ||
       !(
         data.startsWith(transferPrefix) ||
-        (m.kind === 'transfer' && data.startsWith(deliveryPrefix))
+        (m.kind === 'transfer' &&
+          (data.startsWith(deliveryPrefix) || data.startsWith(changesPrefix)))
       )
     )
       throw Error('Scan a 302.social code or choose the manual option.')

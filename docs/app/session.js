@@ -2,7 +2,15 @@
 import { verify, identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
 import { prepareMail, openMail, roster } from '../protocol/mail.js'
-import { prepareDelivery, openDelivery, deliveryPrefix } from '../protocol/delivery.js'
+import {
+  prepareDelivery,
+  openDelivery,
+  deliveryPrefix,
+  prepareChanges,
+  openChanges,
+  changesPrefix,
+} from '../protocol/delivery.js'
+import { historyTips } from '../protocol/changes.js'
 import { permitted } from '../protocol/live.js'
 import { reconcile } from '../protocol/channel.js'
 import {
@@ -20,13 +28,14 @@ import {
   importPrivate,
   exportPrivate,
   privateChanges,
+  withReceipt,
 } from './device-state.js'
 import { Network, sync } from '../protocol/network.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
 import { parseJson, readBounded } from '../protocol/codec.js'
 import { example } from './demo.js'
 import { protect, unlock, backup, enablePasskey } from './vault.js'
-import { openSnapshot, snapshot } from './local.js'
+import { openSnapshot, snapshot, SnapshotLimit } from './local.js'
 import { stored, create, replace } from './store.js'
 
 export function relayOrigin(address) {
@@ -131,6 +140,7 @@ export class Session {
   }
   async persist(net, prefs = this.prefs, options) {
     if (this.closed) throw Error('This tab is locked.')
+    if (options?.receipt) prefs = withReceipt(prefs, options.receipt)
     if (
       prefs !== this.prefs &&
       prefs.backupCheck.has('time') &&
@@ -141,7 +151,15 @@ export class Session {
       prefs = { ...prefs, backupCheck: new Map(prefs.backupCheck).set('changed', true) }
     }
     if (!this.demo) {
-      const history = await snapshot(this.me, net, this.state(prefs))
+      let history
+      try {
+        history = await snapshot(this.me, net, this.state(prefs))
+      } catch (error) {
+        // An optional size optimization must never crowd out signed records.
+        if (!(error instanceof SnapshotLimit) || !prefs.exchangeHints.size) throw error
+        prefs = { ...prefs, exchangeHints: new Map() }
+        history = await snapshot(this.me, net, this.state(prefs))
+      }
       const next = { ...this.vault, history }
       if (this.fresh) {
         this.vault = await create(next)
@@ -432,15 +450,35 @@ export class Session {
       prefs.recovery.clear()
     })
   }
-  delivery(members) {
+  delivery(members, compact = false) {
     const group = roster(members)
     return this.serialize(async () => {
       await this.readDevice()
       if (!this.browser || !this.canChat(group)) throw Error('Check your conversation links first.')
       const tip = this.net.tip
-      const code = await prepareDelivery(this.net, this.me, group)
+      const code = compact
+        ? await prepareChanges(this.net, this.me, group, this.prefs.exchangeHints)
+        : await prepareDelivery(this.net, this.me, group)
       if (!this.canChat(group) || this.net.tip !== tip) throw Error('Prepare a fresh update.')
-      return { tip, code }
+      return { tip, code, compact }
+    })
+  }
+  receiveChanges(text, expected) {
+    return this.serialize(async () => {
+      await this.readDevice()
+      this.requireReady()
+      if (!this.browser || this.frozen) throw Error('This device can’t open a conversation update.')
+      const { next, sender, slot, members, received, tips } = await openChanges(
+        this.net,
+        this.me,
+        text,
+      )
+      if (expected && expected !== sender) throw Error('This update is from a different person.')
+      if (!this.canChat(members)) throw Error('This conversation is no longer available.')
+      const prefs = withReceipt(this.prefs, { slot, tips })
+      if (received.length || prefs !== this.prefs)
+        await this.persist(next, prefs, { revealPosts: true })
+      return { sender, count: received.length, members }
     })
   }
   async receive(input, expected, recovery = false) {
@@ -449,13 +487,14 @@ export class Session {
       typeof input === 'string'
         ? input
         : new TextDecoder().decode(input.subarray(0, deliveryPrefix.length))
-    if (start.startsWith(deliveryPrefix)) {
+    if (start.startsWith(deliveryPrefix) || start.startsWith(changesPrefix)) {
       if (recovery || this.restoring)
         throw Error('Ask your contact for an ordinary signed update from Settings.')
       const text =
         typeof input === 'string'
           ? input
           : new TextDecoder('utf-8', { fatal: true }).decode(input).trim()
+      if (start.startsWith(changesPrefix)) return this.receiveChanges(text, expected)
       return this.merge(await openDelivery(this.net, this.me, text), expected)
     }
     const remote = typeof input === 'string' ? await readTransferText(input) : await unpack(input)
@@ -490,7 +529,17 @@ export class Session {
         prefs.recovery.set('sender', sender)
         prefs.recovery.set('comparison', result)
         await this.persist(next, prefs, { revealPosts: true })
-      } else if (records.length) await this.persist(next, undefined, { revealPosts: true })
+      } else {
+        const prefs =
+          sender === this.user
+            ? this.prefs
+            : withReceipt(this.prefs, {
+                slot: remote.grant ?? sender,
+                tips: historyTips(remote.net),
+              })
+        if (records.length || prefs !== this.prefs)
+          await this.persist(next, prefs, { revealPosts: true })
+      }
       return { sender, count: records.length, members: remote.members }
     })
   }
@@ -535,6 +584,7 @@ export class Session {
       s.prefs = personal(state)
       if (restore) {
         s.prefs.backupCheck.clear()
+        s.prefs.exchangeHints.clear()
         s.prefs.live = false
         s.prefs.transport.delete('devices')
         s.prefs.recovery.clear()

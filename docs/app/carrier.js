@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { deliveryPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
+import {
+  deliveryPrefix,
+  changesPrefix,
+  changesSize,
+  maxDeliveryBytes,
+} from '../protocol/delivery.js'
 import {
   h,
   div,
@@ -69,7 +74,15 @@ export function delivery(a, m) {
   const prepared = m.prepared
   const tip = s.net.tip
   m.keep = () => s.canChat(members) && s.net.tip === tip
+  async function prepare(compact) {
+    const result = await s.delivery(members, compact)
+    if (a.modal === m) {
+      m.prepared = result
+      a.renderModal()
+    }
+  }
   if (!prepared || prepared.tip !== tip) {
+    const plan = changesSize(s.net, s.me, members, s.prefs.exchangeHints)
     return stack(
       title('Send via another app'),
       p(
@@ -86,18 +99,21 @@ export function delivery(a, m) {
         'The app you choose can see the file size and recipient IDs. Share only with the people listed above.',
       ),
       prepared && note('Your network has changed. Make a fresh update.'),
-      btn(
-        'Prepare encrypted update',
-        async () => {
-          const result = await s.delivery(members)
-          if (a.modal === m) {
-            m.prepared = result
-            a.renderModal()
-          }
-        },
-        'primary',
-        'Lock',
-      ),
+      plan && [
+        note(
+          strong('A smaller file is available. '),
+          'Include ' +
+            plan.count.toLocaleString() +
+            ' signed ' +
+            (plan.count === 1 ? 'record' : 'records') +
+            ' and skip ' +
+            plan.omitted.toLocaleString() +
+            ' shared earlier. If anyone has restored a backup, use the full file.',
+        ),
+        btn('Prepare just the changes', () => prepare(true), 'primary', 'Lock'),
+        fine('Or include the full history'),
+      ],
+      btn('Prepare encrypted update', () => prepare(false), plan ? 'secondary' : 'primary', 'Lock'),
       btn('Back to conversation', () => a.back(), 'text', 'ArrowLeft'),
     )
   }
@@ -116,6 +132,7 @@ export function delivery(a, m) {
       Math.ceil(code.length / 1024).toLocaleString() + ' KB',
     ),
     note(
+      strong(prepared.compact ? 'Changes only. ' : 'Full file. '),
       'Send the same file to each person. They can open it in Messages → Open encrypted update.',
     ),
     div(
@@ -179,6 +196,8 @@ export function delivery(a, m) {
     fine(
       'Sharing a file is separate from delivery. Only the recipient can tell you they received it.',
     ),
+    prepared.compact &&
+      btn('Make a full file instead', () => prepare(false), 'secondary', 'FileDown'),
     btn('Back to conversation', () => a.back(), 'text', 'ArrowLeft'),
   )
 }
@@ -187,7 +206,7 @@ export function inboxFile(a, m, signal) {
   async function read(value) {
     if (m.working || signal.aborted) return
     const text = value.trim()
-    if (!text.startsWith(deliveryPrefix))
+    if (!text.startsWith(deliveryPrefix) && !text.startsWith(changesPrefix))
       throw Error(
         'Choose an encrypted conversation update. For a public update, use Settings → Exchange updates.',
       )
