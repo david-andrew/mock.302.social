@@ -3089,3 +3089,35 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   height: 17px;
   accent-color: var(--green);
 }
+
+/* Offline updates can step through a small series of codes. */
+.qrChoice, .qrProgress:not([hidden]), .qrScanner {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  gap: 10px;
+  text-align: center;
+}
+.qrChoice, .qrScanner, .qrFrame { width: 100%; }
+.qrSteps, .qrControls {
+  display: flex;
+  width: min(100%, 330px);
+  gap: 6px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.qrControls .secondary { padding: 8px 10px; min-height: 42px; }
+.qrControls .secondary:last-child { flex-direction: row-reverse; }
+.qrChoice small { max-width: 35ch; }
+.qrProgress {
+  border-radius: 14px;
+  width: 100%;
+  background: var(--mint);
+  padding: 10px 14px;
+}
+.qrProgress progress { width: min(100%, 300px); accent-color: var(--green); }
+@media (max-width: 400px) {
+  .qrControls .secondary { padding: 8px; gap: 4px; }
+  .qrControls .secondary .i { display: none; }
+}

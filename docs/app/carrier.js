@@ -28,7 +28,8 @@ import {
   link,
   person,
 } from './dom.js'
-import { camera, qr } from './qr.js'
+import { updateQr, updateCamera } from './qr-series.js'
+import { maxQrBytes } from '../protocol/qr-parts.js'
 import { checkAudience } from '../protocol/audience.js'
 
 // Check support while rendering. Only call the system picker directly from
@@ -62,7 +63,7 @@ export function shareTextFile(name, text, check = () => {}) {
 }
 const filename = '302-update.llap.txt'
 
-export function delivery(a, m) {
+export function delivery(a, m, signal) {
   const { s } = a,
     { members } = m
   if (!s.browser || !s.canChat(members))
@@ -158,12 +159,12 @@ export function delivery(a, m) {
         'Download',
       ),
     ),
-    code.length <= 2200 &&
+    code.length <= maxQrBytes &&
       h(
         'details',
         { class: 'localSetup' },
-        h('summary', null, 'Show a QR code'),
-        div('exchange', qr(code, 'Encrypted conversation update')),
+        h('summary', null, code.length <= 2200 ? 'Show a QR code' : 'Send with QR codes'),
+        div('exchange', updateQr(signal, code, 'Encrypted conversation update')),
       ),
     h(
       'details',
@@ -241,11 +242,15 @@ export function inboxFile(a, m, signal) {
       await read(await file.text())
     }),
     m.scan
-      ? camera(signal, async (value) => {
-          if (m.last === value) return
-          m.last = value
-          await read(value)
-        })
+      ? updateCamera(
+          signal,
+          async (value) => {
+            if (m.last === value) return
+            m.last = value
+            await read(value)
+          },
+          ['delivery', 'changes'],
+        )
       : btn(
           'Scan encrypted code',
           () => {

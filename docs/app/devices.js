@@ -6,7 +6,8 @@ import { service, stun } from './live.js'
 import { Session } from './session.js'
 import { comparison } from './compare.js'
 import { shareTextFile } from './carrier.js'
-import { camera, qr } from './qr.js'
+import { camera } from './qr.js'
+import { updateQr, updateCamera } from './qr-series.js'
 import {
   h,
   div,
@@ -36,13 +37,11 @@ import {
 
 const until = (request) =>
   fine('Use by ' + new Date(request.until).toLocaleTimeString() + '. Keep both screens open.')
-function showCode(code, what) {
+function showCode(code, what, signal) {
   const fileName = '302-' + what.toLowerCase().replaceAll(' ', '-') + '.302device'
   return div(
     'exchange stack',
-    code.length <= 2200
-      ? qr(code, what)
-      : fine('This update is too big for one QR code. Send the file or copy it.'),
+    updateQr(signal, code, what),
     div(
       'transferActions',
       btn('Copy ' + what.toLowerCase(), () => copyText(code), 'secondary compact', 'Copy'),
@@ -81,15 +80,12 @@ function receive(signal, what, apply, { scan = false, limit = maxDeviceFile } = 
     }
   }
   const scanner = div('deviceScanner')
-  if (scan) scanner.append(camera(signal, read))
+  const start = () =>
+    what === 'device request' ? camera(signal, read) : updateCamera(signal, read, ['private'])
+  if (scan) scanner.append(start())
   else
     scanner.append(
-      btn(
-        'Scan ' + what,
-        () => scanner.replaceChildren(camera(signal, read)),
-        'secondary',
-        'ScanQrCode',
-      ),
+      btn('Scan ' + what, () => scanner.replaceChildren(start()), 'secondary', 'ScanQrCode'),
     )
   return div(
     'stack deviceInput',
@@ -227,7 +223,7 @@ export function enrollment(a, m, newPassphrase) {
         '. Scan this code there.',
       ),
       until(pending.request),
-      showCode(pending.code, 'Device request'),
+      showCode(pending.code, 'Device request', signal),
       comparison(pending.print, (m.words ??= {}), signal),
       sub('Get your approval'),
       p('After you compare the words, your original device will make an approval. Open it here.'),
@@ -456,7 +452,7 @@ export function addDevice(a, m, signal) {
       ),
       comparison(m.sent.print, (m.words ??= {}), signal),
       directReturn(a, m, signal),
-      showCode(m.sent.file, 'Approval'),
+      showCode(m.sent.file, 'Approval', signal),
       !s.browser && note('For automatic updates, enter ' + s.base + ' on the new device.'),
       fine(
         'This device has permission. Cancelling the transfer keeps that permission in place. If you don’t finish, remove it here or in Settings → Devices.',
@@ -532,7 +528,7 @@ export function addDevice(a, m, signal) {
     ),
   )
 }
-export function sendDevice(a, m) {
+export function sendDevice(a, m, signal) {
   if (m.sent)
     return stack(
       title('Update ready'),
@@ -541,7 +537,7 @@ export function sendDevice(a, m) {
         strong(deviceName(a.s, m.slot)),
         ', open Settings → Devices → Receive private update.',
       ),
-      showCode(m.sent.file, 'Private update'),
+      showCode(m.sent.file, 'Private update', signal),
       fine('Only that device can open this update. Send one back to get its changes here.'),
       btn('Done', () => a.back(), 'primary', 'Check'),
     )

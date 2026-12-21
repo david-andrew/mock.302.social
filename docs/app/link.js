@@ -27,6 +27,7 @@ import {
   errorText,
 } from './dom.js'
 import { qr, camera } from './qr.js'
+import { updateQr, updateCamera } from './qr-series.js'
 import { comparison, personalWords, findProfile } from './compare.js'
 import { meetingFingerprint } from '../protocol/words.js'
 import { qrText, readQr } from '../protocol/events.js'
@@ -104,11 +105,7 @@ function exchange(a, m, signal) {
     if (signal.aborted) return
     m.current = body
     text.value = body
-    if (body.length <= 2200) packet.replaceChildren(qr(body, 'Your current signed update'))
-    else
-      packet.replaceChildren(
-        note('This update won’t fit a single code. Use a file or copy and paste below.'),
-      )
+    packet.replaceChildren(updateQr(signal, body, 'Your current signed update'))
   }
   void show().catch((e) => {
     if (!signal.aborted) packet.replaceChildren(warn(errorText(e)))
@@ -156,7 +153,11 @@ function exchange(a, m, signal) {
   return div(
     'exchange stack',
     packet,
-    camera(signal, readCode(a, m)),
+    updateCamera(
+      signal,
+      readCode(a, m),
+      m.kind === 'transfer' ? ['transfer', 'delivery', 'changes'] : ['transfer'],
+    ),
     div('transferActions', sendFile, open),
     manual,
   )
