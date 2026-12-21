@@ -631,7 +631,7 @@ function bubble(a, m, signal, body, e, observe) {
           )
         : data.mode === 'message'
           ? p(webText(data.text))
-          : attachmentLine(data, signal)
+          : attachmentLine(a, m, e, data, signal)
       const action = btn('Reply', () => replyTo(a, m, e, data), 'replyAction', 'Reply')
       const saved = mine && copyStatus(a, e, signal)
       line.replaceChildren(
@@ -702,18 +702,20 @@ function composer(a, m, id, access) {
   const { s } = a
   const draft = m.draft
   const letter = draft.mode === 'letter'
+  function add(type, incoming) {
+    if (m.sending || a.modal !== m || !s.canChat(m.members)) return
+    if (access.changed) return access.review()
+    a.show('attachment', { chat: m, members: m.members, reviewed: access.slots, type, incoming })
+  }
+  function picture(event) {
+    const transfer = event.clipboardData ?? event.dataTransfer
+    if (!transfer?.files.length) return
+    event.preventDefault()
+    if (transfer.files.length !== 1) return toast('Choose one picture at a time.', true)
+    add('photo', transfer.files[0])
+  }
   const attach = (type, label, symbol) =>
-    btn(
-      label,
-      () => {
-        if (m.sending || a.modal !== m) return
-        if (access.changed) return access.review()
-        a.show('attachment', { chat: m, members: m.members, reviewed: access.slots, type })
-      },
-      'attachMode',
-      symbol,
-      { 'aria-label': label, title: label },
-    )
+    btn(label, () => add(type), 'attachMode', symbol, { 'aria-label': label, title: label })
   const mode = (value, label, symbol) =>
     btn(
       label,
@@ -732,6 +734,11 @@ function composer(a, m, id, access) {
     value: draft.text,
     maxlength: maxLetter,
     'aria-label': letter ? 'Letter text' : 'Message text',
+    onpaste: picture,
+    ondrop: picture,
+    ondragover: (event) => {
+      if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+    },
     oninput: (e) => {
       m.change('text', e.target.value)
       update()
@@ -907,6 +914,7 @@ export function chat(a, m, signal) {
   m.keep = () =>
     s.canChat(members) && (m.sending || (s.net.tip === tip && (m.dirty || m.saving || !m.stale())))
   m.openLetters ??= new Set()
+  m.openPhotos ??= new Set()
   m.heading = title(m.draft.group || names)
   const body = div('bubbles')
   body.setAttribute('role', 'log')

@@ -16,6 +16,7 @@ import {
   strong,
   warn,
   fine,
+  toast,
   errorText,
   download,
 } from './dom.js'
@@ -82,28 +83,44 @@ function player(data, signal) {
   media.src = url
   return box
 }
-export function attachmentLine(data, signal) {
+export function attachmentLine(a, chat, event, data, signal) {
   const voice = isVoice(data)
+  const opened = () => {
+    const file = voice ? 'voice-note.' + data.mime.split('/')[1] : 'photo.jpg'
+    const media = player(data, signal)
+    return [
+      voice
+        ? media
+        : btn(
+            media,
+            () => {
+              if (!signal.aborted && a.modal === chat && a.s.canChat(chat.members))
+                a.show('photoViewer', { event })
+            },
+            'enlargePhoto',
+            null,
+            { 'aria-label': 'Enlarge photo', title: 'Enlarge photo' },
+          ),
+      h(
+        'details',
+        null,
+        h('summary', null, 'Save a copy'),
+        fine('A downloaded copy is outside this conversation and no longer encrypted.'),
+        btn(
+          'Download copy',
+          () => download(file, decode(data.data), data.mime),
+          'text',
+          'Download',
+        ),
+      ),
+    ]
+  }
   const toggle = btn(
     voice ? 'Open voice note' : 'Show photo',
     () => {
       if (signal.aborted) return
-      const file = voice ? 'voice-note.' + data.mime.split('/')[1] : 'photo.jpg'
-      toggle.replaceWith(
-        player(data, signal),
-        h(
-          'details',
-          null,
-          h('summary', null, 'Save a copy'),
-          fine('A downloaded copy is outside this conversation and no longer encrypted.'),
-          btn(
-            'Download copy',
-            () => download(file, decode(data.data), data.mime),
-            'text',
-            'Download',
-          ),
-        ),
-      )
+      if (!voice) chat.openPhotos.add(event.id)
+      toggle.replaceWith(...opened())
     },
     'secondary compact',
     voice ? 'AudioLines' : 'Image',
@@ -111,9 +128,59 @@ export function attachmentLine(data, signal) {
   return div(
     'privateMedia',
     fine(voice ? seconds(data.duration) + ' · Voice note' : data.alt),
-    toggle,
+    !voice && chat.openPhotos.has(event.id) ? opened() : toggle,
     data.text && p(webText(data.text)),
   )
+}
+
+// Reopen from the signed record on entry. The previous view's blob URL has
+// been released, and a change in the current link graph can close this view.
+export function photoViewer(a, m, signal) {
+  const { s } = a
+  const record = s.net.events.get(m.event.id)
+  const available = () =>
+    record?.body.type === 'mail' &&
+    s.canChat(record.body.members) &&
+    !s.net.archived.has(record.id) &&
+    !s.net.withdrawn.has(record.id)
+  if (!available()) return stack(title('Photo'), warn('Messages are unavailable.'))
+  m.keep = available
+  const body = div('photoViewer', fine('Opening photo…'))
+  void s
+    .openMessage(record)
+    .then((data) => {
+      if (signal.aborted || a.modal !== m || !available()) return
+      if (data.mode !== 'photo') throw Error('Photo unavailable.')
+      const photo = player(data, signal)
+      const zoom = btn(
+        'Zoom in',
+        () => {
+          const enlarged = photo.classList.toggle('zoomed')
+          zoom.textContent = enlarged ? 'Fit to screen' : 'Zoom in'
+          zoom.setAttribute('aria-pressed', String(enlarged))
+          photo.scrollTo(0, 0)
+        },
+        'secondary compact',
+        null,
+        { 'aria-pressed': 'false' },
+      )
+      photo.tabIndex = 0
+      photo.setAttribute('role', 'region')
+      photo.setAttribute('aria-label', 'Photo')
+      body.replaceChildren(
+        photo,
+        row(
+          zoom,
+          btn('Back to conversation', () => a.back(), 'text'),
+        ),
+        p(data.alt),
+      )
+      if (data.text) body.append(p(webText(data.text)))
+    })
+    .catch(() => {
+      if (!signal.aborted) body.replaceChildren(warn('This photo is unavailable.'))
+    })
+  return stack(title('Photo'), body)
 }
 function recorder(a, m, signal) {
   if (!recordingType())
@@ -199,13 +266,29 @@ function recorder(a, m, signal) {
   return panel
 }
 function picker(a, m, signal) {
-  return stack(
-    fileButton('Choose a photo', 'image/jpeg,image/webp,image/png', async (file) => {
-      const media = await privatePhoto(file)
+  const prepare = async (file) => {
+    const media = await privatePhoto(file)
+    if (signal.aborted || a.modal !== m || !a.s.canChat(m.members)) return
+    delete m.incoming
+    m.media = media
+    a.renderModal()
+  }
+  if (m.incoming) {
+    void prepare(m.incoming).catch((error) => {
       if (signal.aborted || a.modal !== m) return
-      m.media = media
+      delete m.incoming
       a.renderModal()
-    }),
+      toast(
+        error.name === 'InvalidStateError'
+          ? 'Couldn’t open that picture. Try another file.'
+          : errorText(error),
+        true,
+      )
+    })
+    return h('p', { role: 'status' }, 'Preparing your preview…')
+  }
+  return stack(
+    fileButton('Choose a photo', 'image/jpeg,image/webp,image/png', prepare),
     fine(
       'JPEG, PNG or WebP under 10 MB. Your browser resizes it and leaves out the original file information.',
     ),
@@ -218,6 +301,7 @@ export function attachment(a, m, signal) {
   const voice = m.type === 'voice'
   const heading = title(voice ? 'Voice note' : 'Share a photo')
   m.dispose = () => {
+    delete m.incoming
     delete m.media
     delete m.caption
     delete m.alt

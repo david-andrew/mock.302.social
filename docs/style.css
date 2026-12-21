@@ -2803,6 +2803,13 @@ nav button[data-unread]::after, .unreadCount {
 .messageMedia { min-width: 0; max-width: 100%; }
 .messageMedia img { display: block; width: auto; max-width: 100%; max-height: 38dvh; object-fit: contain; border-radius: 14px; }
 .messageMedia audio { display: block; max-width: 100%; width: min(360px, 72vw); }
+.enlargePhoto { display: block; max-width: 100%; min-width: 0; cursor: zoom-in; }
+dialog:has(.photoViewer) { width: min(96vw, 1120px); }
+.photoViewer { display: grid; gap: 12px; overflow-wrap: anywhere; }
+.photoViewer > .row { flex-wrap: wrap; justify-content: space-between; }
+.photoViewer .messageMedia { max-height: 65dvh; overflow: auto; border-radius: 14px; background: var(--light); }
+.photoViewer .messageMedia img { display: block; margin: auto; max-height: 65dvh; }
+.photoViewer .messageMedia.zoomed img { max-height: none; max-width: none; min-width: 165%; }
 @media (max-width: 508px) {
   .chatPane { max-height: calc(90dvh - 58px); }
   .chatPane .chatPresence small { flex-basis: 100%; }
