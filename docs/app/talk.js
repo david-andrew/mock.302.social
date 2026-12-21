@@ -864,7 +864,32 @@ export function chat(a, m, signal) {
   const id = conversationId(members)
   if (!s.canChat(members)) {
     m.keep = undefined
+    if (s.offline && !s.closed && !s.frozen) {
+      m.waiting = true
+      return stack(
+        title('Messages paused'),
+        note(
+          s.refreshIssue === 'access'
+            ? 'We couldn’t confirm access to the service. Check with your organizer.'
+            : s.refreshIssue === 'storage'
+              ? 'This browser couldn’t save the latest updates. Check the space on this device.'
+              : 'We lost touch with your shared relay. This conversation will reopen after we check your links.',
+        ),
+        (m.dirty || m.saving) &&
+          fine(
+            'An unfinished draft is still in this window. Keep it open until the connection returns.',
+          ),
+        btn('Try again', () => s.refresh(), 'secondary', 'RefreshCw'),
+      )
+    }
     return stack(title('Messages'), warn('You’re no longer connected. Messages are unavailable.'))
+  }
+  if (m.waiting) {
+    m.waiting = false
+    if (m.dirty && !m.sending) {
+      clearTimeout(m.timer)
+      m.timer = setTimeout(m.save, 0)
+    }
   }
   const others = members.filter((id) => id !== s.user)
   const names = displayNames(s, others)

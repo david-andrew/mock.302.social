@@ -269,6 +269,23 @@ export function feed(a) {
   if (!items.length) {
     const fresh = !saved && !q && tab === 'Network'
     if (fresh && !s.demo && !s.frozen && !s.offline) {
+      const resume = s.interruptedJoin
+      if (resume) {
+        result.append(
+          empty(
+            'Network',
+            'Finish joining your friends?',
+            'Your profile is safe in this browser. Check whether the service accepted it before the connection dropped.',
+            btn(
+              'Review signup',
+              () => a.show('joinService', { invitation: null, resume }),
+              'primary',
+              'ArrowRight',
+            ),
+          ),
+        )
+        return result
+      }
       const people = [...(s.net.edges.get(s.user) ?? [])].filter((id) => s.canTalk(id))
       if (people.length) {
         result.append(firstConversation(a, people))

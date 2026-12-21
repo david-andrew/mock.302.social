@@ -40,7 +40,7 @@ import {
   withReceipt,
 } from './device-state.js'
 import { Network, wireOf } from '../protocol/network.js'
-import { RelayAccess, RelayDenied } from '../protocol/relay-access.js'
+import { accessOrigin, RelayAccess, RelayDenied } from '../protocol/relay-access.js'
 import { RelayView } from '../protocol/relay-view.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
 import { parseJson, readBounded, TransferLimit } from '../protocol/codec.js'
@@ -110,6 +110,18 @@ export class Session {
   }
   get restricted() {
     return !this.browser && this.prefs.transport.has('authorizedOrigin')
+  }
+  get interruptedJoin() {
+    const origin = this.prefs.transport.get('joining')
+    if (
+      this.browser &&
+      !this.frozen &&
+      !this.demo &&
+      this.primary &&
+      this.net.events.size === 1 &&
+      accessOrigin(origin)
+    )
+      return origin
   }
   get access() {
     if (!this.restricted || this.closed) return
@@ -373,8 +385,8 @@ export class Session {
   // Only the exact, already saved first profile can be submitted on joining.
   // Re-send those same signed bytes on retry. Never expose other local history
   // or silently turn an existing set of offline changes into public records.
-  async joinInvitation(invitation, signal) {
-    const base = relayOrigin(invitation.origin)
+  async joinInvitation(invitation, signal, resume) {
+    const base = relayOrigin(invitation?.origin ?? resume)
     const access = new RelayAccess(base, this.me)
     try {
       const plan = await this.serialize(async () => {
@@ -393,6 +405,17 @@ export class Session {
             'Use the original device with just your first profile. Keep any other history and check with the organizer.',
           )
         const tip = this.net.tip
+        // Keep only the service address, inside the encrypted local copy.
+        // After a lost response, the original key can ask that same service
+        // to finish an admission. Never keep or guess an invitation code.
+        if (invitation === null) {
+          if (this.interruptedJoin !== base) throw Error('Open the original invitation again.')
+        } else if (this.interruptedJoin !== base) {
+          const prefs = personal(this.state())
+          prefs.transport.set('joining', base)
+          await this.persist(this.net, prefs)
+        }
+        signal?.throwIfAborted()
         await access.connect(invitation, signal)
         signal?.throwIfAborted()
         if (this.closed) throw Error('Unlock this profile again.')
@@ -468,6 +491,7 @@ export class Session {
         prefs.live = false
         prefs.transport.delete('devices')
         prefs.transport.delete('confirmSaves')
+        prefs.transport.delete('joining')
         if (access) prefs.transport.set('authorizedOrigin', base)
         else prefs.transport.delete('authorizedOrigin')
         if (position) prefs.transport.set('relayPosition', position)
@@ -524,8 +548,18 @@ export class Session {
         })
       }
     if (!this.browser) {
+      let latestCount,
+        scheduled = false
       const changed = (count) => {
-        if (this.offline || count !== this.net.events.size) void this.refresh().catch(() => {})
+        // Several counts can arrive during a save. Check the newest one
+        // after the write finishes, when our own receipt may have caught up.
+        latestCount = count
+        if (scheduled || (!this.offline && count === this.net.events.size)) return
+        scheduled = true
+        void this.serialize(() => {
+          scheduled = false
+          if (this.offline || latestCount !== this.net.events.size) return this.load()
+        }).catch(() => {})
       }
       const paused = (error) => {
         if (error instanceof RelayDenied) this.refreshIssue = 'access'
@@ -909,6 +943,7 @@ export class Session {
         s.prefs.transport.delete('confirmSaves')
         s.prefs.transport.delete('relayPosition')
         s.prefs.transport.delete('authorizedOrigin')
+        s.prefs.transport.delete('joining')
         s.prefs.recovery.clear()
         s.prefs.recovery.set('restoring', s.signingHead)
         s.fresh = true

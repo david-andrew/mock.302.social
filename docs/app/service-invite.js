@@ -37,13 +37,27 @@ const risk =
 const info = () => link('guide.html#group', 'How to start with a few friends')
 export function joinService(a, m, signal) {
   const { s } = a
-  const { invitation } = m
-  const { origin, until } = invitation
+  const { invitation, resume } = m
+  const origin = invitation?.origin ?? resume
+  const until = invitation?.until
   const label = note(strong('Invitation-only service'), p(originLabel(origin)))
-  const done = () => {
+  const done = async () => {
+    if (m.busy) return
+    if (s.interruptedJoin === origin) {
+      await s.changePreferences((prefs) => {
+        if (prefs.transport.get('joining') === origin) prefs.transport.delete('joining')
+      })
+    }
+    if (a.modal !== m) return
     a.dismiss()
     if (m.fresh) a.show('backup', { fresh: true })
   }
+  if (resume && s.interruptedJoin !== origin)
+    return stack(
+      title('Signup changed'),
+      p('Check your profile and reopen the original invitation if needed.'),
+      btn('Done', done, 'primary'),
+    )
   if (!s.browser || s.frozen || !s.primary || s.net.events.size !== 1) {
     return stack(
       title(s.restricted && s.base === origin ? 'You’re already here' : 'Keep this profile'),
@@ -59,27 +73,31 @@ export function joinService(a, m, signal) {
       info(),
     )
   }
-  if (until <= Date.now())
+  if (invitation && until <= Date.now())
     return stack(
       title('Invitation expired'),
       p('Your profile is saved here. Ask for a fresh invitation and open it in this browser.'),
       btn('Done', done, 'primary'),
     )
-  const timer = setTimeout(
-    () => {
-      if (!m.busy && a.modal === m) a.renderModal()
-    },
-    Math.min(until - Date.now() + 10, 86400000),
-  )
+  const timer =
+    invitation &&
+    setTimeout(
+      () => {
+        if (!m.busy && a.modal === m) a.renderModal()
+      },
+      Math.min(until - Date.now() + 10, 86400000),
+    )
   signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
   m.keep = () => m.busy
   return stack(
-    title('Join your friends?'),
+    title(resume ? 'Finish joining your friends?' : 'Join your friends?'),
     label,
     m.error &&
       warn(m.error + ' Your profile is saved in this browser. Use this same profile to try again.'),
     p(
-      'Check the address with your friend. This service saves updates for people who open the app at different times.',
+      resume
+        ? 'Check the address before continuing. If this service already admitted you, you can finish with your saved profile. Otherwise, reopen your invitation or ask for a new one.'
+        : 'Check the address with your friend. This service saves updates for people who open the app at different times.',
     ),
     p(risk),
     note(
@@ -87,13 +105,13 @@ export function joinService(a, m, signal) {
       strong(h('bdi', null, s.person(s.user).name)),
       '. To start talking, meet someone and confirm a link.',
     ),
-    fine('For one person. Expires ' + expires(until) + '.'),
+    invitation && fine('For one person. Expires ' + expires(until) + '.'),
     form(
       async (d) => {
         if (m.busy || !d.get('agree')) return
         m.busy = true
         try {
-          const next = await s.joinInvitation(invitation, signal)
+          const next = await s.joinInvitation(invitation, signal, resume)
           a.open(next, m.fresh)
         } catch (e) {
           if (!signal.aborted && a.modal === m) {
@@ -107,7 +125,7 @@ export function joinService(a, m, signal) {
       check('agree', 'I trust this service to receive my profile and future public updates.', {
         required: true,
       }),
-      submit('Join this service', 'Network'),
+      submit(resume ? 'Finish signup' : 'Join this service', 'Network'),
     ),
     btn('Keep this profile in my browser', done, 'text'),
     info(),
