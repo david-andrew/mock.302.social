@@ -6,6 +6,7 @@ import { translations } from '../protocol/translations.js'
 import { reviewIndex, separatePaths } from '../protocol/review.js'
 import { toolbox } from '../protocol/tools.js'
 import { circles } from '../protocol/reach.js'
+import { directory, findPosts } from './discovery.js'
 export function view(session) {
   const { net, user, following, prefs } = session
   const paths = net.paths(user)
@@ -55,17 +56,13 @@ export function view(session) {
     for (const e of queue) queue.push(...children(e))
     return queue.length - 1
   }
-  const match = (s, q) => s.toLowerCase().includes(q.trim().toLowerCase())
-  function feed(tab = 'Network', q = '') {
+  function selected(tab = 'Network') {
     return posts.filter((e) => {
       if (!readable(e.author)) return false
       if (tab === 'Saved' && !session.saved.has(e.id)) return false
       if (tab === 'Following' && !following.has(e.author)) return false
       if (tab === 'Network' && !linked(e.author)) return false
-      if (!q) return true
-      const { text, topic, place } = e.body
-      if (q[0] === '#') return match(topic, q.slice(1))
-      return [text, topic, place, session.person(e.author).name].some((value) => match(value, q))
+      return true
     })
   }
   function distance(id) {
@@ -75,7 +72,7 @@ export function view(session) {
     const n = paths.get(id).length - 1
     return n === 1 ? 'Direct link' : n + ' links away'
   }
-  let debates, languages, reports, pending, tools, reach
+  let debates, languages, reports, pending, tools, reach, guides
   const paused = new Map()
   return {
     get circles() {
@@ -130,7 +127,15 @@ export function view(session) {
     count,
     score,
     profilePosts,
-    feed,
+    get guides() {
+      return (guides ??= directory(this))
+    },
+    results(tab, query, items = selected(tab)) {
+      return findPosts(this, items, query, (id) => session.person(id))
+    },
+    feed(tab, query = '') {
+      return query ? this.results(tab, query).map(({ post }) => post) : selected(tab)
+    },
     distance,
   }
 }

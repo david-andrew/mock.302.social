@@ -2917,3 +2917,33 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .pathImpact .row { margin-top: 8px; }
 .pathIdea .row .text { display: inline-flex; }
 .pathIdea h3 { margin: 0; }
+
+/* The directory only groups labels that people chose to share. */
+.topics .viewGuides { margin-top: 5px; padding-top: 15px; border-top: 1px solid var(--line); font-weight: 660; }
+.topics .viewGuides svg { color: inherit; background: transparent; }
+.savedGuides { gap: 12px; }
+.savedGuides .row, .guides .row { min-width: 0; gap: 8px; }
+.savedGuides .guideTag, .tags > span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; text-align: left; }
+.savedGuides .guideTag { padding: 8px 11px; border-radius: 12px; background: var(--mint); color: var(--green); font-size: 14px; max-width: 100%; }
+.savedGuides .guideTag:hover { background: #d7eddf; }
+.guides h2 { overflow-wrap: anywhere; }
+.guides h2 svg { vertical-align: -2px; color: var(--green); }
+.guides .tabs { margin: 0; }
+.guideResults { scroll-margin-block: 20px; }
+.guideResults .pager, .guideResults .row { flex-wrap: wrap; }
+.guideRow { display: flex; align-items: center; gap: 8px; text-align: left; overflow-wrap: anywhere; padding-block: 10px; border-bottom: 1px solid var(--line); }
+.guideRow > span { margin-right: auto; }
+.guideRow svg, .guideRow:hover, .guideSummary:hover > span { color: var(--green); }
+.guideRow small { white-space: nowrap; }
+.guidePost + .guidePost { border-top: 1px solid var(--line); padding-top: 15px; }
+.guideSummary, .replyMatch { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; text-align: left; font-weight: 460; line-height: 1.55; overflow-wrap: anywhere; }
+.guideSummary b, .replyMatch b { font-size: 15px; }
+.guideSummary .text, .replyMatch .text { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.guideSummary svg, .replyMatch svg { width: 16px; height: 16px; }
+.replyMatch, .parentReply, .matchedReply { background: #f3f7f2; border-radius: 14px; margin-top: 15px; padding: 14px 16px; font-size: 15px; }
+.replyMatch .row { flex-wrap: wrap; gap: 6px; }
+.replyMatch:hover, .matchedReply { background: var(--mint); }
+.matchedReply { margin-top: 0; }
+.matchedReply > .row, .matchedReply .ratings { flex-wrap: wrap; }
+.parentReply { margin-top: 0; overflow-wrap: anywhere; }
+.parentReply p { margin: 6px 0 0; white-space: pre-wrap; }

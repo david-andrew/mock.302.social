@@ -29,6 +29,8 @@ import {
 } from './dom.js'
 import { translationLink } from './translations.js'
 import { subscriptions } from './authors.js'
+import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
+import { guideKey, replyContext, fold } from './discovery.js'
 
 const follow = (a, id) =>
   btn(
@@ -38,7 +40,6 @@ const follow = (a, id) =>
     a.s.following.has(id) ? 'Check' : 'Plus',
   )
 export function topics(a) {
-  const counts = new Map()
   const symbols = {
     Outdoors: 'Mountain',
     Community: 'Wrench',
@@ -47,32 +48,33 @@ export function topics(a) {
     Books: 'BookOpen',
     Photography: 'Aperture',
   }
-  for (const {
-    body: { topic },
-  } of a.v.feed())
-    if (topic) counts.set(topic, (counts.get(topic) || 0) + 1)
-  const choices = [...counts].sort((x, y) => y[1] - x[1]).slice(0, 5)
+  const choices = [...a.v.guides.values()]
+    .filter((item) => item.kind === 'topic')
+    .sort((x, y) => y.posts.length - x.posts.length)
+    .slice(0, 5)
   return div(
     'panel topics',
     sub('In your network'),
     choices.length
-      ? choices.map(([topic, count]) =>
+      ? choices.map(({ name: topic, posts: { length: count } }) =>
           btn(
             [
               h('span', null, icon(Object.hasOwn(symbols, topic) ? symbols[topic] : 'Hash'), topic),
               fine(count + (count === 1 ? ' post' : ' posts')),
             ],
-            () => a.search('#' + topic),
+            () => openGuide(a, 'topic', topic),
           ),
         )
       : p('Topics appear here as people post.'),
+    btn(['Topics and places', icon('ChevronRight')], () => a.show('allGuides'), 'text viewGuides'),
   )
 }
 export function feed(a) {
-  const { s, query: q } = a
+  const { s } = a
+  const q = a.query.trim()
   const saved = a.page === 'Saved'
   const tab = saved ? 'Saved' : q ? 'Search' : a.tab
-  const items = a.v.feed(tab, q)
+  const items = a.v.results(tab, q)
   const result = div('feed')
   const heading = q ? 'Search results' : saved ? 'Saved posts' : 'Your feed'
   const sort = btn(
@@ -87,6 +89,7 @@ export function feed(a) {
     { 'aria-label': 'Change order, ' + (a.latestFirst ? 'latest first' : 'oldest first') },
   )
   result.append(div('feedHead', h('h1', null, heading), sort))
+  if (saved) result.append(savedGuides(a))
   if (q)
     result.append(
       btn([q, icon('X')], () => a.search(''), 'secondary compact clearQuery', null, {
@@ -123,8 +126,11 @@ export function feed(a) {
     )
   }
   if (q) {
+    const related = findGuides(a, q)
+    if (related) result.append(related)
     const found = [...new Set([...s.net.people.keys(), ...s.prefs.cards.keys()])].filter(
-      (id) => a.v.readable(id) && s.person(id).name.toLowerCase().includes(q.trim().toLowerCase()),
+      (id) =>
+        a.v.readable(id) && !s.prefs.muted.has(id) && fold(s.person(id).name).includes(fold(q)),
     )
     if (found.length)
       result.append(
@@ -200,8 +206,12 @@ export function feed(a) {
     a.main.focus({ preventScroll: true })
   }
   result.append(
-    ...items.slice(a.offset, a.offset + perPage).map((e) => {
-      if (!a.v.pause(e.author)) return post(a, e)
+    ...items.slice(a.offset, a.offset + perPage).map(({ post: e, reply }) => {
+      if (!a.v.pause(e.author)) {
+        const article = post(a, e)
+        if (reply) article.append(replyMatch(a, e, reply, q))
+        return article
+      }
       const folded = div(
         'panel stack reviewPost',
         sub('Post paused for review'),
@@ -235,12 +245,18 @@ export function feed(a) {
   return result
 }
 
-function tag(a, body) {
+function tag(a, body, outside) {
   if (!body.topic && !body.place) return null
+  const tagButton = (kind, name, symbol) => {
+    if (!name) return null
+    return outside || !guideKey(kind, name)
+      ? h('span', null, icon(symbol), name)
+      : btn(name, () => openGuide(a, kind, name), '', symbol)
+  }
   return div(
     'tags',
-    body.place && btn(body.place, () => a.search(body.place), '', 'MapPin'),
-    body.topic && btn(body.topic, () => a.search('#' + body.topic), '', 'Hash'),
+    tagButton('place', body.place, 'MapPin'),
+    tagButton('topic', body.topic, 'Hash'),
   )
 }
 function vote(a, e, value) {
@@ -334,7 +350,7 @@ export function post(a, e, expanded = false) {
         () => a.show('photo', { src: image, alt: e.body.alt || 'Post photo' }),
         'picture',
       ),
-    tag(a, e.body),
+    tag(a, e.body, outside),
     !!extras.childElementCount && extras,
     actions,
   )
@@ -380,6 +396,19 @@ export function thread(a, m) {
   if (!root || !v.linked(root.author) || !v.posts.includes(root))
     return warn('This discussion is no longer available.')
   const allowed = root.author === a.me || s.canTalk(root.author)
+  const focus = m.focus && replyContext(v, root, m.focus)
+  if (m.focus && !focus)
+    return stack(
+      warn('This reply is no longer available.'),
+      btn(
+        'Show all replies',
+        () => {
+          delete m.focus
+          a.renderModal()
+        },
+        'secondary',
+      ),
+    )
   const hidden = (m.collapsed ??= new Set())
   const sort = (items) =>
     items
@@ -390,24 +419,43 @@ export function thread(a, m) {
   const container = div(
     'thread stack',
     post(a, root, true),
-    row(
-      sub('Replies'),
-      btn(
-        m.newest ? 'Newest first' : 'Top replies',
-        () => {
-          m.newest = !m.newest
-          a.renderModal(true)
-        },
-        'text push',
-        'ArrowUpDown',
+    focus &&
+      focus.parent !== root &&
+      div(
+        'parentReply',
+        fine('In reply to ', s.person(focus.parent.author).name),
+        p(focus.parent.body.text),
       ),
-    ),
-    allowed && !m.reply && replyBox(a, m, root),
+    focus
+      ? row(
+          sub('Matching reply'),
+          btn(
+            'Show all replies',
+            () => {
+              delete m.focus
+              m.limit = 40
+              a.renderModal()
+            },
+            'text push',
+            'MessagesSquare',
+          ),
+        )
+      : row(
+          sub('Replies'),
+          btn(
+            m.newest ? 'Newest first' : 'Top replies',
+            () => {
+              m.newest = !m.newest
+              a.renderModal(true)
+            },
+            'text push',
+            'ArrowUpDown',
+          ),
+        ),
+    !focus && allowed && !m.reply && replyBox(a, m, root),
   )
   // An iterative walk keeps long discussions usable and avoids recursive rendering.
-  const queue = sort(v.children(root))
-    .reverse()
-    .map((e) => [e, 0])
+  const queue = (focus ? [focus.reply] : sort(v.children(root))).reverse().map((e) => [e, 0])
   let shown = 0
   while (queue.length && shown++ < (m.limit ?? 40)) {
     const [e, depth] = queue.pop(),
@@ -419,7 +467,7 @@ export function thread(a, m) {
     }
     const children = sort(v.children(e))
     const comment = div(
-      'comment',
+      'comment' + (m.focus === e.id ? ' matchedReply' : ''),
       row(
         tool(
           collapsed ? 'Expand replies' : 'Collapse replies',
@@ -464,6 +512,15 @@ export function thread(a, m) {
       comment.style.marginLeft = Math.min(depth * 12, 60) + 'px'
     }
     container.append(comment)
+    if (e.id === m.focus && !m.jumped) {
+      comment.tabIndex = -1
+      queueMicrotask(() => {
+        if (!comment.isConnected) return
+        m.jumped = true
+        comment.focus({ preventScroll: true })
+        comment.scrollIntoView({ block: 'center' })
+      })
+    }
   }
   if (queue.length)
     container.append(
@@ -610,8 +667,12 @@ export function compose(a, m) {
     required: true,
     autofocus: !m.place,
   })
-  const topic = input('topic', 'e.g. Outdoors', { maxlength: 40 })
-  const place = input('place', 'e.g. Redwood trail', { maxlength: 80, autofocus: m.place })
+  const topic = input('topic', 'e.g. Outdoors', { maxlength: 40, value: m.topicName ?? '' })
+  const place = input('place', 'e.g. Redwood trail', {
+    maxlength: 80,
+    autofocus: m.place,
+    value: m.placeName ?? '',
+  })
   return stack(
     title('New post'),
     form(
@@ -625,7 +686,12 @@ export function compose(a, m) {
           place: d.get('place').trim(),
           ...(m.image ? { image: m.image, alt: alt.value.trim() } : {}),
         })
-        a.go('Home')
+        if (m.returnToGuide && a.modal === m) {
+          const parent = a.modals.at(-2)
+          parent.page = 0
+          parent.query = ''
+          a.back()
+        } else if (a.modal === m) a.go('Home')
         toast(a.s.browser ? 'Saved here. Exchange updates to share.' : 'Posted.')
       },
       text,

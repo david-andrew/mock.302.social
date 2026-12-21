@@ -5,9 +5,10 @@ import { id, instant, matches, literal, string } from '../protocol/fields.js'
 import { maxBundleBytes, parseJson } from '../protocol/codec.js'
 import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
+import { validGuide } from './discovery.js'
 
 const lists = ['saved', 'following', 'muted', 'hidden', 'reviewed', 'pinnedTools']
-const synced = [...lists, 'labels', 'options', 'drafts', 'read', 'cards', 'reminders']
+const synced = [...lists, 'labels', 'options', 'drafts', 'read', 'cards', 'reminders', 'guides']
 const maps = [
   ...synced.slice(lists.length),
   'versions',
@@ -39,6 +40,7 @@ const known = (net, owner, who) => who === owner || net.devices.get(who)?.owner 
 function valid(field, key, value, net, owner) {
   if (!synced.includes(field) || !string(352, true)(key)) return false
   if (lists.includes(field)) return id(key) && (value === true || value === null)
+  if (field === 'guides') return validGuide(key, value)
   if (field === 'cards')
     return id(key) && key !== owner && (value === null || value?.author === key)
   if (field === 'reminders')

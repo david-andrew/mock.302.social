@@ -38,6 +38,7 @@ import {
   changePassphrase,
 } from './account.js'
 import { feed, topics, compose, thread, removeDialog } from './feed.js'
+import { guide, allGuides } from './guides.js'
 import {
   writer,
   writerSource,
@@ -104,6 +105,8 @@ const modalViews = {
   cut,
   write: compose,
   post: thread,
+  guide,
+  allGuides,
   remove: removeDialog,
   polls,
   makeList,
@@ -128,7 +131,11 @@ const modalViews = {
     form(
       (d) => a.search(d.get('query')),
       h('h2', null, 'Search your network'),
-      input('query', 'People, topics, and places', { autofocus: true, value: a.query }),
+      input('query', 'People, posts, replies, topics or places', {
+        'aria-label': 'Search',
+        autofocus: true,
+        value: a.query,
+      }),
       submit('Search', 'Search'),
       topics(a),
     ),
@@ -167,7 +174,7 @@ class App {
     this.dialog.addEventListener('click', (e) => {
       if (e.target === this.dialog && this.modal?.kind === 'photo') this.dismiss()
     })
-    this.searchField = input('search', 'Search people, topics, and places', {
+    this.searchField = input('search', 'Search people, posts, replies or places', {
       type: 'search',
       'aria-label': 'Search',
       oninput: (e) => this.search(e.target.value),
@@ -218,6 +225,8 @@ class App {
           'pathsReview',
           'cut',
           'post',
+          'guide',
+          'allGuides',
           'polls',
           'sharedList',
           'myEntries',
