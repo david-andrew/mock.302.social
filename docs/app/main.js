@@ -47,6 +47,7 @@ import {
   publicAuthor,
 } from './authors.js'
 import { network, networkCard, profile, report, cut } from './people.js'
+import { reviews } from './reviews.js'
 import { linkUp, transfer } from './link.js'
 import { polls } from './polls.js'
 import { explore } from './explore.js'
@@ -89,6 +90,7 @@ const modalViews = {
   link: linkUp,
   transfer,
   profile,
+  reviews,
   report,
   cut,
   write: compose,
@@ -197,6 +199,7 @@ class App {
           'letterView',
           'placeCall',
           'profile',
+          'reviews',
           'post',
           'polls',
           'settings',

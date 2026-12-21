@@ -80,6 +80,10 @@ function preview(a, t) {
     null,
     { 'aria-label': t.group ? 'Open group with ' + name : 'Message ' + name },
   )
+  if (t.latest && a.v.pause(t.latest.author) && !t.draft) {
+    detail.textContent = 'Preview paused · Open to read'
+    return button
+  }
   if (t.latest)
     readLine(s, t.latest)
       .then((data) => {

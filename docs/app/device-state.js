@@ -6,8 +6,8 @@ import { maxBundleBytes, parseJson } from '../protocol/codec.js'
 import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
 
-const lists = ['saved', 'following', 'muted', 'hidden']
-const synced = [...lists, 'labels', 'options', 'drafts', 'read', 'cards']
+const lists = ['saved', 'following', 'muted', 'hidden', 'reviewed']
+const synced = [...lists, 'labels', 'options', 'drafts', 'read', 'cards', 'reminders']
 const maps = [...synced.slice(lists.length), 'versions', 'historyKeys', 'transport', 'sources']
 export function personal(state = {}) {
   const prefs = { live: state.live === true }
@@ -34,6 +34,12 @@ function valid(field, key, value, net, owner) {
   if (lists.includes(field)) return id(key) && (value === true || value === null)
   if (field === 'cards')
     return id(key) && key !== owner && (value === null || value?.author === key)
+  if (field === 'reminders')
+    return (
+      id(key) && key !== owner && (value === null || (instant(value) && value <= 8640000000000000))
+    )
+  if (field === 'options' && key === 'pauseReports')
+    return value === null || [1, 2, 3, 4].includes(value)
   if (field === 'labels')
     return (
       known(net, owner, key) &&

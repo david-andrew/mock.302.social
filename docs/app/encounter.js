@@ -1,0 +1,427 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  invitation,
+  invitationPrefix,
+  invitationText,
+  readInvitation,
+  ceremony,
+} from '../protocol/encounter.js'
+import { hostMeeting, joinMeeting } from '../protocol/rendezvous.js'
+import { freshNonce } from '../protocol/live.js'
+import { frames } from '../protocol/channel.js'
+import { service, stun } from './live.js'
+import { comparison } from './compare.js'
+import { qr, camera } from './qr.js'
+import {
+  h,
+  div,
+  stack,
+  p,
+  title,
+  sub,
+  note,
+  fine,
+  warn,
+  btn,
+  form,
+  submit,
+  check,
+  area,
+  label,
+  errorText,
+  copyText,
+  icon,
+  strong,
+} from './dom.js'
+
+const descriptions = {
+  busy: 'The meeting service is busy. Try again or use the offline option.',
+  taken: 'This meeting is already open. Start again on one device.',
+  replaced: 'This meeting was opened in another tab.',
+  timeout: 'The connection took too long. Try a shared Wi-Fi network or exchange files.',
+  away: 'The other device isn’t waiting. Ask them to open a new invitation.',
+  invalid: 'The connection couldn’t be checked. Close both invitations and try again.',
+  unavailable: 'No direct connection. Try the same Wi-Fi network or exchange files.',
+  disconnected: 'The other device disconnected.',
+}
+function reset(a, m, offline = false) {
+  m.dispose?.()
+  m.keep = m.dispose = m.encounter = undefined
+  m.offline = offline
+  a.renderModal()
+}
+const step = (done, text) =>
+  div('step' + (done ? ' done' : ''), icon(done ? 'CircleCheck' : 'CircleDot'), text)
+const offlineWarning =
+  'An offline code or file includes all public history, including links, reports, posts and message addresses. Only show it to someone you trust.'
+
+export function linkChoice(a, m, signal) {
+  if (m.encounter) return m.encounter.render(signal)
+  const { s } = a
+  const online =
+    s.primary && navigator.onLine !== false && window.RTCPeerConnection && window.WebSocket
+  async function start(data) {
+    const meeting = new Meeting(a, m, !!data.get('stun'))
+    m.keep = () => true
+    m.dispose = () => meeting.close()
+    m.encounter = meeting
+    meeting.draw()
+    try {
+      await meeting.start()
+    } catch (e) {
+      meeting.fail(e)
+    }
+  }
+  return stack(
+    title('Link up in person'),
+    online
+      ? [
+          p(
+            'Open Link up on both original devices. One scan connects the screens. Compare eight words together, then each of you decides whether to link.',
+          ),
+          form(
+            start,
+            note(
+              'The other person can see your name, public keys and network address. Sloppy’s meeting service sees your address and room activity. This won’t switch on live sharing.',
+            ),
+            check(
+              'stun',
+              'Use Google’s STUN service to help across networks. It sees my network address.',
+              { checked: s.prefs.transport.get('ice') ?? true },
+            ),
+            submit('Start one-scan meeting', 'QrCode'),
+          ),
+        ]
+      : p(
+          s.primary
+            ? 'Use a file, text or QR code when a direct connection is unavailable.'
+            : 'Use the offline exchange on this linked device. One-scan meetings are available on your original device.',
+        ),
+    sub('Offline exchange'),
+    fine(offlineWarning),
+    btn(
+      'Use offline exchange',
+      () => reset(a, m, true),
+      online ? 'secondary' : 'primary',
+      'FileUp',
+    ),
+    fine(
+      'Only confirm someone you’ve actually met. A link can’t prove a person is honest or has only one profile.',
+    ),
+  )
+}
+
+class Meeting {
+  sockets = new AbortController()
+  work = Promise.resolve()
+  compare = {}
+  state = 'starting'
+  constructor(a, m, ice) {
+    this.a = a
+    this.m = m
+    this.s = a.s
+    this.options = {
+      url: service,
+      iceServers: ice ? [{ urls: stun }] : [],
+      signal: this.sockets.signal,
+    }
+  }
+  draw(refresh = false) {
+    if (!this.closed && this.a.modal === this.m) this.a.renderModal(refresh)
+  }
+  async start() {
+    const { s } = this
+    if (!s.browser || !s.primary || s.frozen) throw Error('Use your original device.')
+    if (!s.prefs.transport.has('meeting'))
+      await s.changePreferences((p) => {
+        if (!p.transport.has('meeting')) p.transport.set('meeting', freshNonce())
+      })
+    if (this.closed) return
+    const key = s.prefs.transport.get('meeting')
+    const ticket = (this.ticket = await invitation(s.net, s.me, key))
+    if (this.closed) return
+    this.timer = setTimeout(
+      () => this.fail('Invitation expired. Start a new meeting together.'),
+      Math.max(0, ticket.expires - Date.now()),
+    )
+    await hostMeeting(s.net, s.me, ticket, key, {
+      ...this.options,
+      allow: (peer) => this.allow(peer, false),
+      ready: () => {
+        this.state = 'scan'
+        this.draw()
+      },
+      opened: (c) => this.open(c),
+      ended: (reason) => this.fail(descriptions[reason] ?? descriptions.unavailable),
+    })
+  }
+  allow(peer, outgoing) {
+    if (this.closed || this.error || this.connection || this.s.closed || !peer) return false
+    if (this.m.id && this.m.id !== peer.slot) return false
+    if (this.target && this.target.nonce !== peer.nonce) return false
+    if (this.target && this.target.slot !== peer.slot) return false
+    // Only one data channel may carry the approvals. With simultaneous scans
+    // both sides keep the channel dialed by the lexically smaller slot.
+    if (!outgoing) {
+      if (this.dialing && this.ticket.slot < peer.slot) return false
+      this.incoming = true
+      this.target = peer
+      this.connecting()
+    } else if (this.incoming) return false
+    return true
+  }
+  connecting() {
+    if (this.state === 'connecting') return
+    this.state = 'connecting'
+    this.draw()
+  }
+  async scan(raw) {
+    if (this.closed || this.state !== 'scan' || this.scanning) return
+    if (!raw.startsWith(invitationPrefix))
+      throw Error('Use the other person’s one-scan invitation.')
+    this.scanning = true
+    try {
+      const peer = await readInvitation(raw)
+      if (this.state !== 'scan' || this.closed) return
+      if (peer.slot === this.s.user) throw Error('That’s your own profile. Scan the other screen.')
+      if (this.s.net.blocked(this.s.user, peer.slot)) throw Error('That person is unavailable.')
+      if (this.m.id && this.m.id !== peer.slot) throw Error('You’re checking a different person.')
+      this.target = peer
+      this.dialing = true
+      this.connecting()
+      await joinMeeting(this.s.net, this.s.me, this.ticket, peer, {
+        ...this.options,
+        allow: (other) => this.allow(other, true),
+        opened: (c) => this.open(c),
+        ended: (reason) => {
+          if (!reason || this.closed || this.connection || this.error) return
+          // A simultaneous inbound knock can trail the other host's refusal.
+          this.grace = setTimeout(() => {
+            if (!this.incoming && !this.connection)
+              this.fail(descriptions[reason] ?? descriptions.unavailable)
+          }, 2000)
+        },
+      })
+    } finally {
+      this.scanning = false
+    }
+  }
+  open(connection) {
+    if (!this.allow(connection.peer, connection.outgoing)) {
+      connection.pc.close()
+      return
+    }
+    this.connection = connection
+    this.sockets.abort()
+    clearTimeout(this.grace)
+    const { meeting, pc, channel } = connection
+    try {
+      this.gate = ceremony(this.s.net, this.s.me, meeting)
+      this.stream = frames(
+        channel,
+        (type, text) => this.enqueue(() => this.receive(type, text)),
+        (e) => this.fail(e),
+      )
+      pc.ondatachannel = (e) => e.channel.close()
+      pc.onconnectionstatechange = () => {
+        if (['closed', 'failed', 'disconnected'].includes(pc.connectionState))
+          this.fail(descriptions.disconnected)
+      }
+      channel.onclose = channel.onerror = () => this.fail(descriptions.disconnected)
+      this.state = 'compare'
+      this.draw()
+    } catch (e) {
+      this.fail(e)
+    }
+  }
+  enqueue(fn) {
+    const job = this.work.then(() => {
+      if (this.closed || this.error || this.s.closed) return
+      return fn()
+    })
+    this.work = job.catch((e) => this.fail(e))
+    return this.work
+  }
+  async approve() {
+    await this.stream.send('accept', await this.gate.confirm())
+    await this.share()
+  }
+  async share() {
+    if (!this.gate.mine || !this.gate.theirs) {
+      this.draw(true)
+      return
+    }
+    this.state = 'exchanging'
+    this.draw()
+    await this.stream.send('history', await this.gate.share(), true)
+  }
+  async receive(type, text) {
+    const { s, gate } = this
+    if (type === 'accept' && this.state === 'compare') {
+      await gate.accept(text)
+      return this.share()
+    }
+    if (type === 'history' && this.state === 'exchanging') {
+      const wire = await s.serialize(async () => {
+        await s.readDevice()
+        const { next, wire } = await gate.prepare(text)
+        if (this.closed || this.error) throw Error('Meeting closed.')
+        await s.persist(next)
+        return wire
+      })
+      this.sent = true
+      await this.stream.send('meet', JSON.stringify(wire))
+      return
+    }
+    if (type === 'meet' && this.sent && !this.linked) {
+      await s.serialize(async () => {
+        await s.readDevice()
+        const next = await gate.finish(text)
+        if (this.closed || this.error) throw Error('Meeting closed.')
+        await s.persist(next)
+      })
+      this.linked = true
+      await this.stream.send('saved', this.connection.meeting.session)
+      return
+    }
+    if (type === 'saved' && this.linked && text === this.connection.meeting.session) {
+      this.state = 'done'
+      clearTimeout(this.timer)
+      this.draw()
+      return
+    }
+    throw Error('Unexpected update. Start a fresh meeting.')
+  }
+  release() {
+    clearTimeout(this.timer)
+    clearTimeout(this.grace)
+    this.sockets.abort()
+    this.gate?.close()
+    this.stream?.close()
+    this.connection?.pc.close()
+  }
+  close() {
+    this.closed = true
+    this.release()
+  }
+  fail(e) {
+    if (this.closed || this.error || this.state === 'done') return
+    this.error = typeof e === 'string' ? e : errorText(e)
+    this.release()
+    this.draw()
+  }
+  render(signal) {
+    const name = this.target?.name
+    const cancel = btn('Cancel meeting', () => this.a.dismiss(), 'text')
+    if (this.error)
+      return stack(
+        title(this.linked ? 'Linked on this device' : 'Meeting stopped'),
+        warn(this.error),
+        this.sent &&
+          note(
+            'You signed an update. Check both screens. If one is still waiting, exchange your latest updates.',
+          ),
+        btn('Start again', () => reset(this.a, this.m), 'primary', 'RefreshCw'),
+        fine(offlineWarning),
+        btn('Use offline exchange', () => reset(this.a, this.m, true), 'secondary', 'FileUp'),
+      )
+    if (this.state === 'starting')
+      return stack(title('Opening a meeting…'), fine('Waiting for the meeting service.'), cancel)
+    if (this.state === 'scan') {
+      const code = invitationText(this.ticket)
+      return stack(
+        title('One scan to connect'),
+        p('Show this code or scan theirs. You only need one working camera between you.'),
+        div(
+          'exchange stack meetingCodes',
+          qr(code, 'Your five-minute invitation'),
+          camera(signal, (data) => this.scan(data)),
+          fine(
+            'Expires at ' + new Date(this.ticket.expires).toLocaleTimeString() + '. No link yet.',
+          ),
+          h(
+            'details',
+            { class: 'localSetup' },
+            h('summary', null, 'No camera? Use text'),
+            stack(
+              label(
+                'My invitation',
+                area('invitation', '', { value: code, readonly: true, rows: 2 }),
+              ),
+              btn('Copy invitation', () => copyText(code), 'secondary', 'Copy'),
+              form(
+                (d) => this.scan(d.get('invite').trim()),
+                label(
+                  'Their invitation',
+                  area('invite', 'Paste their invitation', {
+                    maxlength: 2048,
+                    required: true,
+                    rows: 2,
+                  }),
+                ),
+                submit('Connect screens', 'Link2'),
+              ),
+            ),
+          ),
+        ),
+        cancel,
+      )
+    }
+    if (this.state === 'connecting')
+      return stack(
+        title('Connecting screens…'),
+        p('Checking the invitation from ' + name + '.'),
+        fine('Keep both screens open. No link yet.'),
+        cancel,
+      )
+    if (this.state === 'done')
+      return stack(
+        title('You’re linked!'),
+        note(strong('Both screens confirmed. '), 'You and ' + name + ' now have a direct link.'),
+        btn(
+          'Message ' + name,
+          () => {
+            this.a.dismiss()
+            this.a.show('chat', { id: this.target.slot })
+          },
+          'primary',
+          'MessageCircle',
+        ),
+        btn('Done', () => this.a.dismiss(), 'secondary'),
+      )
+    const { mine, theirs } = this.gate
+    const steps = div(
+      'progressSteps',
+      step(mine, mine ? 'You confirmed' : 'Your turn'),
+      step(theirs, theirs ? name + ' confirmed' : 'Waiting for ' + name),
+    )
+    if (this.state === 'exchanging')
+      return stack(
+        title('Saving the link…'),
+        steps,
+        p('Keep both screens open while your devices check the signed updates.'),
+        cancel,
+      )
+    const button = btn(
+      'Words match · Link and share',
+      () => this.enqueue(() => this.approve()),
+      'primary',
+      'Link2',
+      { disabled: true },
+    )
+    return stack(
+      title(mine ? 'Waiting for ' + name : 'Are you with ' + name + '?'),
+      steps,
+      comparison(this.connection.meeting.print, this.compare, signal, {
+        ready: (ok) => (button.disabled = !ok),
+      }),
+      !mine &&
+        note(
+          'Compare every word in person. Once you both confirm, your devices exchange all public history, including names, links, reports, posts and message addresses.',
+        ),
+      !mine && button,
+      mine && fine('Your public history waits for both confirmations. Keep this screen open.'),
+      btn('Something doesn’t match', () => this.a.dismiss(), 'text danger'),
+    )
+  }
+}

@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { reportPaths } from '../protocol/review.js'
+import {
+  h,
+  div,
+  stack,
+  btn,
+  sub,
+  title,
+  note,
+  strong,
+  fine,
+  p,
+  label,
+  form,
+  submit,
+  person,
+  icon,
+  link,
+  toast,
+} from './dom.js'
+
+const day = 86400000
+export function due(a, id) {
+  const last = a.s.net.checked.get(a.me + '/' + id)
+  return (
+    last !== undefined &&
+    Date.now() - last > 90 * day &&
+    (a.s.prefs.reminders.get(id) ?? 0) <= Date.now()
+  )
+}
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
+const viewProfile = (a, id) => () => a.show('profile', { id })
+const nextMonth = (a, id) =>
+  a.s.changePreferences((prefs) => prefs.reminders.set(id, Date.now() + 30 * day))
+const direct = (a) => [...(a.s.net.edges.get(a.me) ?? [])].filter((id) => a.v.linked(id))
+const openReview = (a) => () => a.show('reviews')
+
+export function reviewLink(a, friends) {
+  const pending = a.v.pending.size
+  const older = friends.filter((id) => due(a, id)).length
+  const message = [
+    pending && plural(pending, 'profile') + ' with new reports',
+    older && plural(older, 'link') + ' to check again',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return btn(
+    [
+      icon('ShieldCheck'),
+      stack(
+        strong('Check-ins and reports'),
+        fine(message || 'You’re up to date · Manage reminders'),
+      ),
+      icon('ChevronRight'),
+    ],
+    openReview(a),
+    'panel reviewLink',
+  )
+}
+
+export function reviews(a, m) {
+  const { s, v } = a
+  const friends = direct(a)
+  const checks = friends.filter((id) => due(a, id))
+  const later = friends.filter((id) => (s.prefs.reminders.get(id) ?? 0) > Date.now())
+  const options = h('select', { name: 'pauseReports' })
+  options.append(h('option', { value: 0 }, 'Off · Show posts and previews'))
+  for (const n of [1, 2, 3, 4])
+    options.append(
+      h('option', { value: n }, n === 1 ? 'At least 1 path' : 'At least ' + n + ' separate paths'),
+    )
+  options.value = String(s.prefs.options.get('pauseReports') ?? 0)
+  function list(items, key, render) {
+    const limit = m[key] ?? 6
+    return [
+      items.slice(0, limit).map(render),
+      items.length > limit &&
+        btn(
+          'Show more',
+          () => {
+            m[key] = limit + 6
+            a.renderModal(true)
+          },
+          'text',
+        ),
+    ]
+  }
+  const pending = [...v.pending].sort((a, b) => b[1][0].time - a[1][0].time)
+  const viewed = [...v.reports.keys()].filter(
+    (id) => !v.pending.has(id) && v.reports.get(id).some((r) => r.author !== a.me),
+  )
+  const mine = [...s.net.reports.values()].filter((r) => r.author === a.me)
+  return stack(
+    title('Check-ins and reports'),
+    p('Take a moment to check what changed. These reminders are private to your profile.'),
+    sub('New reports'),
+    pending.length
+      ? list(pending, 'reports', ([id, entries]) =>
+          person(
+            a,
+            id,
+            btn('Review', viewProfile(a, id), 'secondary compact'),
+            plural(entries.length, 'new report') + ' · ' + v.distance(id),
+          ),
+        )
+      : fine('No new reports from your network. Silence can miss problems.'),
+    viewed.length > 0 &&
+      h(
+        'details',
+        {
+          class: 'localSetup',
+          open: m.showReviewed,
+          ontoggle: (e) => (m.showReviewed = e.currentTarget.open),
+        },
+        h('summary', null, 'Previously reviewed'),
+        list(viewed, 'prior', (id) => person(a, id)),
+      ),
+    mine.length > 0 &&
+      stack(
+        sub('Your public reports'),
+        fine(
+          'You can withdraw a report even after unlinking or blocking someone. The original stays in public history.',
+        ),
+        list(mine, 'mine', (r) =>
+          person(
+            a,
+            r.to,
+            btn('Manage', () => a.show('report', { id: r.to }), 'secondary compact'),
+            r.reason,
+          ),
+        ),
+      ),
+    sub('Meet again'),
+    fine(
+      'After 90 days, ask a friend if they still control the same profile. Compare words again when you’re together. Your link stays active.',
+    ),
+    checks.length
+      ? list(checks, 'checks', (id) =>
+          stack(
+            person(
+              a,
+              id,
+              btn('Check in', () => a.show('link', { id }), 'secondary compact'),
+              'Last confirmed ' + new Date(s.net.checked.get(a.me + '/' + id)).toLocaleDateString(),
+            ),
+            btn('Remind me in 30 days', () => nextMonth(a, id), 'text', 'Clock'),
+          ),
+        )
+      : fine('No links are due for a check-in.'),
+    later.length > 0 &&
+      h(
+        'details',
+        { class: 'localSetup' },
+        h('summary', null, 'Reminders for later'),
+        later.map((id) =>
+          person(
+            a,
+            id,
+            btn('Undo', () => s.changePreferences((prefs) => prefs.reminders.delete(id)), 'text'),
+            new Date(s.prefs.reminders.get(id)).toLocaleDateString(),
+          ),
+        ),
+      ),
+    sub('While you review'),
+    form(
+      async (d) => {
+        const choice = Number(d.get('pauseReports'))
+        await s.changePreferences((prefs) => {
+          if (!choice) prefs.options.delete('pauseReports')
+          else if ([1, 2, 3, 4].includes(choice)) prefs.options.set('pauseReports', choice)
+        })
+        toast('Check-in preferences saved.')
+      },
+      label('Pause posts and message previews', options),
+      fine(
+        'Count new reports of the same kind from different people. Their paths must share nobody beyond you and avoid the person under review. You can still open any post or conversation.',
+      ),
+      fine(
+        'Separate paths can still lead to people who coordinated. This setting never blocks anyone or sends a report.',
+      ),
+      submit('Save check-in preferences', 'Check', 'secondary'),
+    ),
+    link('guide.html#reports', 'What a report means'),
+  )
+}
+
+function pathLabels(a, path) {
+  return div(
+    'path',
+    path.map((id, i) => [
+      i > 0 && icon('ChevronRight'),
+      i === 0 ? strong('You') : btn(a.s.person(id).name, viewProfile(a, id), 'text'),
+    ]),
+  )
+}
+export function reportReview(a, id) {
+  const { s, me, v } = a
+  const records = v.reports.get(id) ?? []
+  const pending = v.pending.get(id) ?? []
+  const groups = []
+  if (id !== me)
+    for (const reason of new Set(records.filter((r) => r.author !== me).map((r) => r.reason))) {
+      const group = records.filter((r) => r.reason === reason && r.author !== me)
+      const { paths, cut, more } = reportPaths(s.net, me, id, reason)
+      const summary = paths.length
+        ? (more ? 'At least ' : '') + plural(paths.length, 'separate path')
+        : 'All paths go through this person'
+      const bridge = cut.length === 1 && group.length > 1 ? cut[0] : null
+      const candidate = group
+        .map((r) => r.author)
+        .find(
+          (k) =>
+            !s.net.edges.get(me)?.has(k) &&
+            k !== bridge &&
+            (!paths.some((path) => path.at(-1) === k) || paths.length === 1),
+        )
+      groups.push(
+        h(
+          'details',
+          { class: 'routeReview' },
+          h('summary', null, reason + ' · ' + summary),
+          stack(
+            fine(
+              'We look for paths to different reporters that share nobody after you. We leave out the person being discussed.',
+            ),
+            paths.map((path) => pathLabels(a, path)),
+            bridge &&
+              note(
+                'All of these routes depend on ',
+                btn(s.person(bridge).name, viewProfile(a, bridge), 'text'),
+                '. A shared connection can be entirely legitimate.',
+              ),
+            candidate &&
+              p(
+                'If you already know ',
+                btn(s.person(candidate).name, viewProfile(a, candidate), 'text'),
+                ', meeting in person gives you a direct way to check their account.',
+              ),
+            fine('A path can’t prove that two people made their decisions independently.'),
+          ),
+        ),
+      )
+    }
+  const ids = pending.map((r) => r.id)
+  return stack(
+    groups,
+    pending.length
+      ? [
+          btn(
+            ids.length > 6 ? 'Mark all ' + ids.length + ' as reviewed' : 'Mark as reviewed',
+            () =>
+              s.changePreferences((prefs) => {
+                for (const key of ids) prefs.reviewed.add(key)
+              }),
+            'secondary compact',
+            'Check',
+          ),
+          fine(
+            'Private to your profile. This clears the reminder and any pause for these reports. It leaves the reports and your links unchanged.',
+          ),
+        ]
+      : records.some((r) => r.author !== me) &&
+          fine('You reviewed these reports. New ones will appear under Check-ins.'),
+    btn('Check-in preferences', openReview(a), 'text', 'Settings'),
+  )
+}

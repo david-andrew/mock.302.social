@@ -199,7 +199,25 @@ export function feed(a) {
     window.scrollTo(0, 0)
     a.main.focus({ preventScroll: true })
   }
-  result.append(...items.slice(a.offset, a.offset + perPage).map((e) => post(a, e)))
+  result.append(
+    ...items.slice(a.offset, a.offset + perPage).map((e) => {
+      if (!a.v.pause(e.author)) return post(a, e)
+      const folded = div(
+        'panel stack reviewPost',
+        sub('Post paused for review'),
+        person(a, e.author),
+        fine(
+          'New reports meet your private check-in setting. You can still read the post or check the reports.',
+        ),
+        div(
+          'row wrapRow',
+          btn('Show this post', () => folded.replaceWith(post(a, e)), 'secondary compact', 'Eye'),
+          btn('Review reports', () => a.show('profile', { id: e.author }), 'text', 'ShieldCheck'),
+        ),
+      )
+      return folded
+    }),
+  )
   result.append(
     div(
       'pager',

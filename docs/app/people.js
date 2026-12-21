@@ -30,6 +30,7 @@ import {
 import { personalWords } from './compare.js'
 import { post } from './feed.js'
 import { writerControls } from './authors.js'
+import { due, reportReview, reviewLink } from './reviews.js'
 
 function orbit(a) {
   const { s, v, me } = a,
@@ -88,8 +89,6 @@ function orbit(a) {
   }
   return out
 }
-const due = (a, id) =>
-  Date.now() - (a.s.net.checked.get(a.me + '/' + id) ?? Date.now()) > 90 * 86400000
 export function networkCard(a) {
   const { s, me, v } = a
   const friends = [...(s.net.edges.get(me) ?? [])].filter((id) => v.linked(id))
@@ -104,14 +103,16 @@ export function networkCard(a) {
       btn([h('strong', null, friends.length), 'Direct links'], people),
       btn([h('strong', null, Math.max(0, v.paths.size - 1)), 'People in reach'], people),
     ),
-    check.length
-      ? btn(
-          'Check in with ' + s.person(check[0]).name,
-          () => a.show('profile', { id: check[0] }),
-          'text',
-          'RefreshCw',
-        )
-      : btn('Link up in person', () => a.show('link'), 'text', 'QrCode'),
+    a.v.pending.size
+      ? btn('Review new reports', () => a.show('reviews'), 'text', 'ShieldCheck')
+      : check.length
+        ? btn(
+            'Check in with ' + s.person(check[0]).name,
+            () => a.show('profile', { id: check[0] }),
+            'text',
+            'RefreshCw',
+          )
+        : btn('Link up in person', () => a.show('link'), 'text', 'QrCode'),
   )
 }
 function milestones(a, friends, others) {
@@ -261,6 +262,7 @@ export function network(a) {
     ),
     div('mobile', networkCard(a)),
     tab === 'Network' && milestones(a, friends, others),
+    tab === 'Network' && reviewLink(a, friends),
     div(
       'tabs peopleTabs',
       choices.map((t) =>
@@ -280,40 +282,83 @@ export function network(a) {
 }
 function concerns(a, id) {
   const { s, me } = a
+  if (!a.v.reports.has(id)) return null
   const { sources, branches, total } = s.net.concerns(me, id)
   if (!sources.length) return null
+  sources.sort((a, b) => b.weight - a.weight || (a.author < b.author ? -1 : 1))
   return div(
-    'warning stack',
+    'warning stack reportSummary',
     sub('Concerns to review'),
-    p(
-      branches +
-        ' contributing ' +
-        (branches === 1 ? 'route' : 'routes') +
-        ' · weight ' +
-        Number(total.toFixed(2)),
-    ),
-    ...sources.map((r) =>
-      person(
-        a,
-        r.author,
-        a.v.debates.reports.has(r.author + '/' + id) &&
-          btn(
-            'Review together',
-            () => a.show('debate', { id: a.v.debates.reports.get(r.author + '/' + id).id }),
-            'secondary compact',
-          ),
-        r.reason +
-          ' · ' +
-          (r.weight
-            ? 'weight ' + Number(r.weight.toFixed(3))
-            : 'Only through this person · no weight'),
+    id === me
+      ? fine(
+          'You can respond to each report. No ratings are calculated through the person under review.',
+        )
+      : fine(
+          'People can be mistaken or coordinate their reports. Check with someone you trust before deciding what to do.',
+        ),
+    (() => {
+      let shown = 0
+      const rows = stack()
+      const draw = () => {
+        for (const r of sources.slice(shown, shown + 6))
+          rows.append(
+            person(
+              a,
+              r.author,
+              a.v.debates.reports.has(r.author + '/' + id) &&
+                btn(
+                  'Review together',
+                  () => a.show('debate', { id: a.v.debates.reports.get(r.author + '/' + id).id }),
+                  'secondary compact',
+                ),
+              r.reason +
+                ' · ' +
+                (r.author === me
+                  ? 'Your report'
+                  : id === me
+                    ? a.v.distance(r.author)
+                    : !r.path
+                      ? 'Only via this person'
+                      : r.path.length === 2
+                        ? 'Direct link'
+                        : r.path.length - 1 + ' links away'),
+            ),
+          )
+        shown += 6
+        if (shown < sources.length)
+          rows.append(
+            btn(
+              'Show more reports',
+              (e) => {
+                e.currentTarget.remove()
+                draw()
+              },
+              'text',
+            ),
+          )
+      }
+      draw()
+      return rows
+    })(),
+    id !== me &&
+      h(
+        'details',
+        null,
+        h('summary', null, 'How close are these reports?'),
+        p(
+          'Combined weight ' +
+            Number(total.toFixed(3)) +
+            ' across ' +
+            branches +
+            ' first ' +
+            (branches === 1 ? 'link' : 'links') +
+            '.',
+        ),
+        fine(
+          'You and direct links each start at 1. Each extra link halves the weight. Only the strongest report per first link counts. A route through the subject carries no weight. This measures distance, never guilt.',
+        ),
       ),
-    ),
-    fine(
-      id === me
-        ? 'You can respond to each report. No ratings are calculated through the person under review.'
-        : 'Closer reports weigh more. Each first link can count only once. Shared routes and coordinated claims can mislead. Check with someone you trust.',
-    ),
+    reportReview(a, id),
   )
 }
 function advice(a, id) {
@@ -528,6 +573,19 @@ export function report(a, m) {
     a.back()
     toast(reason ? 'Report shared.' : 'Report withdrawn. The original remains in history.')
   }
+  if (!a.v.linked(id))
+    return stack(
+      title('Your report about ' + s.person(id).name),
+      prior
+        ? [
+            p(prior.reason),
+            warn(
+              'Withdrawing is public. The original stays in history. This won’t restore a link or change a block.',
+            ),
+            btn('Withdraw report', () => send(null), 'secondary'),
+          ]
+        : fine('You have no active report about this person.'),
+    )
   return stack(
     title('Report ' + s.person(id).name + '?'),
     warn(

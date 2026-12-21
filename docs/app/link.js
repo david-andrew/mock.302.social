@@ -34,6 +34,7 @@ import { qrText, readQr } from '../protocol/events.js'
 import { transferText, transferPrefix } from '../protocol/transfer.js'
 import { maxBundleBytes } from '../protocol/codec.js'
 import { windowMs } from '../protocol/network.js'
+import { linkChoice } from './encounter.js'
 
 function choose(a, m, id) {
   const { s, me } = a
@@ -221,6 +222,7 @@ function relayCode(a, m, signal) {
 }
 export function linkUp(a, m, signal) {
   const { s, me } = a
+  if (s.browser && !m.offline) return linkChoice(a, m, signal)
   const id = m.id
   if (id && !a.v.available(id)) return warn('That profile isn’t available to link.')
   const link = id && me + '/' + id,

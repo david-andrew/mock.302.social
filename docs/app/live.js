@@ -7,7 +7,7 @@ import { matches, literal } from '../protocol/fields.js'
 import { parseJson } from '../protocol/codec.js'
 
 export const service = 'wss://matchmaking.sloppy-lang.org'
-const stun = 'stun:stun.l.google.com:19302'
+export const stun = 'stun:stun.l.google.com:19302'
 const boolean = (value) => typeof value === 'boolean'
 const maxLinks = 16
 const maxWaiting = 4

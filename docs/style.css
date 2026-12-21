@@ -1797,6 +1797,15 @@ p.postText {
   width: min(100%, 330px);
   margin: auto;
 }
+.meetingCodes canvas {
+  width: min(100%, 288px);
+}
+.meetingCodes {
+  gap: 12px;
+}
+.meetingCodes > small {
+  text-align: center;
+}
 .exchange .localSetup[open] .stack {
   margin-top: 12px;
 }
@@ -2821,3 +2830,26 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   gap: 3px;
   overflow-wrap: anywhere;
 }
+
+.reviewLink {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 16px 20px;
+  width: 100%;
+  color: var(--green);
+}
+.reviewLink .stack { gap: 3px; }
+.reviewLink > svg:last-child { margin-left: auto; }
+.reviewPost { padding: 20px; }
+.reportSummary { display: flex; gap: 14px; }
+.reportSummary .person { margin-block: 0; }
+.reportSummary summary { cursor: pointer; }
+.routeReview {
+  padding-top: 12px;
+  border-top: 1px solid #e7d2b5;
+}
+.routeReview summary { font-weight: 630; }
+.routeReview > .stack { margin-top: 12px; }
+.routeReview .path { margin-block: 4px; }

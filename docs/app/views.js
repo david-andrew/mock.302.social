@@ -3,6 +3,7 @@
 // own top-level posts can cross into Following or a saved-post view.
 import { discussions } from '../protocol/consensus.js'
 import { translations } from '../protocol/translations.js'
+import { reviewIndex, separatePaths } from '../protocol/review.js'
 export function view(session) {
   const { net, user, following, prefs } = session
   const paths = net.paths(user)
@@ -72,8 +73,40 @@ export function view(session) {
     const n = paths.get(id).length - 1
     return n === 1 ? 'Direct link' : n + ' links away'
   }
-  let debates, languages
+  let debates, languages, reports, pending
+  const paused = new Map()
   return {
+    get reports() {
+      return (reports ??= reviewIndex(net, user))
+    },
+    get pending() {
+      if (!pending) {
+        pending = new Map()
+        for (const [subject, records] of this.reports) {
+          const fresh = records.filter((r) => r.author !== user && !prefs.reviewed.has(r.id))
+          if (fresh.length) pending.set(subject, fresh)
+        }
+      }
+      return pending
+    },
+    pause(id) {
+      const threshold = prefs.options.get('pauseReports')
+      if (!threshold || user === id || !linked(id)) return false
+      if (paused.has(id)) return paused.get(id)
+      const group = new Map()
+      for (const { author, reason } of this.pending.get(id) ?? []) {
+        if (!group.has(reason)) group.set(reason, [])
+        group.get(reason).push(author)
+      }
+      const value = [...group.values()].some(
+        (people) =>
+          people.length >= threshold &&
+          separatePaths(net, user, people, { omit: id, limit: threshold }).paths.length >=
+            threshold,
+      )
+      paused.set(id, value)
+      return value
+    },
     get debates() {
       return (debates ??= discussions(net, user, prefs))
     },

@@ -257,6 +257,7 @@ export function settings(a) {
     )
   if (s.primary) links.append(btn('Edit profile', () => a.show('edit'), '', 'Pencil'))
   links.append(
+    btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
     btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
     btn('Translations', () => a.go('Explore', 'Translations'), '', 'Globe'),
     btn('Network polls', () => a.show('polls'), '', 'ChartNoAxesColumn'),
