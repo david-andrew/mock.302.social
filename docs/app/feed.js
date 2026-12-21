@@ -274,8 +274,25 @@ export function feed(a) {
           btn('Check for updates', () => a.show('writerUpdates'), 'text', 'RefreshCw'),
       ),
     )
+  const fresh = !saved && !q && tab === 'Network'
+  const resume = fresh && s.interruptedJoin
+  if (resume) {
+    result.append(
+      empty(
+        'Network',
+        'Finish joining your friends?',
+        'Your profile is saved in this browser. Review what the group will receive before trying again.',
+        btn(
+          'Review signup',
+          () => a.show('joinService', { invitation: null, resume }),
+          'primary',
+          'ArrowRight',
+        ),
+      ),
+    )
+    if (!items.length) return result
+  }
   if (!items.length) {
-    const fresh = !saved && !q && tab === 'Network'
     if (fresh && (s.frozen || s.offline)) {
       result.append(
         empty(
@@ -289,23 +306,6 @@ export function feed(a) {
       return result
     }
     if (fresh && !s.demo) {
-      const resume = s.interruptedJoin
-      if (resume) {
-        result.append(
-          empty(
-            'Network',
-            'Finish joining your friends?',
-            'Your profile is safe in this browser. Check whether the service accepted it before the connection dropped.',
-            btn(
-              'Review signup',
-              () => a.show('joinService', { invitation: null, resume }),
-              'primary',
-              'ArrowRight',
-            ),
-          ),
-        )
-        return result
-      }
       const people = [...(s.net.edges.get(s.user) ?? [])].filter((id) => s.canTalk(id))
       if (people.length) {
         result.append(firstConversation(a, people))
@@ -347,7 +347,7 @@ export function feed(a) {
             ? 'Try a different topic, person or place.'
             : fresh
               ? s.canJoinInvitation
-                ? 'Open 302.social on both phones and choose Link up. If a friend sent you a group invitation, use it here before you post or link.'
+                ? 'Open 302.social on both phones and choose Link up. If a friend sent you a group invitation, use it here before you link.'
                 : 'Open 302.social on both phones and choose Link up. On your own? You can still read a writer’s public posts.'
               : 'Follow someone from your network or find an outside writer.',
         !saved &&
@@ -899,7 +899,7 @@ export function compose(a, m) {
     title(m.resuming ? 'Continue post' : 'New post'),
     a.s.canJoinInvitation &&
       fine(
-        'Joining a group? Use your invitation before you publish. You can save a private draft now.',
+        'Joining a group? Use your invitation before you publish, or save this as a private draft. Joining later shares earlier posts too.',
       ),
     !m.resuming && writingButton(a, m.key),
     form(

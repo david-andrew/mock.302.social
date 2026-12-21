@@ -816,6 +816,13 @@ main {
 .unlockHelp summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
 .unlockHelp > :is(.text, p) { margin-block: 4px; }
 .unlockHelp .text { display: flex; min-height: 44px; width: fit-content; text-align: left; }
+.signupEntries { scroll-margin-top: 16px; }
+.signupList { margin: 0; padding-left: 1.75em; }
+.signupList li { border-top: 1px solid var(--line); padding-block: 12px; overflow-wrap: anywhere; }
+.signupList li::marker { font-variant-numeric: tabular-nums; }
+.signupList small { display: block; margin-bottom: .35em; }
+.signupList p { white-space: pre-wrap; color: var(--ink); }
+.signupList img { display: block; max-height: 14rem; max-width: 100%; height: auto; margin: 8px 0; }
 .empty {
   display: grid;
   justify-items: center;

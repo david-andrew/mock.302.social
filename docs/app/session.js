@@ -119,14 +119,28 @@ export class Session {
   get restricted() {
     return !this.browser && this.prefs.transport.has('authorizedOrigin')
   }
-  get invitationProfile() {
-    if (!this.browser || this.demo || !this.primary || this.net.events.size !== 1 || this.frozen)
-      return
-    const profile = this.net.events.values().next().value
-    if (profile?.author === this.user && profile.body.type === 'profile') return profile
-  }
+  // Invitations can take a person's own first posts, never import a network.
+  // Use an allowlist so a new record type cannot become shareable by accident.
   get canJoinInvitation() {
-    return !!this.invitationProfile
+    if (
+      !this.browser ||
+      this.demo ||
+      !this.primary ||
+      this.frozen ||
+      this.closed ||
+      this.net.people.size !== 1 ||
+      !this.net.people.has(this.user)
+    )
+      return false
+    for (const event of this.net.events.values()) {
+      if (
+        event.v !== 1 ||
+        event.author !== this.user ||
+        (event.body.type !== 'profile' && event.body.type !== 'post')
+      )
+        return false
+    }
+    return true
   }
   get interruptedJoin() {
     const origin = this.prefs.transport.get('joining')
@@ -396,21 +410,22 @@ export class Session {
       }
     })
   }
-  // Only the exact, already saved first profile can be submitted on joining.
-  // Re-send those same signed bytes on retry. Never expose other local history
-  // or silently turn an existing set of offline changes into public records.
-  async joinInvitation(invitation, signal, resume) {
+  // Send only the signed records the person reviewed, in order. An interruption
+  // can leave a prefix at the service. On retry, verify it before continuing.
+  async joinInvitation(invitation, signal, resume, review) {
     const base = relayOrigin(invitation?.origin ?? resume)
     const access = new RelayAccess(base, this.me)
     try {
       const plan = await this.serialize(async () => {
         await this.readDevice()
-        const profile = this.invitationProfile
-        if (!profile)
-          throw Error(
-            'Use the original device with just your first profile. Keep any other history and check with the organizer.',
-          )
         const tip = this.net.tip
+        if (
+          !this.canJoinInvitation ||
+          review?.tip !== tip ||
+          review.origin !== base ||
+          (this.net.events.size > 1 && review.shareEarlier !== true)
+        )
+          throw Error('Your profile changed. Review what the group will receive before joining.')
         // Keep only the service address, inside the encrypted local copy.
         // After a lost response, the original key can ask that same service
         // to finish an admission. Never keep or guess an invitation code.
@@ -425,17 +440,40 @@ export class Session {
         await access.connect(invitation, signal)
         signal?.throwIfAborted()
         if (this.closed) throw Error('Unlock this profile again.')
-        const response = await access.request(base + '/v1/events', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(wireOf(profile)),
-          signal: AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]),
-        })
-        const receipt = parseJson(await readBounded(response.body, 4096), 4096)
-        if (!response.ok || receipt?.id !== profile.id)
-          throw Error(
-            'Couldn’t confirm the profile on this relay. Keep this copy and check with the organizer.',
-          )
+        const already = new Set()
+        if (this.net.events.size > 1) {
+          const { next: remote } = await new RelayView(base, access).join(new Network())
+          signal?.throwIfAborted()
+          for (const event of remote.events.values()) {
+            if (event.author !== this.user) continue
+            if (!this.net.events.has(event.id))
+              throw Error(
+                'This service already has other changes from your profile. Check your other devices before moving.',
+              )
+            already.add(event.id)
+          }
+          const { next } = await merge(this.net, remote)
+          checkDeviceSpace(next, this.state(), this.vault.history)
+        }
+        for (const event of this.net.events.values()) {
+          if (already.has(event.id)) continue
+          signal?.throwIfAborted()
+          if (this.closed || this.net.tip !== tip) throw Error('Review your profile again.')
+          const response = await access.request(base + '/v1/events', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(wireOf(event)),
+            signal: AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]),
+          })
+          const receipt = parseJson(await readBounded(response.body, 4096), 4096)
+          if (!response.ok || receipt?.id !== event.id)
+            throw Error(
+              response.status === 429
+                ? 'The service needs a break. Wait a minute, then try again.'
+                : 'Couldn’t confirm the change on this service. Keep this copy and check with the organizer.',
+            )
+        }
+        signal?.throwIfAborted()
         const { tip: target } = await this.relayHistory(base, access)
         return { base, tip, target, restricted: true }
       }, true)

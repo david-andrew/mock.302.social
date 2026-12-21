@@ -36,7 +36,7 @@ const originLabel = (origin) => h('bdi', { class: 'selectable', dir: 'ltr' }, or
 const expires = (until) =>
   new Date(until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const risk =
-  'The organizer and anyone admitted can copy public history, including names, links, posts, reports, blocks and message addresses. Message text stays encrypted.'
+  'The host and members can copy profiles, posts, links, reports, blocks and who messaged whom. Message contents stay encrypted.'
 const info = () => link('guide.html#group', 'How to start with a few friends')
 
 // A chat app may open the invitation in a browser the person won't use
@@ -185,6 +185,58 @@ export function invitationButton(root, review) {
   )
 }
 
+const reviewSize = 4
+function entry({ body, time }, index) {
+  const profile = body.type === 'profile'
+  const line = (text) => text && h('p', { dir: 'auto' }, text)
+  return h(
+    'li',
+    null,
+    fine(
+      (profile ? (index ? 'Profile change' : 'First profile') : 'Post') +
+        ' · ' +
+        new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+    ),
+    profile
+      ? [strong(h('bdi', null, body.name)), line(body.bio)]
+      : [
+          line(body.text),
+          body.image &&
+            h('img', { src: body.image, alt: body.alt || 'Post photo', loading: 'lazy' }),
+          body.alt && line('Photo description · ' + body.alt),
+          body.topic && line('Topic · ' + body.topic),
+          body.place && line('Place · ' + body.place),
+        ],
+  )
+}
+function earlierEntries(a, m, records) {
+  const start = m.offset ?? 0
+  const end = Math.min(records.length, start + reviewSize)
+  const page = (offset) => {
+    if (m.busy) return
+    m.offset = offset
+    a.renderModal()
+    a.dialog.querySelector('.signupEntries')?.focus()
+  }
+  return [
+    h('h3', { class: 'signupEntries', tabindex: -1 }, 'What the group will get'),
+    p(
+      'Joining shares all ' +
+        records.length +
+        ' public entries, including any old names or bios. Drafts stay private.',
+    ),
+    records.length > reviewSize &&
+      fine('Showing ' + (start + 1) + '–' + end + ' of ' + records.length),
+    h(
+      'ol',
+      { class: 'signupList', start: start + 1 },
+      records.slice(start, end).map((e, i) => entry(e, start + i)),
+    ),
+    start > 0 && btn('Previous entries', () => page(start - reviewSize), 'text', 'ArrowLeft'),
+    end < records.length && btn('Review next entries', () => page(end), 'primary', 'ArrowRight'),
+  ]
+}
+
 export function joinService(a, m, signal) {
   const { s } = a
   const { invitation, resume } = m
@@ -217,7 +269,7 @@ export function joinService(a, m, signal) {
             'No need to join again. Meet in person to make a link, then choose who can join your conversation.',
           )
         : warn(
-            'This invitation is for a new profile on its original device. Your existing history stays here. Ask the organizer before moving it.',
+            'A group invitation can bring your own profile and posts from your original device. It can’t move a network, other devices or conversations. Keep this copy and talk to the organizer before moving.',
           ),
       btn('Done', done, 'primary'),
       info(),
@@ -239,44 +291,74 @@ export function joinService(a, m, signal) {
     )
   signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
   m.keep = () => m.busy
+  const tip = s.net.tip
+  if (m.tip !== tip) {
+    m.changed = !!m.tip
+    m.offset = 0
+    m.tip = tip
+  }
+  const records = [...s.net.events.values()]
+  const earlier = records.length > 1
+  const last = m.offset + reviewSize >= records.length
   return stack(
     title(resume ? 'Finish joining your friends?' : 'Join your friends?'),
     label,
     m.error &&
-      warn(m.error + ' Your profile is saved in this browser. Use this same profile to try again.'),
-    p(
-      resume
-        ? 'Check the address before continuing. If this service already admitted you, you can finish with your saved profile. Otherwise, reopen your invitation or ask for a new one.'
-        : 'Check the address with your friend. This service saves updates for people who open the app at different times.',
-    ),
-    p(risk),
-    note(
-      'You’ll join as ',
-      strong(h('bdi', null, s.person(s.user).name)),
-      '. To start talking, meet someone and confirm a link.',
-    ),
-    invitation && fine('For one person. Expires ' + expires(until) + '.'),
-    form(
-      async (d) => {
-        if (m.busy || !d.get('agree')) return
-        m.busy = true
-        try {
-          const next = await s.joinInvitation(invitation, signal, resume)
-          a.open(next, m.fresh)
-        } catch (e) {
-          if (!signal.aborted && a.modal === m) {
-            m.error = errorText(e)
-            a.renderModal()
+      warn(
+        m.error +
+          ' Your profile is saved in this browser. Use this same profile to try again.' +
+          (earlier ? ' The service may have received some entries already.' : ''),
+      ),
+    m.changed && warn('Your profile changed while you were here. Please review it again.'),
+    resume
+      ? p(
+          'Check the address. You can finish if the service admitted you. Otherwise, open your invitation again or ask for a new one.',
+        )
+      : p('Check this address with your friend.'),
+    earlier && earlierEntries(a, m, records),
+    last && [
+      p(risk),
+      p(
+        'You’ll join as ',
+        strong(h('bdi', null, s.person(s.user).name)),
+        '. Meet someone in person to start chatting.',
+      ),
+      invitation && fine('For one person. Expires ' + expires(until) + '.'),
+    ],
+    last &&
+      form(
+        async (d) => {
+          if (m.busy || !d.get('agree') || (earlier && !d.has('shareEarlier'))) return
+          m.busy = true
+          try {
+            const next = await s.joinInvitation(invitation, signal, resume, {
+              origin,
+              tip,
+              shareEarlier: d.has('shareEarlier'),
+            })
+            a.open(next, m.fresh)
+          } catch (e) {
+            if (!signal.aborted && a.modal === m) {
+              m.error = errorText(e)
+              a.renderModal()
+            }
+          } finally {
+            m.busy = false
           }
-        } finally {
-          m.busy = false
-        }
-      },
-      check('agree', 'I trust this service to receive my profile and future public updates.', {
-        required: true,
-      }),
-      submit(resume ? 'Finish signup' : 'Join this service', 'Network', 'primary', 'Joining…'),
-    ),
+        },
+        earlier &&
+          check(
+            'shareEarlier',
+            'Share all ' +
+              records.length +
+              ' entries I reviewed with this group. Members can keep copies.',
+            { required: true },
+          ),
+        check('agree', 'I trust this service to receive my profile and future public updates.', {
+          required: true,
+        }),
+        submit(resume ? 'Finish signup' : 'Join this service', 'Network', 'primary', 'Joining…'),
+      ),
     btn('Keep this profile in my browser', done, 'text'),
     info(),
   )
