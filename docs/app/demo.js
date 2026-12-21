@@ -4,6 +4,7 @@ import { Network } from '../protocol/network.js'
 import { prepareMail } from '../protocol/mail.js'
 import { consensus } from '../protocol/consensus.js'
 import { translation } from '../protocol/translations.js'
+import { tools } from '../protocol/tools.js'
 
 export const names = [
   'Alex Morgan',
@@ -379,5 +380,25 @@ export async function example() {
     1,
   )
   for (const i of [1, 3, 6]) await vote(i, axis, 'agree')
+  const clinic = await add(
+    2,
+    tools.event({
+      type: 'list',
+      title: 'Repair café',
+      purpose: 'What can you bring or help fix on Saturday?',
+      fields: [
+        { label: 'Tool or skill', options: [] },
+        { label: 'Shift', options: ['Morning', 'Afternoon', 'All day'] },
+      ],
+    }),
+    7 * 60 * mins,
+  )
+  for (const [i, answers] of [
+    [2, ['Bike stand and pump', 'All day']],
+    [3, ['Sewing machine', 'Morning']],
+    [6, ['Lamp repair', 'Afternoon']],
+  ]) {
+    await add(i, tools.event({ type: 'entry', tool: clinic.id, answers, revision: 1 }), 30 * mins)
+  }
   return { net, keys, photos, art, me }
 }

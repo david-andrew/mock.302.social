@@ -6,9 +6,16 @@ import { maxBundleBytes, parseJson } from '../protocol/codec.js'
 import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
 
-const lists = ['saved', 'following', 'muted', 'hidden', 'reviewed']
+const lists = ['saved', 'following', 'muted', 'hidden', 'reviewed', 'pinnedTools']
 const synced = [...lists, 'labels', 'options', 'drafts', 'read', 'cards', 'reminders']
-const maps = [...synced.slice(lists.length), 'versions', 'historyKeys', 'transport', 'sources']
+const maps = [
+  ...synced.slice(lists.length),
+  'versions',
+  'historyKeys',
+  'transport',
+  'sources',
+  'recovery',
+]
 export function personal(state = {}) {
   const prefs = { live: state.live === true }
   for (const name of lists)

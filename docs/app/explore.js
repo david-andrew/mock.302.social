@@ -2,8 +2,20 @@
 import { h, div, row, stack, p, btn, input, icon, title, empty, fine, link } from './dom.js'
 import { claimCard } from './consensus.js'
 import { requests } from './translations.js'
+import { toolDirectory } from './tools.js'
 
 export function explore(a) {
+  const section = ['Translations', 'Tools'].includes(a.tab) ? a.tab : 'Consensus'
+  const tabs = div(
+    'tabs',
+    ['Consensus', 'Translations', 'Tools'].map((name) =>
+      btn(name, () => a.go('Explore', name), name === section ? 'selected' : '', null, {
+        'aria-pressed': String(name === section),
+      }),
+    ),
+    btn('Polls', () => a.show('polls'), 'push', 'ChartNoAxesColumn'),
+  )
+  if (section === 'Tools') return toolDirectory(a, tabs)
   const languages = a.tab === 'Translations',
     view = a.v.debates
   const content = div('stack')
@@ -109,19 +121,7 @@ export function explore(a) {
       h('h1', null, 'Explore'),
       !languages && btn('Start a claim', () => a.show('idea'), 'primary compact', 'Plus'),
     ),
-    div(
-      'tabs',
-      ['Consensus', 'Translations'].map((name) =>
-        btn(
-          name,
-          () => a.go('Explore', name),
-          (name === 'Translations') === languages ? 'selected' : '',
-          null,
-          { 'aria-pressed': String((name === 'Translations') === languages) },
-        ),
-      ),
-      btn('Polls', () => a.show('polls'), 'push', 'ChartNoAxesColumn'),
-    ),
+    tabs,
     div(
       'stack',
       !languages &&

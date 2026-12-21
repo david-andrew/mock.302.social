@@ -231,8 +231,9 @@ export function settings(a) {
   if (s.demo) links.append(a.startButton())
   else
     links.append(
+      ...(s.restoring ? [btn('Finish restoring', () => a.show('recovery'), '', 'History')] : []),
       btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
-      btn('Live sharing', () => a.show('live'), '', 'Radio'),
+      ...(!s.frozen ? [btn('Live sharing', () => a.show('live'), '', 'Radio')] : []),
       btn('Back up profile', () => a.show('backup'), '', 'Download'),
       btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
       !s.vault.passkey
@@ -246,9 +247,11 @@ export function settings(a) {
             'Fingerprint',
           )
         : note('Passkey unlock is set up.'),
-      s.browser
-        ? btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw')
-        : fine('Relay · ' + s.base),
+      ...(!s.browser
+        ? [fine('Relay · ' + s.base)]
+        : s.frozen
+          ? []
+          : [btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw')]),
       s.primary
         ? btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck')
         : fine(
@@ -386,7 +389,9 @@ export function backupDialog(a, m) {
       'primary',
       'Download',
     ),
-    m.fresh ? btn('Later in Settings', () => a.dismiss(), 'text') : null,
+    m.fresh
+      ? btn('Later in Settings', () => a.dismiss(), 'text')
+      : btn('Check a backup file', () => a.show('checkBackup'), 'secondary', 'ShieldCheck'),
     link('guide.html#recovery', 'How recovery works'),
   )
 }

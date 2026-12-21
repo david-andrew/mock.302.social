@@ -2853,3 +2853,39 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .routeReview summary { font-weight: 630; }
 .routeReview > .stack { margin-top: 12px; }
 .routeReview .path { margin-block: 4px; }
+/* Lists created by people in your network */
+.sharedTool { gap: 11px; overflow-wrap: anywhere; }
+.toolHeading h3 { margin: 0; font-size: 20px; }
+.toolHeading > svg { color: var(--green); }
+.toolHeading small { color: var(--green); margin-left: auto; white-space: nowrap; }
+.toolHeading small svg { width: 15px; margin-right: 5px; vertical-align: middle; }
+.templateChoice, .toolField, .answerCard {
+  padding: 15px; border: 1px solid var(--line); border-radius: 15px;
+  overflow-wrap: anywhere; min-width: 0;
+}
+.templateChoice { text-align: start; justify-content: flex-start; gap: 14px; }
+.templateChoice:hover { border-color: var(--green); color: var(--green); }
+.templateChoice span, .toolField, .answerCard { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); }
+.templateChoice span { gap: 4px; }
+.templateChoice small { font-weight: 450; }
+.templateChoice svg { color: var(--green); }
+.templateChoice svg:last-child { margin-left: auto; }
+.toolField { background: #f8f9f6; }
+.answerList {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  align-items: baseline; gap: 9px 13px; margin: 0; overflow-wrap: anywhere;
+}
+.answerList dt { font-size: 14px; color: var(--muted); }
+.answerList dd { margin: 0; }
+.answerCard > .text { justify-self: start; }
+@media (max-width: 420px) {
+  .explore .tabs { gap: 10px; justify-content: space-between; }
+  .explore .tabs button { font-size: 13px; }
+  .explore .tabs .push { margin: 0; }
+  .explore .tabs .push svg { display: none; }
+}
+@media (max-width: 360px) {
+  .explore .tabs { gap: 5px; }
+  .answerList { grid-template-columns: minmax(0,1fr); gap: 2px; }
+  .answerList dd { margin-bottom: 5px; }
+}

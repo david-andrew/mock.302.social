@@ -263,13 +263,15 @@ export function devices(a) {
   const removed = rows.filter((d) => d.state === 'revoked')
   return stack(
     title('Devices'),
-    s.frozen
-      ? warn('Access is paused on this device. Check your original device.')
-      : p(
-          s.primary
-            ? 'Use your profile on more than one device. Each gets its own keys and passphrase.'
-            : 'You can post, link up and talk here. Use your original device to edit your profile, block people or manage access.',
-        ),
+    s.restoring
+      ? btn('Finish restoring', () => a.show('recovery'), 'secondary', 'History')
+      : s.frozen
+        ? warn('Access is paused on this device. Check your original device.')
+        : p(
+            s.primary
+              ? 'Use your profile on more than one device. Each gets its own keys and passphrase.'
+              : 'You can post, link up and talk here. Use your original device to edit your profile, block people or manage access.',
+          ),
     s.primary &&
       !s.frozen &&
       (present.length < maxDevices

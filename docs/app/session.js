@@ -4,7 +4,14 @@ import { updateAuthor } from '../protocol/author.js'
 import { prepareMail, openMail, roster } from '../protocol/mail.js'
 import { permitted } from '../protocol/live.js'
 import { reconcile } from '../protocol/channel.js'
-import { ownsKeys, canSign, currentDevice, revokeDevice } from '../protocol/devices.js'
+import {
+  ownsKeys,
+  canSign,
+  currentDevice,
+  revokeDevice,
+  compareCopies,
+  signingHead,
+} from '../protocol/devices.js'
 import { grantFor, deviceFile, receiveDeviceFile } from '../protocol/pairing.js'
 import { personal, versionChanges, importPrivate, exportPrivate } from './device-state.js'
 import { Network, sync } from '../protocol/network.js'
@@ -49,7 +56,16 @@ export class Session {
     return this.vault?.relay ?? ''
   }
   get frozen() {
-    return !canSign(this.net, this.me)
+    return this.restoring || !canSign(this.net, this.me)
+  }
+  get restoring() {
+    return this.prefs.recovery.has('restoring')
+  }
+  get signingHead() {
+    return signingHead(this.net, this.user, this.slot)
+  }
+  requireReady() {
+    if (this.restoring) throw Error('Finish restoring before signing or sharing changes.')
   }
   get slot() {
     return this.me.grant ?? this.me.id
@@ -260,6 +276,7 @@ export class Session {
   send(body, as = this.me) {
     return this.serialize(async () => {
       await this.load()
+      this.requireReady()
       if (typeof body === 'function') body = await body()
       const wire = await this.net.make(as, body)
       const next = this.net.copy()
@@ -337,6 +354,7 @@ export class Session {
     })
   }
   packet() {
+    this.requireReady()
     return pack(this.net, this.me)
   }
   async grant(invite, label) {
@@ -350,6 +368,7 @@ export class Session {
   privateUpdate(target, { request = null, history = true } = {}) {
     return this.serialize(async () => {
       await this.load()
+      this.requireReady()
       const content = await exportPrivate(this.net, this.me, this.prefs, target, history)
       return deviceFile(this.net, this.me, target, content, request)
     })
@@ -357,6 +376,7 @@ export class Session {
   acceptPrivate(raw, expectedSlot = null) {
     return this.serialize(async () => {
       await this.load()
+      this.requireReady()
       const { next, records, applicationData, from } = await receiveDeviceFile(
         raw,
         this.net,
@@ -384,14 +404,24 @@ export class Session {
       return received
     })
   }
-  async receive(input, expected) {
+  finishRestore(head) {
+    return this.changePreferences((prefs) => {
+      if (!this.restoring || !canSign(this.net, this.me))
+        throw Error('This device can’t resume signing.')
+      if (!head || this.signingHead !== head)
+        throw Error('The latest changes just moved. Review them once more.')
+      prefs.recovery.clear()
+    })
+  }
+  async receive(input, expected, recovery = false) {
     if (!this.browser) throw Error('This profile gets updates from its relay.')
     const remote = typeof input === 'string' ? await readTransferText(input) : await unpack(input)
-    return this.merge(remote, expected)
+    return this.merge(remote, expected, recovery)
   }
-  merge(remote, expected) {
+  merge(remote, expected, recovery = false) {
     return this.serialize(async () => {
       await this.readDevice()
+      if (recovery !== this.restoring) throw Error('This device changed. Open the update again.')
       const { sender } = remote
       if (sender === this.user && (remote.grant ?? sender) === this.slot)
         throw Error('This is your own code. Use the other person’s update.')
@@ -401,7 +431,19 @@ export class Session {
       const { next, records } = await merge(this.net, remote.net)
       if (remote.device && !currentDevice(next, sender, remote.device, remote.grant))
         throw Error('This update came from a device that no longer has access.')
-      if (records.length) await this.persist(next)
+      if (recovery) {
+        if (sender !== this.user && !this.paths.has(sender) && !next.paths(this.user).has(sender))
+          throw Error(
+            'Choose an update from a contact in your network or one of your other devices.',
+          )
+        const result = compareCopies(this.net, remote.net, this.user, this.slot)
+        if (result === 'unknown')
+          throw Error('This update has no record of this device. Try another contact.')
+        const prefs = personal(this.state())
+        prefs.recovery.set('sender', sender)
+        prefs.recovery.set('comparison', result)
+        await this.persist(next, prefs)
+      } else if (records.length) await this.persist(next)
       return { sender, count: records.length }
     })
   }
@@ -445,6 +487,9 @@ export class Session {
       s.prefs = personal(state)
       if (restore) {
         s.prefs.live = false
+        s.prefs.transport.delete('devices')
+        s.prefs.recovery.clear()
+        s.prefs.recovery.set('restoring', s.signingHead)
         s.fresh = true
         await s.persist(net)
       }
