@@ -574,7 +574,9 @@ export class Session {
         this.notify()
       }
       if (this.restricted) {
-        this.stream = this.access.watch(changed, paused)
+        this.stream = this.access.watch(changed, paused, () =>
+          this.notify({ serviceChanged: true }),
+        )
       } else {
         this.stream = new EventSource(this.base + '/v1/updates')
         this.stream.onmessage = (e) => changed(Number(e.data))
@@ -612,6 +614,10 @@ export class Session {
       if (this.net.events.has(event.id)) return event
       throw Error('Couldn’t confirm delivery. Check for updates before trying again.')
     }
+    if (!response.ok && receipt?.code === 'relay-busy')
+      throw Error(
+        'The service is busy. Keep your draft and check Service status before trying again.',
+      )
     if (!response.ok && receipt?.code === 'history-capacity')
       throw Error(
         'The relay has too little space for this change. Ask its operator for help. Your copy is unchanged.',

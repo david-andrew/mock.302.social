@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { pausedFiles } from './service-status.js'
 import {
   h,
   div,
@@ -876,6 +877,11 @@ export function compose(a, m) {
         const t = d.get('text').trim()
         if (!t) throw Error('Add some words before posting.')
         if (editor.preparing) throw Error('Wait for the photo to finish.')
+        if (
+          ['chat', 'safety'].includes(a.s.serviceAccess?.service?.level) ||
+          (editor.image && pausedFiles(a.s))
+        )
+          return a.show('serviceStatus')
         if (data.photo && !editor.image)
           throw Error('Add the photo again or remove it before posting.')
         await editor.publish(

@@ -33,6 +33,7 @@ import { draftRows, draftStamp, draftChoices } from './drafts.js'
 import { chatDevices } from './audience.js'
 import { alertButton } from './alerts.js'
 import { attachmentLine, messageSummary } from './attachments.js'
+import { pausedFiles } from './service-status.js'
 import { webText } from './web-links.js'
 import { jumpTo, stamp } from './chat-find.js'
 import {
@@ -775,6 +776,7 @@ function composer(a, m, id, access) {
   const letter = draft.mode === 'letter'
   function add(type, incoming) {
     if (m.sending || a.modal !== m || !s.canChat(m.members)) return
+    if (pausedFiles(s)) return a.show('serviceStatus')
     if (access.changed) return access.review()
     a.show('attachment', { chat: m, members: m.members, reviewed: access.slots, type, incoming })
   }
@@ -882,6 +884,7 @@ function composer(a, m, id, access) {
     async (d) => {
       if (m.sending) return
       if (access.changed) return access.review()
+      if (s.serviceAccess?.service?.level === 'safety') return a.show('serviceStatus')
       const data = { mode: draft.mode, text: d.get('text').trim() }
       if (!data.text) throw Error('Write something before sending.')
       if (letter) data.subject = d.get('subject').trim()
@@ -1002,6 +1005,7 @@ export function chat(a, m, signal) {
             'An unfinished draft is still in this window. Keep it open until the connection returns.',
           ),
         btn('Try again', () => s.refresh(), 'secondary', 'RefreshCw'),
+        s.restricted && btn('Who can help?', () => a.show('serviceStatus'), 'text'),
       )
     }
     return stack(title('Messages'), warn('You’re no longer connected. Messages are unavailable.'))

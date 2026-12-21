@@ -25,6 +25,7 @@ import { recovery, checkBackup } from './recovery.js'
 import { delivery, inboxFile } from './carrier.js'
 import { stored } from './store.js'
 import { storage, capacityNotice } from './storage.js'
+import { serviceNotice, serviceStatus, updateService } from './service-status.js'
 import { Live } from './live.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
@@ -106,6 +107,7 @@ const modalViews = {
   lostDevice,
   replacement,
   storage,
+  serviceStatus,
   chatAlerts,
   offline,
   addDevice,
@@ -244,7 +246,9 @@ class App {
       const label = this.main.querySelector('.liveSummary')
       if (label) label.textContent = sharingLabel(this.live)
     })
-    this.unsubscribe = s.subscribe(({ revealPosts, writing }) => {
+    this.lastLevel = s.serviceAccess?.service?.level
+    this.unsubscribe = s.subscribe(({ revealPosts, writing, serviceChanged }) => {
+      if (serviceChanged) return updateService(this)
       if (revealPosts) this.reading = null
       const restore = !this.modal ? readingPosition(this.main) : null
       this.render()
@@ -290,6 +294,7 @@ class App {
           'listAction',
           'settings',
           'storage',
+          'serviceStatus',
           'chatAlerts',
           'devices',
           'audience',
@@ -422,6 +427,11 @@ class App {
       tool('Close', 'X', () => this.dismiss()),
     )
     const body = modalViews[m.kind](this, m, signal)
+    if (
+      this.s.restricted &&
+      ['chat', 'attachment', 'invitePerson', 'write', 'newGroup'].includes(m.kind)
+    )
+      body.querySelector('h2')?.after(serviceNotice(this, true))
     this.dialog.replaceChildren(div('dialogBody', tools, body))
     const heading = body.querySelector('h2')
     this.dialog.setAttribute('aria-label', heading?.textContent || '302.social')
@@ -501,6 +511,7 @@ class App {
       ),
     )
     const notices = []
+    if (s.restricted) notices.push(serviceNotice(this))
     const capacity = capacityNotice(this)
     if (capacity) notices.push(capacity)
     if (s.restoring)
@@ -560,6 +571,7 @@ class App {
                 : 'These links may be out of date. ',
           s.refreshIssue === 'storage' && btn('Review storage', () => this.show('storage'), 'text'),
           btn('Try again', () => s.refresh(), 'text'),
+          s.restricted && btn('Who can help?', () => this.show('serviceStatus'), 'text'),
           !s.browser && !s.demo && btn('Shared relay', () => this.show('relaySettings'), 'text'),
         ),
       )

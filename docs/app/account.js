@@ -258,6 +258,7 @@ export function settings(a) {
           !s.frozen &&
           s.access?.canInvite &&
           btn('Invite a friend', () => a.show('invitePerson'), '', 'UserRoundPlus'),
+        s.restricted && btn('Service status', () => a.show('serviceStatus'), '', 'Radio'),
         (!s.frozen || !s.browser) &&
           btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
         ...(!s.frozen ? [btn('Live sharing', () => a.show('live'), '', 'Radio')] : []),

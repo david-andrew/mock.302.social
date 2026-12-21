@@ -33,7 +33,7 @@ export function relayUsage(s) {
 
 export function capacityNotice(a) {
   if (a.s.demo) return null
-  const shared = relayUsage(a.s)
+  const shared = !a.s.serviceAccess?.service && relayUsage(a.s)
   const { near, full } = usage(a.s)
   if (!near && !shared?.near) return null
   const label = shared?.near
@@ -189,6 +189,8 @@ export function storage(a, m, signal) {
     s.restricted &&
       stack(
         sub('Shared with everyone on this service'),
+        s.serviceAccess?.service &&
+          btn('Service status', () => a.show('serviceStatus'), 'text', 'Radio'),
         shared
           ? stack(
               measure('Shared history', shared.bytes, shared.byteLimit, size),

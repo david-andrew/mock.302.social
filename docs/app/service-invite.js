@@ -2,6 +2,7 @@
 
 import { invitationText, readRelayInvitation, invitationPrefix } from '../protocol/relay-access.js'
 import { qr } from './qr.js'
+import { pausedFiles } from './service-status.js'
 import {
   h,
   btn,
@@ -141,6 +142,12 @@ export function invitePerson(a, m, signal) {
       info(),
     )
   if (m.invite?.until <= Date.now()) delete m.invite
+  if (!m.invite && pausedFiles(s))
+    return stack(
+      title('Invitations paused'),
+      p('Give the shared computer some time. Check Service status before inviting someone new.'),
+      info(),
+    )
   if (!m.invite)
     return stack(
       title('Invite one friend'),
@@ -150,6 +157,14 @@ export function invitePerson(a, m, signal) {
       ),
       p(risk),
       fine('An invitation doesn’t verify anyone or add them to a group chat.'),
+      s.serviceAccess?.service &&
+        !s.serviceAccess.service.contact &&
+        btn(
+          'Offer to help if the service slows down',
+          () => a.show('serviceStatus'),
+          'text',
+          'CircleHelp',
+        ),
       btn(
         'Make one invitation',
         async () => {

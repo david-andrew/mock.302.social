@@ -328,7 +328,7 @@ export function conversationStatus(a, m, signal) {
       fine(
         s.browser
           ? 'Saved here. Send an update or share live to deliver.'
-          : 'Sending via your shared relay.',
+          : 'Messages use your shared relay.',
       ),
       btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
     )

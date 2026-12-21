@@ -3275,3 +3275,33 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   .qrControls .secondary { padding: 8px; gap: 4px; }
   .qrControls .secondary .i { display: none; }
 }
+
+/* The status region updates without replacing a conversation or its draft. */
+[data-service-notice="main"] { margin-bottom: 14px; }
+[data-service-notice="main"] > .text { margin-top: 6px; }
+.statusButton {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  padding: 12px 14px;
+  text-align: left;
+  color: #70420d;
+  background: #fff3dc;
+  line-height: 1.4;
+  font-size: 14px;
+}
+.statusButton:hover { background: #ffe9bd; color: #683602; }
+.statusButton.easing { color: var(--green); background: var(--mint); }
+.statusButton > span:first-of-type { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.statusButton b { display: block; margin-bottom: 2px; }
+.statusButton .i { width: 18px; height: 18px; flex: none; }
+.statusMore { font-weight: 680; display: flex; align-items: center; gap: 2px; }
+[data-service-notice="inside"] .statusButton { padding: 8px 11px; font-size: 13px; font-weight: 650; }
+.serviceSummary > b { font: 680 18px/1.25 var(--title); }
+.serviceSummary p { color: inherit; margin: 6px 0 0; }
+.serviceMeter { display: grid; grid-template-columns: 4em minmax(0,1fr) 3em; gap: 14px; align-items: center; font-size: 14px; }
+.serviceMeter b { text-align: right; font-variant-numeric: tabular-nums; }
+.serviceMeter meter { width: 100%; min-width: 0; }
+.serviceUsage { display: grid; gap: 8px; }

@@ -47,6 +47,7 @@ export function relaySettings(a, m, signal) {
         strong(s.restricted ? 'Invitation-only service' : 'Connected service'),
         p(address(s.base || location.origin)),
       ),
+      s.restricted && btn('Service status', () => a.show('serviceStatus'), 'secondary', 'Radio'),
       s.restricted &&
         s.primary &&
         !offline &&

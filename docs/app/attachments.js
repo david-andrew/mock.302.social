@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { pausedFiles } from './service-status.js'
 import {
   h,
   div,
@@ -436,6 +437,7 @@ export function attachment(a, m, signal) {
   }
   const send = async (formData) => {
     if (m.sending || signal.aborted || a.modal !== m || !media) return
+    if (pausedFiles(s)) return a.show('serviceStatus')
     const data = { ...media, text: formData.get('caption').trim() }
     if (!voice) {
       data.alt = formData.get('alt').trim()
