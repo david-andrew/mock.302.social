@@ -6,13 +6,19 @@ export { stored, forget } from './store.js'
 
 const random = (n) => crypto.getRandomValues(new Uint8Array(n))
 export const minPassphrase = 16,
-  maxPassphrase = 64
+  maxPassphrase = 1024
 export function passphraseIssue(value) {
   if (typeof value !== 'string' || !value.isWellFormed() || /[\r\n]/.test(value))
     return 'Enter a single line of text.'
   const count = Array.from(value).length
   if (count > maxPassphrase)
-    return 'Use at most ' + maxPassphrase + ' characters. Your entry has not been shortened.'
+    return (
+      'The limit is ' +
+      maxPassphrase.toLocaleString('en-US') +
+      ' characters. Remove ' +
+      (count - maxPassphrase).toLocaleString('en-US') +
+      ' to continue.'
+    )
   if (count < minPassphrase || !value.trim())
     return 'Use at least ' + minPassphrase + ' characters. Try several unrelated words.'
   return ''

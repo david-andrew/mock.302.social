@@ -2,13 +2,7 @@
 import { Session } from './session.js'
 import { generatePhrase } from './passphrase.js'
 import { forget, lockAll } from './store.js'
-import {
-  readBackup,
-  maxBackupBytes,
-  passphraseIssue,
-  minPassphrase,
-  maxPassphrase,
-} from './vault.js'
+import { readBackup, maxBackupBytes, passphraseIssue, minPassphrase } from './vault.js'
 import { parseJson } from '../protocol/codec.js'
 import { readRequest, answerRequest } from '../protocol/membership.js'
 import {
@@ -39,7 +33,7 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
   const help = 'length-' + name
   // HTML maxlength counts UTF-16 units and silently truncates pasted phrases.
   // Validate the complete input here and at the vault boundary instead.
-  const field = input(name, minPassphrase + '–' + maxPassphrase + ' characters', {
+  const field = input(name, 'At least ' + minPassphrase + ' characters', {
     type: 'password',
     autocomplete: 'new-password',
     required: true,
@@ -48,24 +42,13 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
     spellcheck: 'false',
     'aria-describedby': help,
   })
-  const counter = h('small', { id: help, class: 'phraseCount' })
+  const counter = h('small', { id: help, class: 'phraseCount danger', 'aria-live': 'polite' })
   const update = () => {
-    const problem = passphraseIssue(field.value)
-    const count = Array.from(field.value).length
-    field.setCustomValidity(problem)
-    counter.textContent =
-      count +
-      ' of ' +
-      maxPassphrase +
-      ' characters · ' +
-      (count > maxPassphrase
-        ? 'Remove ' + (count - maxPassphrase) + ' to continue'
-        : count < minPassphrase
-          ? 'Minimum ' + minPassphrase
-          : problem
-            ? 'Use a few unrelated words'
-            : 'Length accepted')
-    counter.classList.toggle('danger', count > maxPassphrase)
+    const issue = field.value ? passphraseIssue(field.value) : ''
+    field.setCustomValidity(issue)
+    counter.textContent = Array.from(field.value).length >= minPassphrase ? issue : ''
+    counter.hidden = !counter.textContent
+    field.setAttribute('aria-invalid', String(!counter.hidden))
   }
   const readable = h('code', { class: 'secretWords', hidden: true, dir: 'ltr' })
   const details = div('generatedHelp')
