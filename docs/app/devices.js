@@ -298,7 +298,7 @@ export function enrollment(a, m, newPassphrase) {
       }),
       cancel,
     )
-  const finish = submit('Finish linking', 'Check')
+  const finish = submit('Finish linking', 'Check', 'primary', 'Linking device…')
   return stack(
     title('Is this your profile?'),
     note(approved.net.people.get(approved.me.id).name),
@@ -544,7 +544,7 @@ export function addDevice(a, m, signal) {
       ),
     )
   const offer = s.serviceOffer
-  const approve = submit('Approve my device', 'ShieldCheck')
+  const approve = submit('Approve my device', 'ShieldCheck', 'primary', 'Approving device…')
   return stack(
     title('Check both screens'),
     until(m.invite.request),

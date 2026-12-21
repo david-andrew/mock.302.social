@@ -275,7 +275,7 @@ export function joinService(a, m, signal) {
       check('agree', 'I trust this service to receive my profile and future public updates.', {
         required: true,
       }),
-      submit(resume ? 'Finish signup' : 'Join this service', 'Network'),
+      submit(resume ? 'Finish signup' : 'Join this service', 'Network', 'primary', 'Joining…'),
     ),
     btn('Keep this profile in my browser', done, 'text'),
     info(),

@@ -107,13 +107,36 @@ export function btn(text, run, cls = '', symbol, extra = {}) {
 }
 export const tool = (name, symbol, run, cls = 'icon') =>
   btn(null, run, cls, symbol, { 'aria-label': name, title: name })
-export const submit = (text, symbol, cls = 'primary') =>
-  h('button', { type: 'submit', class: cls }, icon(symbol), text)
+export const submit = (text, symbol, cls = 'primary', progress) =>
+  h('button', { type: 'submit', class: cls, 'data-progress': progress }, icon(symbol), text)
 export const input = (name, placeholder, attrs = {}) => h('input', { name, placeholder, ...attrs })
 export const area = (name, placeholder, attrs = {}) =>
   h('textarea', { name, placeholder, rows: 4, ...attrs })
 export const check = (name, text, attrs = {}) =>
   h('label', { class: 'consent' }, input(name, '', { type: 'checkbox', ...attrs }), text)
+// A phone can spend a few seconds opening a profile. While it works, keep
+// the fields consistent with the values the person submitted.
+async function runForm(f, button, action) {
+  if (f.getAttribute('aria-busy')) return
+  const data = new FormData(f)
+  const pending = button.dataset.progress
+  const content = pending && [...button.childNodes]
+  const fields = pending ? [...f.elements].filter((el) => el !== button && !el.disabled) : []
+  f.setAttribute('aria-busy', 'true')
+  try {
+    if (pending) {
+      for (const el of fields) el.disabled = true
+      button.textContent = pending
+    }
+    await act(button, () => action(data, f))
+  } finally {
+    if (pending) {
+      button.replaceChildren(...content)
+      for (const el of fields) el.disabled = false
+    }
+    f.removeAttribute('aria-busy')
+  }
+}
 export function form(action, ...kids) {
   const f = h(
     'form',
@@ -122,11 +145,8 @@ export function form(action, ...kids) {
       method: 'post',
       onsubmit: (ev) => {
         ev.preventDefault()
-        if (f.getAttribute('aria-busy')) return
         const button = ev.submitter || f.querySelector('[type="submit"]') || f
-        const data = new FormData(f)
-        f.setAttribute('aria-busy', 'true')
-        void act(button, () => action(data, f)).finally(() => f.removeAttribute('aria-busy'))
+        void runForm(f, button, action)
       },
     },
     ...kids,

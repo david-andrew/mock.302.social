@@ -123,7 +123,11 @@ export async function unlock(v, password) {
     }
     return me
   } catch {
-    throw Error('Couldn’t unlock this profile. Check the passphrase and backup.')
+    throw Error(
+      password === undefined
+        ? 'Couldn’t unlock this profile with that passkey. Try your passphrase.'
+        : 'Couldn’t unlock this profile. Check your passphrase, including spaces.',
+    )
   }
 }
 export function backup(v, history) {

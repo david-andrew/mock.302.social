@@ -31,7 +31,25 @@ import {
   copyText,
   codeLabel,
   toast,
+  errorText,
 } from './dom.js'
+
+function visibility(field, caption, change) {
+  const show = (visible) => {
+    field.type = visible ? 'text' : 'password'
+    reveal.textContent = visible ? 'Hide' : 'Show'
+    reveal.setAttribute('aria-label', (visible ? 'Hide ' : 'Show ') + caption.toLowerCase())
+    change?.(visible)
+  }
+  const reveal = btn('Show', () => show(field.type === 'password'), 'text', null, {
+    'aria-label': 'Show ' + caption.toLowerCase(),
+  })
+  return { reveal, show }
+}
+
+function passphraseField(caption, field) {
+  return div('phraseInput', label(caption, field), visibility(field, caption).reveal)
+}
 
 export function newPassphrase(name = 'password', caption = 'Passphrase') {
   const help = 'length-' + name
@@ -57,15 +75,9 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
   const readable = h('code', { class: 'secretWords', hidden: true, dir: 'ltr' })
   const details = div('generatedHelp')
   let generated = false
-  const showPhrase = (show) => {
-    field.type = show ? 'text' : 'password'
-    reveal.textContent = show ? 'Hide' : 'Show'
-    reveal.setAttribute('aria-label', (show ? 'Hide ' : 'Show ') + caption.toLowerCase())
+  const { reveal, show: showPhrase } = visibility(field, caption, (show) => {
     readable.hidden = !show || !generated
     readable.textContent = readable.hidden ? '' : field.value
-  }
-  const reveal = btn('Show', () => showPhrase(field.type === 'password'), 'text', null, {
-    'aria-label': 'Show ' + caption.toLowerCase(),
   })
   const count = h(
     'select',
@@ -126,8 +138,29 @@ export function gate(v, open, restore = false) {
     required: true,
     type: 'password',
     autocomplete: 'current-password',
+    autocapitalize: 'none',
+    spellcheck: 'false',
+    'aria-describedby': 'unlockProblem',
   })
-  const unlock = async (password) => open(await Session.resume(v, password, restore))
+  const problem = h('small', { id: 'unlockProblem', role: 'alert', class: 'danger', hidden: true })
+  pass.addEventListener('input', () => {
+    problem.hidden = true
+  })
+  const unlock = async (password) => {
+    if (content.hasAttribute('aria-busy')) return
+    content.setAttribute('aria-busy', 'true')
+    problem.hidden = true
+    try {
+      const session = await Session.resume(v, password, restore)
+      if (!content.isConnected) return session.close()
+      open(session)
+    } catch (e) {
+      problem.textContent = errorText(e)
+      problem.hidden = false
+    } finally {
+      content.removeAttribute('aria-busy')
+    }
+  }
   const content = stack(
     title(restore ? 'Restore your profile' : 'Welcome back'),
     restore
@@ -140,16 +173,28 @@ export function gate(v, open, restore = false) {
       btn('Use a passkey', () => unlock(undefined), 'primary', 'Fingerprint'),
     form(
       (d) => unlock(d.get('password')),
-      label('Passphrase', pass),
-      submit('Unlock', 'LockKeyhole'),
+      passphraseField('Passphrase', pass),
+      problem,
+      submit('Unlock', 'LockKeyhole', 'primary', restore ? 'Restoring profile…' : 'Unlocking…'),
     ),
   )
   if (!restore)
     content.append(
-      btn(
-        'Remove this profile from this browser',
-        () => content.replaceChildren(erase(v)),
-        'text danger',
+      h(
+        'details',
+        { class: 'unlockHelp' },
+        h('summary', null, 'Can’t unlock your profile?'),
+        p(
+          'Use the passphrase you chose for this device. Check your password manager or try another device you linked.',
+        ),
+        link('guide.html#recovery', 'Help with a lost device'),
+        btn(
+          'Remove this profile from this browser',
+          () => {
+            if (!content.hasAttribute('aria-busy')) content.replaceChildren(erase(v))
+          },
+          'text danger',
+        ),
       ),
     )
   return content
@@ -207,7 +252,7 @@ export function start(a, m) {
           'I trust this relay with public history, reports, block choices and message addresses. Anyone can download those records.',
         ),
       ),
-    submit('Create profile', 'ArrowRight'),
+    submit('Create profile', 'ArrowRight', 'primary', 'Creating profile…'),
   )
   return stack(
     title(m.existing ? 'Bring your profile here' : 'Create a profile'),
@@ -352,7 +397,7 @@ export function changePassphrase(a, m) {
           a.renderModal()
         }
       },
-      label(
+      passphraseField(
         'Current passphrase',
         input('currentPassword', 'Current passphrase', {
           type: 'password',
@@ -362,7 +407,7 @@ export function changePassphrase(a, m) {
         }),
       ),
       newPassphrase('newPassword', 'New passphrase'),
-      label(
+      passphraseField(
         'Repeat new passphrase',
         input('repeat', 'Enter it again', {
           type: 'password',
@@ -371,7 +416,7 @@ export function changePassphrase(a, m) {
         }),
       ),
       fine('Older backups still unlock with their original passphrase.'),
-      submit('Save passphrase', 'Check'),
+      submit('Save passphrase', 'Check', 'primary', 'Saving passphrase…'),
     ),
   )
 }

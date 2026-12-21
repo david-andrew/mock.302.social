@@ -759,7 +759,7 @@ async function visitWriter(request) {
         dismissMeeting()
         const begin = root.querySelector('#begin')
         if (begin) begin.click()
-        else root.querySelector('input[type=password]')?.focus()
+        else root.querySelector('input[name=password]')?.focus()
       })
   } catch (e) {
     toast('Couldn’t open this writer page. ' + errorText(e), true)
@@ -878,12 +878,12 @@ async function boot() {
     const body = gate(v, open)
     root.className = ''
     root.replaceChildren(
-      div(
-        'gate',
+      h(
+        'main',
+        { id: 'main', class: 'gate', tabindex: -1 },
         logo(),
         body,
         invitationButton(root, visitLink),
-        link('guide.html#recovery', 'Help with a lost device'),
         link('#read-writer', 'Read a writer page'),
       ),
     )

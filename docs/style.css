@@ -803,14 +803,19 @@ main {
   color: #505e57;
 }
 .gate {
-  width: min(94%, 470px);
-  margin: 9vh auto;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 30px;
-  gap: 28px;
+  width: min(calc(100% - 40px), 420px);
+  padding: 0;
+  margin: clamp(24px, 8vh, 84px) auto;
+  gap: 16px;
 }
+.gate > .logo { align-self: flex-start; }
+.gate > .stack { padding: 24px 0; border-block: 1px solid var(--line); }
+.gate > :is(.haveInvitation, a.text) { align-self: flex-start; min-height: 44px; }
+.gate > .haveInvitation + a.text { margin-top: -16px; }
+.gate a.text { text-decoration: underline; text-underline-offset: .16em; }
+.unlockHelp summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.unlockHelp > :is(.text, p) { margin-block: 4px; }
+.unlockHelp .text { display: flex; min-height: 44px; width: fit-content; text-align: left; }
 .empty {
   display: grid;
   justify-items: center;
@@ -1613,6 +1618,9 @@ main:focus {
 }
 [aria-busy='true'] {
   cursor: progress;
+}
+button[data-progress][aria-busy='true'] {
+  opacity: 1;
 }
 .foot a {
   display: flex;
