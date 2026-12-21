@@ -2877,6 +2877,19 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .routeReview summary { font-weight: 630; }
 .routeReview > .stack { margin-top: 12px; }
 .routeReview .path { margin-block: 4px; }
+.previewRoutes {
+  display: grid;
+  background: var(--mint);
+  border-radius: 16px;
+  padding: 15px;
+  gap: 9px;
+}
+.previewRoutes h3 { font-size: 16px; }
+.previewRoutes h3:not(:first-child) {
+  margin-top: 5px;
+  padding-top: 13px;
+  border-top: 1px solid #c8dfd3;
+}
 /* Lists created by people in your network */
 .sharedTool { gap: 11px; overflow-wrap: anywhere; }
 .toolHeading h3 { margin: 0; font-size: 20px; }

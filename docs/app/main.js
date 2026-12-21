@@ -52,7 +52,7 @@ import {
   publicAuthor,
 } from './authors.js'
 import { network, networkCard, profile, report, cut } from './people.js'
-import { reviews } from './reviews.js'
+import { reviews, reportPreview } from './reviews.js'
 import { pathsReview } from './reach.js'
 import { linkUp, transfer } from './link.js'
 import { pendingMeetings, withdrawLink } from './pending.js'
@@ -114,6 +114,7 @@ const modalViews = {
   transfer,
   profile,
   reviews,
+  reportPreview,
   pathsReview,
   report,
   cut,
@@ -242,6 +243,7 @@ class App {
           'placeCall',
           'profile',
           'reviews',
+          'reportPreview',
           'pathsReview',
           'cut',
           'post',

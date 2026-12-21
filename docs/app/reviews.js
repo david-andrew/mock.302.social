@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { reportPaths } from '../protocol/review.js'
+import { reportOptions } from '../protocol/review.js'
 import {
   h,
   div,
@@ -186,12 +186,88 @@ export function reviews(a, m) {
 }
 
 function pathLabels(a, path) {
-  return div(
-    'path',
-    path.map((id, i) => [
-      i > 0 && icon('ChevronRight'),
-      i === 0 ? strong('You') : btn(a.s.person(id).name, viewProfile(a, id), 'text'),
-    ]),
+  const route = div('path')
+  let shown = 0
+  const draw = () => {
+    for (const id of path.slice(shown, shown + 8)) {
+      if (shown++ === 0) route.append(strong('You'))
+      else
+        route.append(
+          icon('ChevronRight'),
+          btn(h('bdi', null, a.s.person(id).name), viewProfile(a, id), 'text'),
+        )
+    }
+    if (shown < path.length)
+      route.append(
+        btn(
+          'Show next links (' + (path.length - shown) + ' left)',
+          (e) => {
+            e.currentTarget.remove()
+            draw()
+          },
+          'text',
+        ),
+      )
+  }
+  draw()
+  return route
+}
+const options = (a, candidates) =>
+  candidates.filter(({ id }) => !a.s.prefs.muted.has(id) && !a.v.reports.has(id))
+export function reportPreview(a, m) {
+  const { s, me, v } = a
+  const { id, reason, meet } = m
+  const { paths, candidates, after } = reportOptions(s.net, me, id, reason, { meet })
+  const list = options(a, candidates)
+  const i = list.findIndex((row) => row.id === meet)
+  const back = btn('Back to review', () => a.back(), 'text', 'ArrowLeft')
+  if (i < 0 || !after || !v.linked(id))
+    return stack(
+      title('Preview changed'),
+      note('This link would no longer add a separate path. Check the current reports.'),
+      back,
+    )
+  const name = s.person(meet).name
+  return stack(
+    title('Another way to check'),
+    fine(reason + ' reports about ' + s.person(id).name),
+    person(
+      a,
+      meet,
+      null,
+      v.distance(meet) + (list[i].reporter ? ' · Wrote a report' : ' · On a route to a reporter'),
+    ),
+    p(
+      'If you already know ',
+      strong(h('bdi', null, name)),
+      ', linking in person would give you another way to reach a reporter without going through ',
+      h('bdi', null, s.person(id).name),
+      '.',
+    ),
+    div(
+      'previewRoutes',
+      sub('Now · ' + plural(paths.length, 'separate path')),
+      paths.length
+        ? paths.map((path) => pathLabels(a, path))
+        : fine('Every route goes through the person under review.'),
+      sub('After linking · ' + plural(after.length, 'separate path')),
+      after.map((path) => pathLabels(a, path)),
+    ),
+    fine(
+      'This preview is private. Separate paths can’t prove a report is true or that people acted independently. Only link with people you’ve actually met and trust.',
+    ),
+    btn('View profile', viewProfile(a, meet), 'secondary', 'UserRound'),
+    list.length > 1 &&
+      btn(
+        'Another option · ' + (i + 1) + ' of ' + list.length,
+        () => {
+          m.meet = list[(i + 1) % list.length].id
+          a.renderModal()
+        },
+        'text',
+        'RefreshCw',
+      ),
+    back,
   )
 }
 export function reportReview(a, id) {
@@ -202,19 +278,12 @@ export function reportReview(a, id) {
   if (id !== me)
     for (const reason of new Set(records.filter((r) => r.author !== me).map((r) => r.reason))) {
       const group = records.filter((r) => r.reason === reason && r.author !== me)
-      const { paths, cut, more } = reportPaths(s.net, me, id, reason)
+      const { paths, cut, more, candidates } = reportOptions(s.net, me, id, reason)
       const summary = paths.length
         ? (more ? 'At least ' : '') + plural(paths.length, 'separate path')
         : 'All paths go through this person'
       const bridge = cut.length === 1 && group.length > 1 ? cut[0] : null
-      const candidate = group
-        .map((r) => r.author)
-        .find(
-          (k) =>
-            !s.net.edges.get(me)?.has(k) &&
-            k !== bridge &&
-            (!paths.some((path) => path.at(-1) === k) || paths.length === 1),
-        )
+      const candidate = options(a, candidates)[0]
       groups.push(
         h(
           'details',
@@ -232,10 +301,11 @@ export function reportReview(a, id) {
                 '. A shared connection can be entirely legitimate.',
               ),
             candidate &&
-              p(
-                'If you already know ',
-                btn(s.person(candidate).name, viewProfile(a, candidate), 'text'),
-                ', meeting in person gives you a direct way to check their account.',
+              btn(
+                'Preview a new link',
+                () => a.show('reportPreview', { id, reason, meet: candidate.id }),
+                'secondary compact',
+                'Network',
               ),
             fine('A path can’t prove that two people made their decisions independently.'),
           ),
