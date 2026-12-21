@@ -41,6 +41,60 @@ export function status(live, signal, render) {
   signal.addEventListener('abort', unsub, { once: true })
   render()
 }
+
+// A confirmed meeting and an open channel are separate things. In particular,
+// a connection to another one of my own devices says nothing about this person.
+export function afterMeeting(a, id, signal) {
+  const { s, live } = a
+  const members = [s.user, id]
+  if (s.demo || !s.canChat(members)) return null
+  const name = s.person(id).name
+  function open(kind, options) {
+    if (signal.aborted || !s.canChat(members)) return
+    a.dismiss()
+    a.show(kind, options)
+  }
+  const presence = h('p', { role: 'status' })
+  const setup = s.browser && !s.prefs.live && window.RTCPeerConnection && window.WebSocket
+  const message = btn(
+    'Message ' + name,
+    () => open('chat', { id }),
+    setup ? 'secondary' : 'primary',
+    'MessageCircle',
+  )
+  const group =
+    [...s.paths.keys()].some(
+      (other) => !members.includes(other) && s.canChat([...members, other]),
+    ) && btn('Start a group chat', () => open('newGroup', { members }), 'secondary', 'UsersRound')
+  const controls = stack(
+    presence,
+    setup && btn('Set up live sharing', () => a.show('live', { contact: id }), 'primary', 'Radio'),
+    message,
+    group,
+  )
+  if (!s.browser)
+    presence.textContent =
+      'You can message each other now. Your shared relay keeps messages for whoever comes back later.'
+  else if (!s.prefs.live)
+    presence.textContent = setup
+      ? 'To exchange messages directly, turn on live sharing on both screens. Otherwise, send an encrypted update through another app.'
+      : 'To deliver your messages, send an encrypted update through another app.'
+  else {
+    live.reach(id, true)
+    status(live, signal, () => {
+      controls.hidden = !s.canChat(members)
+      if (controls.hidden) return
+      const connected = live.connected(id).length > 0
+      const detail = connected
+        ? 'Connected to ' + name + '. Keep both screens open to exchange messages.'
+        : live.state === 'on' || live.state === 'starting'
+          ? 'Waiting for ' + name + '. Keep both screens open with live sharing on.'
+          : sharingLabel(live) + '. You can still send an encrypted update.'
+      if (presence.textContent !== detail) presence.textContent = detail
+    })
+  }
+  return controls
+}
 export function liveSettings(a, m, signal) {
   const { s, live } = a
   const panel = div('stack')
@@ -117,6 +171,7 @@ export function liveSettings(a, m, signal) {
   return stack(
     title('Live sharing'),
     panel,
+    m.contact && s.prefs.live && afterMeeting(a, m.contact, signal),
     s.prefs.live
       ? [
           p(
@@ -221,11 +276,11 @@ export function copyStatus(a, event, signal) {
   if (
     s.demo ||
     !s.browser ||
-    !s.prefs.live ||
     event.body.type !== 'mail' ||
     (event.grant ?? event.author) !== s.slot
   )
     return null
+  if (!s.prefs.live) return fine('Saved here · Send via another app or turn on live sharing.')
   const others = event.body.members.filter((id) => id !== s.user)
   const label = h('summary')
   const info = fine()

@@ -10,6 +10,7 @@ import { hostMeeting, joinMeeting } from '../protocol/rendezvous.js'
 import { freshNonce } from '../protocol/live.js'
 import { frames } from '../protocol/channel.js'
 import { service, stun } from './live.js'
+import { afterMeeting } from './live-view.js'
 import { comparison } from './compare.js'
 import { pendingButton, refreshAt } from './pending.js'
 import { qr, camera } from './qr.js'
@@ -451,15 +452,7 @@ class Meeting {
       return stack(
         title('You’re linked!'),
         note(strong('Both screens confirmed. '), 'You and ' + name + ' now have a direct link.'),
-        btn(
-          'Message ' + name,
-          () => {
-            this.a.dismiss()
-            this.a.show('chat', { id: this.target.slot })
-          },
-          'primary',
-          'MessageCircle',
-        ),
+        afterMeeting(this.a, this.target.slot, signal),
         btn('Done', () => this.a.dismiss(), 'secondary'),
       )
     const { mine, theirs } = this.gate

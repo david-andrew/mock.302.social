@@ -37,6 +37,7 @@ import { maxBundleBytes } from '../protocol/codec.js'
 import { linkStatus } from '../protocol/links.js'
 import { pendingButton, refreshAt } from './pending.js'
 import { linkChoice } from './encounter.js'
+import { afterMeeting } from './live-view.js'
 
 function choose(a, m, id) {
   const { s, me } = a
@@ -315,17 +316,17 @@ export function linkUp(a, m, signal) {
       ),
     )
     if (done) {
+      const next = !s.browser && afterMeeting(a, id, signal)
       content.append(
         note(
           'You and ' +
             peer.name +
-            ' both confirmed. ' +
-            (s.browser
-              ? 'Keep your code open until their screen also says “You’re linked!”'
-              : 'You can now talk and share updates.'),
+            ' both confirmed.' +
+            (s.browser ? ' Keep your code open until their screen also says “You’re linked!”' : ''),
         ),
-        btn('Done', () => a.dismiss(), 'primary', 'Check'),
       )
+      if (next) content.append(next)
+      content.append(btn('Done', () => a.dismiss(), next ? 'secondary' : 'primary', 'Check'))
     } else {
       const epoch = s.net.epoch(me, id)
       if (apart)
@@ -435,6 +436,11 @@ export function linkUp(a, m, signal) {
         ),
       )
     content.append(exchange(a, m, signal))
+    // Keep the signed return code above the next steps until both sides have it.
+    if (done) {
+      const next = afterMeeting(a, id, signal)
+      if (next) content.append(next)
+    }
   } else if (!done && (!id || !theirs)) content.append(relayCode(a, m, signal))
   if (!done)
     content.append(
