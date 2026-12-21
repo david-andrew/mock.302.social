@@ -483,20 +483,17 @@ class App {
       'nav',
       { 'aria-label': 'Your space' },
       nav.map(([name, symbol]) =>
-        btn(
-          name,
-          () => this.go(name),
-          this.page === name && !this.query ? 'active' : '',
-          symbol,
-          name === 'Messages' && count
+        btn(name, () => this.go(name), this.page === name && !this.query ? 'active' : '', symbol, {
+          'aria-current': this.page === name && !this.query ? 'page' : null,
+          ...(name === 'Messages' && count
             ? {
                 'aria-label': name,
                 'aria-description': unreadLabel(count),
                 'data-unread': count > 99 ? '99+' : count,
                 title: unreadLabel(count),
               }
-            : {},
-        ),
+            : {}),
+        }),
       ),
     )
     this.left.replaceChildren(
@@ -593,8 +590,17 @@ class App {
               : feed(this)
     this.main.replaceChildren(...notices, body)
     this.right.replaceChildren(
-      networkCard(this),
-      topics(this),
+      this.v.paths.size > 1
+        ? networkCard(this)
+        : div(
+            'startHelp',
+            h('h2', null, 'Getting started'),
+            link('guide.html#links', 'Link with a friend', ''),
+            link('guide.html#group', 'Set up a group chat', ''),
+            link('guide.html#safety', 'What people can see', ''),
+            link('guide.html#recovery', 'Protect your profile', ''),
+          ),
+      ...(this.v.guides.size ? [topics(this)] : []),
       div(
         'fine',
         link('guide.html', 'How it works', ''),

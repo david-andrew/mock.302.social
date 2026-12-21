@@ -184,7 +184,14 @@ export function feed(a) {
     { 'aria-label': 'Change order, ' + (a.latestFirst ? 'latest first' : 'oldest first') },
   )
   result.append(
-    div('feedHead', h('h1', null, heading), row(home && catchUpButton(a, a.waitingPosts), sort)),
+    div(
+      'feedHead',
+      h('h1', null, heading),
+      row(
+        home && (a.v.posts.length || a.waitingPosts) ? catchUpButton(a, a.waitingPosts) : null,
+        items.length > 1 && sort,
+      ),
+    ),
   )
   if (saved) {
     const drafts = writingButton(a)
@@ -339,13 +346,20 @@ export function feed(a) {
           : q
             ? 'Try a different topic, person or place.'
             : fresh
-              ? 'With a friend? Open 302.social on both phones and choose Link up. If you’re on your own, you can still read a writer’s public posts.'
+              ? s.canJoinInvitation
+                ? 'Open 302.social on both phones and choose Link up. If a friend sent you a group invitation, use it here before you post or link.'
+                : 'Open 302.social on both phones and choose Link up. On your own? You can still read a writer’s public posts.'
               : 'Follow someone from your network or find an outside writer.',
         !saved &&
           !q &&
           (fresh
             ? [
-                btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
+                div(
+                  'firstLinks',
+                  btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
+                  s.canJoinInvitation &&
+                    btn('I have an invitation', () => a.show('openInvitation'), 'secondary'),
+                ),
                 btn('Open a writer page', () => a.show('openWriter'), 'text', 'BookOpen'),
               ]
             : btn('Find people', () => a.go('My network', 'Discover'), 'primary', 'Search')),
@@ -883,6 +897,10 @@ export function compose(a, m) {
   }
   return stack(
     title(m.resuming ? 'Continue post' : 'New post'),
+    a.s.canJoinInvitation &&
+      fine(
+        'Joining a group? Use your invitation before you publish. You can save a private draft now.',
+      ),
     !m.resuming && writingButton(a, m.key),
     form(
       async (d, form) => {

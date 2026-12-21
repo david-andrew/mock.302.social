@@ -208,7 +208,7 @@ export function joinService(a, m, signal) {
       p('Check your profile and reopen the original invitation if needed.'),
       btn('Done', done, 'primary'),
     )
-  if (!s.browser || s.frozen || !s.primary || s.net.events.size !== 1) {
+  if (!s.canJoinInvitation) {
     return stack(
       title(s.restricted && s.base === origin ? 'You’re already here' : 'Keep this profile'),
       label,

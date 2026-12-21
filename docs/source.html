@@ -16,56 +16,46 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div id="app" class="reader">
-  <header>
-    <div class="wrap top">
-      <a class="logo" href="./" aria-label="302.social home">
-        <svg width="39" height="36" viewBox="0 0 42 38" fill="none" aria-hidden="true"><path d="M4 28V22Q4 10 16 10H36M27 2L36 10L27 18M14 19V22Q14 29 21 29H36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        302<span>.social</span>
-      </a>
-      <span class="motto">Redirecting the internet back to people.</span>
-      <div class="topActions"><a href="https://302.social/" class="secondary linkButton">Open app <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a></div>
-    </div>
-  </header>
-  <div class="wrap layout">
-    <aside class="left">
-      <nav aria-label="Reading">
-        <a href="./#read"><svg class="i" aria-hidden="true"><use href="art/icons.svg#House"></use></svg>Sample feed</a>
-        <a href="guide.html"><svg class="i" aria-hidden="true"><use href="art/icons.svg#UsersRound"></use></svg>How it works</a>
-        <a href="guide.html#safety"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ShieldCheck"></use></svg>Safety</a>
-        <a href="guide.html#about"><svg class="i" aria-hidden="true"><use href="art/icons.svg#CircleHelp"></use></svg>Why 302?</a>
-      </nav>
-      <div class="sample"><b><span class="dot"></span>Reading mode</b><p>Open the conversations and explore the guide. Everything here works without JavaScript.</p><a class="text" href="guide.html#reading">What needs JavaScript? <svg class="i" aria-hidden="true"><use href="art/icons.svg#ArrowUpRight"></use></svg></a></div>
-      <div class="foot">
-        <a href="protocol/protocol.md"><svg class="i" aria-hidden="true"><use href="art/icons.svg#FileText"></use></svg> Open protocol</a>
-        <a href="https://github.com/david-andrew/mock.302.social"><svg class="i" aria-hidden="true"><use href="art/icons.svg#ExternalLink"></use></svg> Source code</a>
-      </div>
-    </aside>
-    <main id="main" tabindex="-1">
-      <h1>Source &amp; licenses</h1>
-      <section class="panel prose">
-        <h2>Get the code</h2>
-        <p><a href="https://github.com/david-andrew/mock.302.social/archive/refs/heads/main.zip">Download the source as a ZIP</a> or <a href="https://github.com/david-andrew/mock.302.social">browse the repository</a>. See the <a href="https://github.com/david-andrew/mock.302.social/commits/main/">release history</a> for earlier versions.</p>
-        <p>The site runs from ordinary source files. Open the <a href="app/main.js">app entry point</a>, <a href="style.css">stylesheet</a> or <a href="https://302.social/sw.js">main site’s offline cache code</a>. To host a copy, serve the repository’s docs folder on your own HTTPS origin. Replace its custom domain and point the source links at your own fork.</p>
-        <p>Copyright © 2026 David Samson. The original app uses the <a href="AGPL-3.0-only.txt">GNU Affero General Public License, version 3 only</a>. It is provided without warranty to the extent permitted by law. A modified network service must offer its corresponding source to its users.</p>
-        <p>This license covers the software. You retain your own rights in the things you write or share.</p>
-      </section>
-      <section class="panel prose">
-        <h2>🖖 LLAP</h2>
-        <p>The <a href="protocol/protocol.md">protocol specification</a> and <a href="protocol/vectors.json">test data</a> are available under <a href="protocol/CC0-1.0.txt">CC0</a>. You can implement LLAP independently.</p>
-        <p>The <a href="https://github.com/david-andrew/llap">reference implementation</a> uses the <a href="protocol/MPL-2.0.txt">Mozilla Public License 2.0</a>. This site carries a <a href="protocol/revision.txt">pinned copy</a> of the browser modules.</p>
-      </section>
-      <section class="panel prose">
-        <h2>Credits</h2>
-        <p>The <a href="words/LICENSE.txt">BIP-0039 word lists</a> provide ten languages for in-person comparisons. See a <a href="protocol/comparison.json">worked example</a>. The private passphrase generator uses the Electronic Frontier Foundation’s unmodified <a href="https://www.eff.org/dice">Long Wordlist</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-        <p>Read the <a href="vendor/credits.txt">library and artwork credits</a>. QR scanning uses a native reader when available, with <a href="vendor/jsQR-license.txt">jsQR</a> as a fallback. <a href="vendor/qrcodegen.js">Project Nayuki</a> supplies the QR generator.</p>
-        <p>Typefaces are <a href="fonts/dm-sans-license.txt">DM Sans</a> and <a href="fonts/space-grotesk-license.txt">Space Grotesk</a>. The interface uses <a href="art/lucide-license.txt">Lucide icons</a>. People and posts in the sample are fictional.</p>
-      </section>
-    </main>
-    <aside class="right">
-      <section class="panel networkCard"><h3>Make your own</h3><p>Anyone can build a network on LLAP. Visit the guide to see how links work.</p><a class="text" href="guide.html">Read the guide ↗</a></section>
-    </aside>
-  </div>
+<div id="app" class="welcome manual">
+  <header><div class="welcomeTop">
+    <a class="logo" href="./" aria-label="302.social home">
+      <svg width="34" height="31" viewBox="0 0 42 38" fill="none" aria-hidden="true"><path d="M4 28V22Q4 10 16 10H36M27 2L36 10L27 18M14 19V22Q14 29 21 29H36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      302<span>.social</span>
+    </a>
+    <nav aria-label="Explore">
+      <a href="guide.html">Guide</a>
+      <a href="https://302.social/" class="openApp">Open app</a>
+    </nav>
+  </div></header>
+  <main id="main" tabindex="-1">
+    <h1>Source &amp; licenses</h1>
+    <section class="prose">
+      <h2>Get the code</h2>
+      <p><a href="https://github.com/david-andrew/mock.302.social/archive/refs/heads/main.zip">Download the source as a ZIP</a> or <a href="https://github.com/david-andrew/mock.302.social">browse the repository</a>. See the <a href="https://github.com/david-andrew/mock.302.social/commits/main/">release history</a> for earlier versions.</p>
+      <p>The site runs from ordinary source files. Open the <a href="app/main.js">app entry point</a>, <a href="style.css">stylesheet</a> or <a href="https://302.social/sw.js">main site’s offline cache code</a>. To host a copy, serve the repository’s docs folder on your own HTTPS origin. Replace its custom domain and point the source links at your own fork.</p>
+      <p>Copyright © 2026 David Samson. The original app uses the <a href="AGPL-3.0-only.txt">GNU Affero General Public License, version 3 only</a>. It is provided without warranty to the extent permitted by law. A modified network service must offer its corresponding source to its users.</p>
+      <p>This license covers the software. You retain your own rights in the things you write or share.</p>
+    </section>
+    <section class="prose">
+      <h2>🖖 LLAP</h2>
+      <p>The <a href="protocol/protocol.md">protocol specification</a> and <a href="protocol/vectors.json">test data</a> are available under <a href="protocol/CC0-1.0.txt">CC0</a>. You can implement LLAP independently.</p>
+      <p>The <a href="https://github.com/david-andrew/llap">reference implementation</a> uses the <a href="protocol/MPL-2.0.txt">Mozilla Public License 2.0</a>. This site carries a <a href="protocol/revision.txt">pinned copy</a> of the browser modules.</p>
+    </section>
+    <section class="prose">
+      <h2>Credits</h2>
+      <p>The <a href="words/LICENSE.txt">BIP-0039 word lists</a> provide ten languages for in-person comparisons. See a <a href="protocol/comparison.json">worked example</a>. The private passphrase generator uses the Electronic Frontier Foundation’s unmodified <a href="https://www.eff.org/dice">Long Wordlist</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+      <p>Read the <a href="vendor/credits.txt">library and artwork credits</a>. QR scanning uses a native reader when available, with <a href="vendor/jsQR-license.txt">jsQR</a> as a fallback. <a href="vendor/qrcodegen.js">Project Nayuki</a> supplies the QR generator.</p>
+      <p>Typefaces are <a href="fonts/dm-sans-license.txt">DM Sans</a> and <a href="fonts/space-grotesk-license.txt">Space Grotesk</a>. The interface uses <a href="art/lucide-license.txt">Lucide icons</a>. People and posts in the sample are fictional.</p>
+    </section>
+  </main>
+  <footer>
+    <a href="#main">Back to top</a>
+    <a href="guide.html#about">Why 302?</a>
+    <a href="./#read">Sample feed</a>
+    <a href="host.html">Host a group</a>
+    <a href="source.html">Source &amp; licenses</a>
+    <a href="protocol/protocol.md">LLAP protocol</a>
+  </footer>
 </div>
 </body>
 </html>

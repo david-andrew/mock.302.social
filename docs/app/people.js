@@ -49,17 +49,6 @@ function orbit(a) {
     [256, 35],
   ]
   const graphic = svg('svg', { viewBox: '0 0 280 155', 'aria-hidden': 'true' })
-  for (const r of [43, 75, 110, 145])
-    graphic.append(
-      svg('circle', {
-        cx: 140,
-        cy: 76,
-        r,
-        fill: 'none',
-        stroke: '#cde3da',
-        'stroke-dasharray': '3 4',
-      }),
-    )
   const out = div('orbit', graphic)
   for (const [i, k] of ids.entries()) {
     const [x, y] = pos[i]
@@ -268,11 +257,8 @@ export function network(a) {
       h('h1', null, 'My network'),
       btn('Link in person', () => a.show('link'), 'text', 'QrCode'),
     ),
-    div('mobile', networkCard(a)),
     tab === 'Network' && pendingButton(a, a.pageLifetime.signal, { main: true }),
-    tab === 'Network' && milestones(a, friends),
-    tab === 'Network' && pathButton(a),
-    tab === 'Network' && reviewLink(a, friends),
+    tab === 'Network' && (friends.length > 0 || v.pending.size > 0) && reviewLink(a, friends),
     div(
       'tabs peopleTabs',
       choices.map((t) =>
@@ -286,8 +272,11 @@ export function network(a) {
         ),
       ),
     ),
-    div('search networkSearch', icon('Search'), keyword),
+    (all.length > 0 || tab !== 'Network' || !!keyword.value) &&
+      div('search networkSearch', icon('Search'), keyword),
     list,
+    tab === 'Network' &&
+      all.length > 0 && [div('mobile', networkCard(a)), pathButton(a), milestones(a, friends)],
   )
 }
 function concerns(a, id) {

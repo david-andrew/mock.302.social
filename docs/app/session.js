@@ -119,17 +119,18 @@ export class Session {
   get restricted() {
     return !this.browser && this.prefs.transport.has('authorizedOrigin')
   }
+  get invitationProfile() {
+    if (!this.browser || this.demo || !this.primary || this.net.events.size !== 1 || this.frozen)
+      return
+    const profile = this.net.events.values().next().value
+    if (profile?.author === this.user && profile.body.type === 'profile') return profile
+  }
+  get canJoinInvitation() {
+    return !!this.invitationProfile
+  }
   get interruptedJoin() {
     const origin = this.prefs.transport.get('joining')
-    if (
-      this.browser &&
-      !this.frozen &&
-      !this.demo &&
-      this.primary &&
-      this.net.events.size === 1 &&
-      accessOrigin(origin)
-    )
-      return origin
+    if (this.canJoinInvitation && accessOrigin(origin)) return origin
   }
   get access() {
     if (!this.restricted || this.closed) return
@@ -404,16 +405,8 @@ export class Session {
     try {
       const plan = await this.serialize(async () => {
         await this.readDevice()
-        const profile = [...this.net.events.values()][0]
-        if (
-          !this.browser ||
-          this.demo ||
-          this.frozen ||
-          !this.primary ||
-          this.net.events.size !== 1 ||
-          profile?.author !== this.user ||
-          profile?.body.type !== 'profile'
-        )
+        const profile = this.invitationProfile
+        if (!profile)
           throw Error(
             'Use the original device with just your first profile. Keep any other history and check with the organizer.',
           )

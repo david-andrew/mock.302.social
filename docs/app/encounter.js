@@ -94,6 +94,13 @@ export function linkChoice(a, m, signal) {
   }
   return stack(
     title(guest ? 'Meet ' + guest.name + '?' : 'Link up in person'),
+    s.canJoinInvitation &&
+      !guest &&
+      div(
+        'joinFirst',
+        fine('If you have a group invitation, use it before making a link.'),
+        btn('I have an invitation', () => a.show('openInvitation'), 'text'),
+      ),
     guest
       ? [
           p(
