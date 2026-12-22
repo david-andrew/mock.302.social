@@ -17,7 +17,7 @@ import {
   errorText,
   strong,
 } from './dom.js'
-import { support } from './device-unlock.js'
+import { support } from './unlock-support.js'
 import { delays } from './session-lock.js'
 import {
   quickMethods,

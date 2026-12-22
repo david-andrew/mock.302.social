@@ -14,28 +14,6 @@ const noPrf = () => {
 }
 const digest = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 
-export async function support() {
-  if (
-    !globalThis.PublicKeyCredential ||
-    !navigator.credentials?.create ||
-    !navigator.credentials?.get
-  )
-    return { available: false }
-  const api = PublicKeyCredential
-  const check = async (fn) => {
-    try {
-      return await fn()
-    } catch {
-      return undefined
-    }
-  }
-  const [platform, capabilities] = await Promise.all([
-    check(() => api.isUserVerifyingPlatformAuthenticatorAvailable?.()),
-    check(() => api.getClientCapabilities?.()),
-  ])
-  return { available: true, platform, prf: capabilities?.['extension:prf'] }
-}
-
 // ES256 assertions use ASN.1 DER. Web Crypto verifies two fixed-width P-256
 // integers. Accept only the canonical short-form encoding for that curve.
 function es256(signature) {

@@ -3496,6 +3496,7 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 }
 .manual :is(summary, input, button, #builder, .end) { font-family: var(--ui); }
 .manual .end { margin-top: 1.6em; font-size: 1rem; }
+.manual #unlockResult { margin: .55em 0 1.35em; font: 1rem/1.5 var(--ui); }
 .manual:not(.hosting) summary {
   font-size: 1rem;
   font-weight: 620;
@@ -3534,7 +3535,7 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 }
 @media print {
   .manual { --measure: 100%; }
-  .manual .guideIndex, .manual footer { display: none; }
+  .manual .guideIndex, .manual #unlockCheck, .manual footer { display: none; }
 }
 /* A public guide that a volunteer can use before creating a profile. */
 .hostAside { margin: 20px 0 28px; }

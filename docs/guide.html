@@ -5,13 +5,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#f8f9f6">
   <meta name="description" content="Start a conversation, see who connects you, manage a group and look after your profile on 302.social.">
   <title>How it works · 302.social</title>
   <link rel="icon" href="art/icon.svg">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="app/guide-unlock.js"></script>
   <!-- HTTP 302 Found. A temporary redirect. We're still finding out whether we can make it stick. -->
 </head>
 <body>
@@ -372,6 +373,10 @@
       <p><b>Need older messages?</b> In <b>Settings → Devices</b>, choose <b>Send update</b> beside the other device. Choose whether to include older conversations. Open <b>Receive private update</b> on the other device. Send one back for changes in both directions.</p>
       <h3 id="unlock">Remember this device</h3>
       <p>On your own phone or computer, choose <b>Settings → Remember this device</b>. Next time you can use your screen lock or a separate security key. Anyone who can pass that check can open your profile here. Keep your passphrase and a separate backup.</p>
+      <div id="unlockCheck" hidden>
+        <button class="secondary" type="button" aria-controls="unlockResult">Check this browser</button>
+        <p id="unlockResult" role="status">See what this browser supports. No profile needed. This check stays here and won’t create a login.</p>
+      </div>
       <p>Choose when this tab should lock if you step away. Locking ends calls and clears unsaved changes. Use <b>Lock</b> before handing your device to someone else.</p>
       <p>Open <b>Settings → Devices → Sign-in methods</b> under a device to see how you can get in. Choose <b>Try it now</b> to test a saved method without signing out. You can change the lock time, add another way to unlock or remove one. This leaves the saved login in your password manager or on the key. You can delete it there too.</p>
       <p>Each browser has its own copy. Give it a name you’ll recognize under <b>Rename device</b>. Your devices can share that name in a private update. Other people see <b>Original device</b> or a number such as <b>Linked device 2</b>. The number stays the same even if you remove another device.</p>
@@ -379,7 +384,7 @@
       <details>
         <summary>What can my device check?</summary>
         <p>Your browser may call the saved login a passkey. It checks your screen lock or security key. Your face, fingerprint and PIN stay with the device. Some providers can copy the login across devices. For one that stays on a single device or key, choose <b>Only accept a login that can’t sync</b> during setup.</p>
-        <p>This tells you what the provider reports. A portable key can work on different computers. A website can’t tell who entered a PIN, identify your exact computer or check its disk encryption. Some browsers can sign in to websites but can’t unlock encrypted data. If setup fails, keep using your passphrase.</p>
+        <p>This tells you what the provider reports. A portable key can work on different computers. 302 can’t tell who entered a PIN, identify your exact computer or check its disk encryption. Some browsers can sign in to websites but can’t unlock encrypted data. If setup fails, keep using your passphrase.</p>
       </details>
       <h3 id="lock-help">Who can help if I lose a device?</h3>
       <p>On the device you want to protect, choose <b>Settings → Devices → Sign-in methods → Who can lock this device?</b> Pick someone you’ve linked with in person, then review and confirm. Anyone with a copy of the network can see who you chose and which device they can lock. They can use this permission once, even if you didn’t ask. You can withdraw it here. Ending the direct link also ends it.</p>
