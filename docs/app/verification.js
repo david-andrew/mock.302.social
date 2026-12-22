@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { quickMethods, unlockLabel } from './access-methods.js'
 import { receiveRequest } from '../protocol/approval.js'
 import { answerRequest } from '../protocol/membership.js'
 import { canSign } from '../protocol/devices.js'
@@ -82,12 +83,13 @@ async function start() {
       latest?.id !== v.id ||
       latest?.history?.iv !== v.history.iv ||
       latest.password.data !== v.password.data ||
+      latest.unlockRevision !== v.unlockRevision ||
       latest.passkey?.credential !== v.passkey?.credential
     )
       throw Error('Your profile was locked or changed. Start again on the other site.')
   }
-  async function review(password) {
-    const me = await unlock(v, password)
+  async function review(password, credential) {
+    const me = await unlock(v, password, credential)
     const { net, state } = await openDeviceSnapshot(me, v.history)
     await verifyHere()
     if (me.device) throw Error('Only the original device can share this proof.')
@@ -138,7 +140,14 @@ async function start() {
     recipient,
     p('Unlock your profile here to review the request. Nothing is sent until you approve.'),
     stack(
-      v.passkey && btn('Use a passkey', () => review(undefined), 'secondary', 'Fingerprint'),
+      quickMethods(v).map((item) =>
+        btn(
+          unlockLabel(item),
+          () => review(undefined, item.credential),
+          'secondary',
+          'Fingerprint',
+        ),
+      ),
       form(
         (d) => review(d.get('password')),
         label(

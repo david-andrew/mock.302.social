@@ -123,6 +123,8 @@ export const replace = (previous, next, pages) =>
       (prior.relay ?? '') !== (previous.relay ?? '') ||
       prior.history?.iv !== previous.history?.iv ||
       prior.password.data !== previous.password.data ||
+      prior.idleMinutes !== previous.idleMinutes ||
+      prior.unlockRevision !== previous.unlockRevision ||
       prior.passkey?.credential !== previous.passkey?.credential
     )
       throw Error('The profile changed in another tab. Refresh before saving again.')

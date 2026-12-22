@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { matches } from '../protocol/fields.js'
+import { delays } from './session-lock.js'
+
+// Preserve a previously enrolled credential as the first local method.
+export const quickMethods = (v) => (v?.passkey ? [v.passkey, ...(v.extraUnlocks ?? [])] : [])
+export const maxMethods = 5
+export const validLabel = (s) =>
+  typeof s === 'string' &&
+  s === s.trim() &&
+  s.length <= 36 &&
+  !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s)
+export function unlockLabel(item) {
+  if (item.label) return 'Unlock with ' + item.label
+  return item.binding?.attachment === 'cross-platform'
+    ? 'Unlock with your key'
+    : 'Unlock with this device'
+}
+export function addMethod(v, item, label) {
+  const methods = quickMethods(v)
+  if (methods.length >= maxMethods) throw Error('Remove one way to unlock before adding another.')
+  if (!validLabel(label) || methods.some((m) => unlockLabel(m) === unlockLabel({ ...item, label })))
+    throw Error('Choose a different short name for this way to unlock.')
+  if (methods.some((m) => m.credential === item.credential))
+    throw Error('This way to unlock is already saved here.')
+  if (label) item.label = label
+  if (!v.passkey) v.passkey = item
+  else v.extraUnlocks = [...methods.slice(1), item]
+}
+export function removeMethod(v, credential) {
+  const methods = quickMethods(v)
+  const keep = methods.filter((m) => m.credential !== credential)
+  if (keep.length === methods.length) throw Error('This way to unlock has already changed.')
+  delete v.passkey
+  delete v.extraUnlocks
+  if (keep.length) v.passkey = keep[0]
+  if (keep.length > 1) v.extraUnlocks = keep.slice(1)
+}
+
+// This allowlist is the only description sent in an encrypted device update.
+// It is advisory. Never copy authentication settings back from a summary.
+export function accessSummary(v) {
+  return {
+    revision: v.unlockRevision ?? 0,
+    minutes: v.idleMinutes ?? 0,
+    methods: quickMethods(v).map((item) => ({
+      label: item.label || '',
+      kind:
+        item.binding?.attachment === 'cross-platform'
+          ? 'external'
+          : item.binding?.attachment === 'platform'
+            ? 'built-in'
+            : 'other',
+      sync: item.binding?.eligible ?? null,
+    })),
+  }
+}
+export function validSummary(v) {
+  return matches(v, {
+    revision: (n) => Number.isSafeInteger(n) && n >= 0,
+    minutes: (n) => delays.has(n),
+    methods: (rows) =>
+      Array.isArray(rows) &&
+      rows.length <= maxMethods &&
+      rows.every((row) =>
+        matches(row, {
+          label: validLabel,
+          kind: (k) => ['external', 'built-in', 'other'].includes(k),
+          sync: (yes) => yes === null || typeof yes === 'boolean',
+        }),
+      ),
+  })
+}

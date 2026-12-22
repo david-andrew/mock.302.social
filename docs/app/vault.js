@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { quickMethods } from './access-methods.js'
+import { createUnlock, deviceKey } from './device-unlock.js'
 import { encode, decode, utf } from '../protocol/events.js'
 import { binary, id, matches, literal } from '../protocol/fields.js'
 import { maxBundleBytes, parseJson } from '../protocol/codec.js'
@@ -59,68 +61,24 @@ export async function protect(me, password) {
   const salt = encode(random(16))
   return { version: 1, id: me.id, password: await seal(me, await derive(password, salt), salt) }
 }
-async function deviceKey(credential, salt) {
-  const response = await navigator.credentials.get({
-    publicKey: {
-      challenge: random(32),
-      userVerification: 'required',
-      allowCredentials: [{ type: 'public-key', id: decode(credential) }],
-      extensions: {
-        prf: { eval: { first: decode(salt) } },
-      },
-    },
-  })
-  const result = response?.getClientExtensionResults()
-
-  if (!result?.prf?.results?.first)
-    throw Error('This passkey can’t unlock local data. Use your passphrase instead.')
-  return crypto.subtle.importKey('raw', result.prf.results.first, 'AES-GCM', false, [
-    'encrypt',
-    'decrypt',
-  ])
+export async function enablePasskey(me, name, options) {
+  const { item, key } = await createUnlock(name, options)
+  return { ...item, ...(await seal(me, key, item.salt)) }
 }
-export async function enablePasskey(me, name, v) {
-  if (!window.PublicKeyCredential) throw Error('This browser doesn’t support passkeys.')
-  const result = await navigator.credentials.create({
-    publicKey: {
-      challenge: random(32),
-      rp: { name: '302.social' },
-      user: {
-        id: decode(me.device ?? me.id),
-        name: name + ' · ' + (me.device ?? me.id).slice(0, 6),
-        displayName: name,
-      },
-      pubKeyCredParams: [
-        { alg: -7, type: 'public-key' },
-        { alg: -257, type: 'public-key' },
-      ],
-      authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' },
-      extensions: { prf: {} },
-    },
-  })
-  if (!result) throw Error('Passkey creation cancelled.')
-  const salt = encode(random(32)),
-    credential = encode(new Uint8Array(result.rawId))
-  const key = await deviceKey(credential, salt)
-  const next = { ...v, passkey: { ...(await seal(me, key, salt)), credential } }
-  return next
-}
-export async function unlock(v, password) {
+export async function unlock(v, password, credential = v?.passkey?.credential) {
   if (!v || v.version !== 1 || !id(v.id) || !validSeal(v.password))
     throw Error('Choose a 302.social backup file.')
-  const item = password === undefined ? v.passkey : v.password
+  const item =
+    password === undefined ? quickMethods(v).find((m) => m.credential === credential) : v.password
   if (!item) throw Error('Use your passphrase on this device.')
-  const key =
-    password === undefined
-      ? await deviceKey(v.passkey.credential, item.salt)
-      : await derive(password, item.salt)
+  const key = password === undefined ? await deviceKey(item) : await derive(password, item.salt)
   let raw
   try {
     raw = await unseal(item, key)
   } catch {
     throw Error(
       password === undefined
-        ? 'Couldn’t unlock this profile with that passkey. Try your passphrase.'
+        ? 'That method couldn’t unlock this profile. Try your passphrase.'
         : 'Couldn’t unlock this profile. Check your passphrase, including spaces, and try again.',
     )
   }

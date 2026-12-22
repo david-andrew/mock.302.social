@@ -56,6 +56,8 @@ import { example } from './demo.js'
 import { protect, unlock, backup, enablePasskey } from './vault.js'
 import { snapshot, SnapshotLimit } from './local.js'
 import { deviceSnapshot, openDeviceSnapshot, checkDeviceSpace } from './device-pages.js'
+import { accessSummary, addMethod, removeMethod, validLabel } from './access-methods.js'
+import { delays, watchIdle } from './session-lock.js'
 import { stored, create, replace } from './store.js'
 
 export function relayOrigin(address) {
@@ -327,6 +329,13 @@ export class Session {
     const latest = await stored()
     if (!latest || latest.id !== this.me.id)
       throw Error('This profile was removed on another tab. Reload this page.')
+    if (
+      latest.unlockRevision !== this.vault.unlockRevision ||
+      latest.password.data !== this.vault.password.data
+    ) {
+      this.lockHere()
+      throw Error('How you unlock this browser changed. Unlock it again.')
+    }
     if (!!latest.browser !== this.browser || (latest.relay ?? '') !== this.base) {
       this.offline = true
       this.stream?.close()
@@ -596,8 +605,18 @@ export class Session {
       }
     }, true)
   }
+  lockHere() {
+    this.close()
+    globalThis.document?.getElementById('app')?.replaceChildren()
+    globalThis.location?.reload()
+  }
+  scheduleLock() {
+    this.cancelIdle?.()
+    this.cancelIdle = watchIdle(this.vault.idleMinutes, () => this.lockHere())
+  }
   watch() {
     if (this.demo) return
+    this.scheduleLock()
     const channel = (this.channel = globalThis.BroadcastChannel
       ? new BroadcastChannel('302-device')
       : null)
@@ -670,6 +689,7 @@ export class Session {
   }
   close() {
     this.closed = true
+    this.cancelIdle?.()
     this.waking?.abort()
     this.stream?.close()
     this.serviceAccess?.close()
@@ -871,11 +891,56 @@ export class Session {
       backup(this.vault, file)
     })
   }
-  async usePasskey() {
+  async updateUnlock(
+    current,
+    { action, minutes, attachment, single, label = '', credential, signal },
+  ) {
     const prior = this.vault
-    const next = await enablePasskey(this.me, this.person(this.user).name, prior)
-    this.vault = await replace(prior, next)
-    this.notify()
+    if (
+      this.closed ||
+      this.demo ||
+      !prior ||
+      this.frozen ||
+      !current ||
+      !['enable', 'timer', 'remove'].includes(action) ||
+      !delays.has(minutes)
+    )
+      throw Error('Unlock your active profile and enter your current passphrase.')
+    if (!validLabel(label)) throw Error('Choose a short name for this way to unlock.')
+    const me = await unlock(prior, current)
+    if (me.signKey !== this.me.signKey || me.boxKey !== this.me.boxKey)
+      throw Error('The profile changed. Unlock it again.')
+    signal.throwIfAborted()
+    const next =
+      action === 'enable'
+        ? await enablePasskey(me, this.person(this.user).name, {
+            attachment,
+            single,
+            signal,
+          })
+        : null
+    // Never hold up incoming security updates during the platform prompt.
+    return this.serialize(async () => {
+      await this.readDevice()
+      signal.throwIfAborted()
+      const v = this.vault
+      if (
+        this.closed ||
+        this.frozen ||
+        v.password.data !== prior.password.data ||
+        v.unlockRevision !== prior.unlockRevision ||
+        v.passkey?.credential !== prior.passkey?.credential ||
+        v.idleMinutes !== prior.idleMinutes
+      )
+        throw Error('The device settings changed. Unlock this profile again.')
+      const updated = { ...v, idleMinutes: minutes, unlockRevision: (v.unlockRevision ?? 0) + 1 }
+      if (action === 'remove') removeMethod(updated, credential)
+      if (next) addMethod(updated, next, label)
+      this.vault = await replace(v, updated)
+      this.scheduleLock()
+      this.channel?.postMessage('lock')
+      this.notify()
+    }, true)
   }
   changePassphrase(current, next) {
     return this.serialize(async () => {
@@ -925,7 +990,15 @@ export class Session {
         )
           throw Error('The service changed. Review it before approving another device.')
       }
-      const content = await exportPrivate(this.net, this.me, this.prefs, target, history, service)
+      const content = await exportPrivate(
+        this.net,
+        this.me,
+        this.prefs,
+        target,
+        history,
+        service,
+        accessSummary(this.vault),
+      )
       return deviceFile(this.net, this.me, target, content, request)
     })
   }
@@ -945,7 +1018,13 @@ export class Session {
         throw Error('This update doesn’t match the connected device.')
       if (!this.browser && records.length)
         throw Error('Sync your public history through the same relay first.')
-      const { prefs, changes } = await importPrivate(next, this.me, this.prefs, applicationData)
+      const { prefs, changes } = await importPrivate(
+        next,
+        this.me,
+        this.prefs,
+        applicationData,
+        from,
+      )
       if (records.length || changes) await this.persist(next, prefs, { revealPosts: !expectedSlot })
       return { from, count: records.length + changes }
     })
@@ -1105,7 +1184,7 @@ export class Session {
     const s = new Session(me, { ...(await protect(me, password)), browser: !relay, relay })
     try {
       signal?.throwIfAborted()
-      const { prefs } = await importPrivate(net, me, s.prefs, applicationData)
+      const { prefs } = await importPrivate(net, me, s.prefs, applicationData, approval.from)
       if (relay) {
         signal?.throwIfAborted()
         if (restricted) {
@@ -1128,8 +1207,8 @@ export class Session {
       throw error
     }
   }
-  static async resume(v, password, restore = false) {
-    const me = await unlock(v, password)
+  static async resume(v, password, restore = false, credential) {
+    const me = await unlock(v, password, credential)
     const s = new Session(me, v)
     if (v.history) {
       const { net, state } = await openDeviceSnapshot(me, v.history)

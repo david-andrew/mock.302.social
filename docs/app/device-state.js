@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A private entry is addressed by field and key. A deletion has a version
 // too, so reopening an old update cannot bring a removed bookmark back.
+import { validSummary } from './access-methods.js'
 import { id, instant, matches, literal, string, isRecord } from '../protocol/fields.js'
 import { accessOrigin } from '../protocol/relay-access.js'
 import { maxBundleBytes, parseJson } from '../protocol/codec.js'
@@ -30,6 +31,7 @@ const maps = [
   'recovery',
   'backupCheck',
   'exchangeHints',
+  'unlockReports',
 ]
 export function personal(state = {}) {
   const prefs = { live: state.live === true }
@@ -158,7 +160,15 @@ export function openApprovalData(raw) {
     invalid()
   return { applicationData: JSON.stringify(data.preferences), service: Object.freeze(data.service) }
 }
-export async function exportPrivate(net, me, prefs, target, withHistory = true, service = null) {
+export async function exportPrivate(
+  net,
+  me,
+  prefs,
+  target,
+  withHistory = true,
+  service = null,
+  access = null,
+) {
   const keys = []
   if (withHistory) {
     for (const e of net.activeEvents()) {
@@ -179,7 +189,12 @@ export async function exportPrivate(net, me, prefs, target, withHistory = true, 
     : prefs.draftBranches.size
       ? '302.private/2'
       : '302.private/1'
-  const preferences = { format, entries: rows, keys }
+  const preferences = {
+    format: access ? '302.private/4' : format,
+    entries: rows,
+    keys,
+    ...(access ? { access } : {}),
+  }
   if (service === null) return JSON.stringify(preferences)
   if (!serviceShape(service)) invalid()
   return JSON.stringify({ format: '302.approval/1', service, preferences })
@@ -189,13 +204,17 @@ function invalid() {
   throw Error('The private data is incomplete or uses a newer format. Nothing was saved.')
 }
 const bounded = (rows) => Array.isArray(rows) && rows.length <= 100000
-export async function importPrivate(net, me, prefs, raw) {
+export async function importPrivate(net, me, prefs, raw, from) {
   const data = parseJson(raw, maxBundleBytes)
-  const v3 = data?.format === '302.private/3'
+  const v4 = data?.format === '302.private/4'
+  const v3 = v4 || data?.format === '302.private/3'
   const v2 = data?.format === '302.private/2'
   if (
     !matches(data, {
-      format: literal(v3 ? '302.private/3' : v2 ? '302.private/2' : '302.private/1'),
+      format: literal(
+        v4 ? '302.private/4' : v3 ? '302.private/3' : v2 ? '302.private/2' : '302.private/1',
+      ),
+      ...(v4 ? { access: validSummary } : {}),
       entries: bounded,
       keys: bounded,
     })
@@ -204,6 +223,16 @@ export async function importPrivate(net, me, prefs, raw) {
   const seen = new Set()
   const updated = personal(prefs)
   let changes = 0
+  // The verified envelope, never a claim inside the description, identifies
+  // the source. A report does not enroll, remove or authorize any method.
+  if (v4) {
+    if (!id(from) || from === slot(me) || !known(net, me.id, from)) invalid()
+    const previous = prefs.unlockReports.get(from)
+    if (!previous || previous.revision < data.access.revision) {
+      updated.unlockReports.set(from, { ...data.access, received: Date.now() })
+      changes++
+    }
+  }
   for (const row of data.entries) {
     if (
       !Array.isArray(row) ||

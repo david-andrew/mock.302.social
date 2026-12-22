@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { quickMethods, unlockLabel } from './access-methods.js'
 import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
@@ -145,7 +146,7 @@ export function gate(v, open, restore = false) {
   pass.addEventListener('input', () => {
     problem.hidden = true
   })
-  const unlock = async (password) => {
+  const unlock = async (password, credential) => {
     if (content.hasAttribute('aria-busy')) return
     content.setAttribute('aria-busy', 'true')
     problem.hidden = true
@@ -155,8 +156,19 @@ export function gate(v, open, restore = false) {
       const latest = restore ? v : await stored()
       if (!latest || latest.id !== v.id)
         throw Error('The saved profile changed. Reload this page before unlocking.')
-      const session = await Session.resume(latest, password, restore)
+      const session = await Session.resume(latest, password, restore, credential)
       if (!content.isConnected) return session.close()
+      if (!restore) {
+        const current = await stored()
+        if (
+          current?.id !== latest.id ||
+          current.password.data !== latest.password.data ||
+          current.unlockRevision !== latest.unlockRevision
+        ) {
+          session.close()
+          throw Error('Sign-in methods changed in another tab. Reload this page to continue.')
+        }
+      }
       open(session)
     } catch (e) {
       problem.textContent = errorText(e)
@@ -172,9 +184,20 @@ export function gate(v, open, restore = false) {
           'Restoring replaces a device. Keep only one active copy of that backup. For a second device, use Link this device instead. Exchange recent updates before posting.',
         )
       : p('Unlock the profile saved in this browser.'),
-    v.passkey &&
+    !restore &&
+      quickMethods(v).map((item, i) =>
+        btn(
+          unlockLabel(item),
+          () => unlock(undefined, item.credential),
+          i ? 'secondary' : 'primary',
+          'Fingerprint',
+        ),
+      ),
+    !v.passkey &&
       !restore &&
-      btn('Use a passkey', () => unlock(undefined), 'primary', 'Fingerprint'),
+      fine(
+        'Want to use your screen lock next time? After unlocking, choose Settings → Remember this device.',
+      ),
     form(
       (d) => unlock(d.get('password')),
       passphraseField('Passphrase', pass),
@@ -360,18 +383,13 @@ export function settings(a) {
       btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
       !s.demo && btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
       !s.demo &&
-        (s.vault.passkey
-          ? note('Passkey unlock is set up.')
-          : btn(
-              'Set up passkey',
-              async () => {
-                await s.usePasskey()
-                toast('Passkey ready on this device. Keep your backup too.')
-              },
-              '',
-              'Fingerprint',
-            )),
-      link('guide.html#safety', 'Privacy, device loss and passkeys'),
+        btn(
+          s.vault.passkey ? 'Unlock on this device' : 'Remember this device',
+          () => a.show('unlockSettings'),
+          '',
+          'Fingerprint',
+        ),
+      link('guide.html#safety', 'Privacy and device loss'),
     ),
     settingsGroup(
       'Explore',
@@ -423,7 +441,7 @@ export function changePassphrase(a, m) {
   return stack(
     title('Change passphrase'),
     p(
-      'This changes how you unlock this browser and locks your other open tabs. Your profile, passkey and history stay the same.',
+      'This changes how you unlock this browser and locks your other open tabs. Your profile, quick unlock and history stay the same.',
     ),
     form(
       async (d) => {

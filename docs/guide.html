@@ -72,6 +72,7 @@
         <div>
           <h3>Your devices</h3>
           <a href="#devices">Use two devices</a>
+          <a href="#unlock">Remember this device</a>
           <a href="#storage">Check storage</a>
           <a href="#recovery">Lost device or forgotten passphrase</a>
           <a href="#offline">Get ready to go offline</a>
@@ -343,6 +344,16 @@
       <p>Only add a device you control. It can write and send messages as you. To meet a friend, use <b>Link up</b>. Keep your original device for profile changes, blocks, removing links and managing devices.</p>
       <p>Direct transfer works best on shared Wi-Fi. Sloppy’s meeting service sees network addresses and room activity. On separate networks you can allow Google STUN on both screens. It sees your network addresses too. Only the one-time approval travels between devices. Live sharing stays off unless you choose it separately.</p>
       <p>Open <b>Settings → Devices</b> to send an encrypted update to another device on your profile. Send one back to bring changes both ways. Include older conversations if you want them there. For public activity, you can also use the ordinary exchange with friends. Share the change with them so they know where to send messages.</p>
+      <h3 id="unlock">Remember this device</h3>
+      <p>On your own phone or computer, choose <b>Settings → Remember this device</b>. Next time you can use your screen lock or a separate security key. Anyone who can pass that check can open your profile here. Keep your passphrase and a separate backup.</p>
+      <p>Choose when this tab should lock if you step away. Locking ends calls and clears unsaved changes. Use <b>Lock</b> before handing your device to someone else.</p>
+      <p>Open <b>Settings → Devices → Sign-in methods</b> under a device to see how you can get in. On this device you can change the lock time, add another way to unlock or remove one. This leaves the saved login in your password manager or on the key. You can delete it there too.</p>
+      <p>Each browser has its own copy. A different device shows the last list it sent in a private update. Send a fresh update to check for changes. To stop a linked device from getting new messages, <a href="#recovery">remove that device</a> on the original.</p>
+      <details>
+        <summary>What can my device check?</summary>
+        <p>Your browser may call the saved login a passkey. It checks your screen lock or security key. Your face, fingerprint and PIN stay with the device. Some providers can copy the login across devices. For one that stays on a single device or key, choose <b>Only accept a login that can’t sync</b> during setup.</p>
+        <p>This tells you what the provider reports. A portable key can work on different computers. A website can’t tell who entered a PIN, identify your exact computer or check its disk encryption. Some browsers can sign in to websites but can’t unlock encrypted data. If setup fails, keep using your passphrase.</p>
+      </details>
       <h3 id="storage">How much can I keep?</h3>
       <p>An invitation-only service can show the space left for <b>everyone using that service</b> in Settings → Storage and backups. The counts come from the last update. At 80% the app asks you to contact the organizer. Leaving the service has no effect on existing records.</p>
       <p><b>Settings → Storage and backups</b> shows how close your device is to two pilot limits. A profile holds 24 MiB before encryption. A complete exchange carries up to 25,000 signed records and 24 MiB including the wrapper. At 80% the app shows a reminder. Keep a current backup. Removing a post adds a record. It cannot shorten the signed history.</p>
@@ -351,7 +362,7 @@
       <p>If a shared relay is low on space, keep your draft and contact the operator. It may have room left for a block, removal or device revocation. Check that the change reached the relay. An interrupted save can leave you with older links. If this browser can’t save new data, messages and calls pause. Keep a backup, free space on your device and choose <b>Try again</b>.</p>
       <h3 id="recovery">Lost device or forgotten passphrase</h3>
       <p><b>Can’t open local storage?</b> Keep your site data. Allow storage for 302.social and choose <b>Try again</b> in the same tab, especially if you opened an invitation. If the history or profile keys won’t open, keep your backup and try again after updating your browser. Clearing site data can erase your only copy.</p>
-      <p><b>Can’t unlock?</b> Each device has its own passphrase. Use <b>Show</b> to check what you typed somewhere private, or look in your password manager. If you set up a passkey here, try it. Keep the saved profile in place while you check your other devices and backups. Nobody at 302.social can reset your passphrase.</p>
+      <p><b>Can’t unlock?</b> Each device has its own passphrase. Use <b>Show</b> to check what you typed somewhere private, or look in your password manager. If you set up quick unlock here, try your screen lock or security key. Keep the saved profile in place while you check your other devices and backups. Nobody at 302.social can reset your passphrase.</p>
       <p><b>Lost a linked device?</b> On your original device, open <b>Settings → Devices → Lost a device?</b> and remove it. Your group service shares that change. If you exchange updates yourself, send it to your contacts. People stop sending messages to the lost device once they get the update. This can’t erase earlier messages.</p>
       <p><b>A friend lost their original device?</b> Check with them another way. Open their profile and choose <b>Receiving devices → They lost a device</b> to preview blocking the old profile. If they create a new one, meet again in person. You can do this later from <b>My network → Blocked → Meet again</b>. Their old conversations and connections stay separate.</p>
       <p>Before you need a backup, try <b>Settings → Back up profile → Check a backup file</b>. Open the file with its passphrase to check its signed history against this browser. Your current copy stays in place. Download a new backup after important changes.</p>
@@ -359,7 +370,7 @@
       <p>Each contact can only supply changes they received. Try more than one if you’re unsure. Choose <b>Resume using this profile</b> only if you recognize your latest changes and the old copy is out of use. Otherwise stay read-only. Live sharing stays off until you enable it again.</p>
       <p>Use a password manager to generate and save a unique random password of at least 16 characters. Prefer words? Choose <b>Generate words</b> for a private passphrase made on your device. The default is six words. You can choose five to eight. Save the entire phrase in order, spaces included. If you use Copy, remember that other applications or your clipboard history may retain it.</p>
       <p><b>Keep your passphrase private.</b> Only the comparison words in Link up are for reading aloud. Never use them to unlock a profile.</p>
-      <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. A face, fingerprint or PIN may unlock a passkey on your device. 302.social never receives your biometric data. A passkey alone cannot replace a missing backup.</p>
+      <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. Quick unlock alone cannot replace a missing backup.</p>
       <p>A backup replaces a device. Don’t run two copies of one backup. They can sign conflicting updates and freeze your access. If the original device is compromised or unrecoverable, make a new profile and ask friends to remove the old one and link up again. Restoring a backup cannot disable a stolen copy.</p>
     </section>
     <section class="prose" id="offline">

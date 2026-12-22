@@ -2791,6 +2791,8 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
 .deviceItem svg { color: var(--green); flex: 0 0 auto; }
 .deviceItem .danger svg { color: var(--rust); }
 .deviceItem small { display: block; margin-top: 2px; }
+.unlockMethod { display: grid; gap: 4px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
+.unlockMethod small { line-height: 1.45; }
 .deviceItem .row:empty, .deviceScanner:empty { display: none; }
 .deviceScanner > button { width: 100%; }
 .deviceInput .localSetup form, .exchange textarea { margin-top: 12px; }

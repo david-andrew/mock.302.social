@@ -4,6 +4,10 @@ import { devicesFor, maxDevices } from '../protocol/devices.js'
 import { receiveApproval, sendApproval } from '../protocol/device-return.js'
 import { service, stun } from './live.js'
 import { Session } from './session.js'
+import { methodSummary } from './unlock-settings.js'
+import { accessSummary } from './access-methods.js'
+import { delays } from './session-lock.js'
+import { lockAll } from './store.js'
 import { openApprovalData } from './device-state.js'
 import { comparison } from './compare.js'
 import { shareTextFile } from './carrier.js'
@@ -367,7 +371,6 @@ function oneDevice(a, d) {
                 : d.state === 'revoked'
                   ? 'Removed'
                   : 'Added ' + new Date(d.since).toLocaleDateString()),
-            slot.slice(0, 8),
           ]
             .filter(Boolean)
             .join(' · '),
@@ -376,6 +379,14 @@ function oneDevice(a, d) {
     ),
     div(
       'row wrapRow',
+      live &&
+        btn(
+          'Sign-in methods',
+          () => a.show('deviceAccess', { slot }),
+          'secondary compact',
+          'KeyRound',
+          { 'aria-description': deviceName(s, slot) },
+        ),
       live &&
         here &&
         !s.frozen &&
@@ -393,6 +404,89 @@ function oneDevice(a, d) {
         d.state !== 'revoked' &&
         btn('Remove', () => a.show('removeDevice', { slot }), 'text danger', 'Trash2'),
     ),
+  )
+}
+export function deviceAccess(a, m) {
+  const { s } = a
+  const here = m.slot === s.slot
+  const original = m.slot === s.user
+  const device = s.net.devices.get(m.slot)
+  if (!original && (device?.owner !== s.user || device.state !== 'active'))
+    return stack(title('Device removed'), p('This device no longer has access.'))
+  const report = here ? accessSummary(s.vault) : s.prefs.unlockReports.get(m.slot)
+  const name = deviceName(s, m.slot)
+  return stack(
+    title(name),
+    fine((here ? 'This device · ' : '') + (original ? 'Manages access' : 'Linked device')),
+    !here &&
+      (report
+        ? note(
+            'Last reported in an encrypted update received ' +
+              new Date(report.received).toLocaleString() +
+              '. Settings may have changed.',
+          )
+        : note(
+            'No sign-in update from this device yet. On that device, choose Settings → Devices → Send update.',
+          )),
+    div(
+      'unlockMethod',
+      strong('Passphrase'),
+      fine('Each device has its own passphrase. A backup can restore a copy of this device.'),
+      here && !s.frozen && btn('Change passphrase', () => a.show('changePassphrase'), 'text'),
+    ),
+    report?.methods.map(methodSummary),
+    report && !report.methods.length && fine('No quick unlock methods set up.'),
+    report && fine('Automatic lock · ' + delays.get(report.minutes)),
+    here &&
+      !s.frozen &&
+      btn(
+        s.vault.passkey ? 'Manage quick unlock' : 'Remember this device',
+        () => a.show('unlockSettings'),
+        'secondary',
+        'Fingerprint',
+      ),
+    here &&
+      !s.frozen &&
+      btn('Change automatic lock', () => a.show('unlockSettings', { timer: true }), 'text', 'Lock'),
+    here && btn('Lock this device', lockAll, 'text', 'Lock'),
+    !here &&
+      !s.frozen &&
+      btn('Receive private update', () => a.show('receiveDevice'), 'text', 'FileUp'),
+    !s.frozen &&
+      h(
+        'details',
+        { class: 'localSetup' },
+        h('summary', null, 'Rename device'),
+        form(
+          async (d) => {
+            const label = d.get('deviceLabel').trim()
+            if (!label || invalidLabel(label) || label.length > 48)
+              throw Error('Choose a short name for this device.')
+            await s.changePreferences((p) => p.labels.set(m.slot, label))
+            if (a.modal === m) a.back()
+          },
+          label(
+            'Private device name',
+            input('deviceLabel', 'For example, home laptop', {
+              value: s.prefs.labels.get(m.slot) || '',
+              required: true,
+              maxlength: 48,
+            }),
+          ),
+          submit('Save name', 'Check'),
+        ),
+      ),
+    !here &&
+      s.primary &&
+      !s.frozen &&
+      btn(
+        'Remove this device',
+        () => a.show('removeDevice', { slot: m.slot }),
+        'text danger',
+        'Trash2',
+      ),
+    !here && !s.primary && fine('Use the original device to remove a linked device.'),
+    fine('Device reference · ' + m.slot.slice(0, 8)),
   )
 }
 export function devices(a) {
@@ -430,7 +524,7 @@ export function devices(a) {
         ),
         btn('Receive private update', () => a.show('receiveDevice'), 'secondary', 'FileUp'),
         fine(
-          'Private updates carry bookmarks, follows, mutes, hidden posts, unfinished posts, replies and messages, reading progress, languages and public history. Each device keeps its own network settings.',
+          'Private updates include the names of sign-in methods and the lock time. Passphrases and unlock keys stay on each device. Updates also carry bookmarks, follows, mutes, hidden posts, drafts, reading progress, languages and public history.',
         ),
       ],
     removed.length > 0 &&

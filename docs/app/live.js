@@ -148,7 +148,7 @@ class Peer {
       this.tip = this.s.net.tip
     }
     if (this.privateSync) {
-      const snapshot = privateStamp(this.s.prefs)
+      const snapshot = (this.s.vault?.unlockRevision ?? 0) + '/' + privateStamp(this.s.prefs)
       if (snapshot !== this.versions) {
         this.versions = snapshot
         clearTimeout(this.timer)

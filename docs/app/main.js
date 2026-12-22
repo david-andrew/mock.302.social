@@ -18,6 +18,7 @@ import {
   toast,
   errorText,
 } from './dom.js'
+import { unlockSettings } from './unlock-settings.js'
 import { Session } from './session.js'
 import { chatAlerts, stopFilteredAlerts } from './alerts.js'
 import { activeThreads, unreadThreads, unreadLabel } from './conversations.js'
@@ -85,7 +86,14 @@ import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from '
 import { inbox, chat, newGroup, letterView, reviewDrafts } from './talk.js'
 import { attachment, photoViewer } from './attachments.js'
 import { findInChat } from './chat-find.js'
-import { devices, addDevice, sendDevice, receiveDevice, removeDevice } from './devices.js'
+import {
+  devices,
+  deviceAccess,
+  addDevice,
+  sendDevice,
+  receiveDevice,
+  removeDevice,
+} from './devices.js'
 import { audience, deviceWords, lostDevice, replacement } from './audience.js'
 import { readInvitation } from '../protocol/encounter.js'
 import { offline, prepareOffline } from './offline.js'
@@ -100,6 +108,7 @@ const nav = [
 ]
 const root = document.getElementById('app')
 const modalViews = {
+  unlockSettings,
   delivery,
   inboxFile,
   recovery,
@@ -116,6 +125,7 @@ const modalViews = {
   start,
   settings,
   devices,
+  deviceAccess,
   audience,
   deviceWords,
   lostDevice,
