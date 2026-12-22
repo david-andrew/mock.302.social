@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { enableLive } from './live.js'
+import { enableLive, endpoints } from './live.js'
 import { deviceName } from './device-names.js'
+import { syncEnabled, enableDeviceSync, hasOtherDevice } from './device-sync.js'
 import {
   h,
   btn,
@@ -20,7 +21,15 @@ import {
   strong,
 } from './dom.js'
 
+export function syncLabel(live) {
+  if (live.connected(live.s.user).some((p) => p.privateSync)) return 'My devices connected'
+  if (live.state === 'on') return 'Waiting for my other device'
+  if (live.state === 'starting') return 'Connecting my devices…'
+  if (live.state === 'tab') return 'Sync in another tab'
+  return 'Device sync paused'
+}
 export function sharingLabel(live) {
+  if (!live.s.prefs.live) return 'Live sharing off'
   const count = [...live.peers.values()].filter((p) => p.hello).length
   return (
     {
@@ -95,6 +104,139 @@ export function afterMeeting(a, id, signal) {
   }
   return controls
 }
+const useIce = (checked) =>
+  check('ice', 'Let Google help connect across networks. It will see my network address.', {
+    checked,
+  })
+
+export function deviceSync(a, m, signal) {
+  const { s, live } = a
+  const active = syncEnabled(s.prefs)
+  const panel = h('div', { class: 'notice syncDevices', role: 'status' })
+  const nextStep = p()
+  const change = async (on, ice) => {
+    await enableDeviceSync(s, on, ice)
+    if (on && active) live.retryDevices()
+    if (a.modal === m) a.renderModal()
+  }
+  if (s.demo || s.frozen)
+    return stack(title('Sync my devices'), p('Open an active profile to sync your devices.'))
+  if (!hasOtherDevice(s)) {
+    if (active)
+      return stack(
+        title('Sync my devices'),
+        p('There are no other active devices. Sync can resume if you add another one.'),
+        btn('Turn off device sync', () => change(false), 'secondary', 'CircleStop'),
+      )
+    return stack(title('Sync my devices'), p('Link another device first.'))
+  }
+  if (active)
+    status(live, signal, () => {
+      const peers = live.connected(s.user)
+      const labels = peers.map((peer) => {
+        const name = deviceName(s, peer.slot)
+        if (!peer.sameMode)
+          return fine(
+            name + ' · Use the same sharing setup on both devices or send a private update.',
+          )
+        if (!peer.privateSync) return fine(name + ' · Turn on device sync there too.')
+        return fine(name + (peer.receivedPrivate ? ' · Private update received' : ' · Connected'))
+      })
+      nextStep.textContent = peers.some((peer) => peer.privateSync)
+        ? 'Keep both screens open and unlocked to exchange changes.'
+        : 'On your other device, open Settings → Devices → Sync my devices. Turn it on there too and keep both screens open.'
+      panel.replaceChildren(
+        strong(
+          {
+            on: labels.length ? 'Device sync is on' : 'Waiting for your other device',
+            starting: 'Looking for your devices…',
+            offline: 'Sync is paused while offline',
+            tab: 'Device sync is open in another tab',
+            busy: 'The connection service is busy',
+            taken: 'This device is already connected elsewhere',
+          }[live.state] || 'Couldn’t connect. Try again or send a private update.',
+        ),
+        ...labels,
+      )
+    })
+  const about = stack(
+    p(
+      'Your devices exchange drafts, saved posts, preferences and a list of sign-in methods. Your passphrases and unlock keys stay on each device.',
+    ),
+    fine(
+      s.browser
+        ? 'Updates also carry public history and encrypted messages. To include older conversations, use Send update.'
+        : 'Your shared service still handles posts and messages. Use the same service on both devices.',
+    ),
+    fine(
+      'Sloppy’s connection service sees your network address and when you connect. It doesn’t receive the contents.',
+    ),
+  )
+  const fallback = h(
+    'details',
+    { class: 'localSetup syncFallback' },
+    h('summary', null, 'Can’t connect?'),
+    stack(
+      p(
+        'Check that both devices are unlocked and have device sync on. Try the same Wi-Fi. If either device uses a shared service, both need the same one.',
+      ),
+      !s.prefs.live &&
+        form(
+          (d) => change(true, d.has('ice')),
+          useIce(s.prefs.transport.get('ice') === true),
+          submit('Save and retry', 'RefreshCw', 'secondary', 'Saving…'),
+        ),
+      strong('Send an encrypted update instead'),
+      fine(
+        'Choose the other device here. On that device, choose Receive private update to scan the code or open the file.',
+      ),
+      endpoints(s, s.user).map((slot) =>
+        btn(
+          'Send to ' + deviceName(s, slot),
+          () => a.show('sendDevice', { slot }),
+          'secondary',
+          'Send',
+        ),
+      ),
+      btn('Receive private update', () => a.show('receiveDevice'), 'secondary', 'FileUp'),
+    ),
+  )
+  return stack(
+    title('Sync my devices'),
+    active && panel,
+    active
+      ? nextStep
+      : p(
+          'Keep your devices up to date while both are open and unlocked. Turn this on separately on each one.',
+        ),
+    !s.prefs.live &&
+      fine(
+        'Live sharing with other people and calls stay off. Your other devices keep their own sharing settings.',
+      ),
+    active
+      ? h('details', { class: 'localSetup' }, h('summary', null, 'What gets shared?'), about)
+      : about,
+    active
+      ? [
+          btn('Check now', () => live.retryDevices(), 'secondary', 'RefreshCw'),
+          fallback,
+          btn('Turn off device sync', () => change(false), 'text danger', 'CircleStop'),
+          s.prefs.live && fine('Live sharing can still exchange public updates.'),
+        ]
+      : [
+          form(
+            (d) => change(true, d.has('ice')),
+            s.prefs.live
+              ? fine('Uses your current live sharing connection settings.')
+              : useIce(s.prefs.transport.get('ice') ?? false),
+            submit('Turn on device sync', 'RefreshCw', 'primary', 'Turning on…'),
+          ),
+        ],
+    btn('Done', () => a.back(), 'text'),
+    link('guide.html#device-sync', 'How device sync works'),
+  )
+}
+
 export function liveSettings(a, m, signal) {
   const { s, live } = a
   const panel = div('stack')
@@ -102,7 +244,7 @@ export function liveSettings(a, m, signal) {
   status(live, signal, () => {
     const names = []
     for (const item of live.peers.values()) {
-      if (!item.hello || !item.valid()) continue
+      if (!s.prefs.live || !item.hello || !item.valid()) continue
       names.push(item.same ? deviceName(s, item.slot) : s.person(item.peer.owner).name)
     }
     panel.replaceChildren(
@@ -198,9 +340,10 @@ export function liveSettings(a, m, signal) {
             s.browser && btn('Exchange updates', () => a.show('transfer'), 'text', 'FileUp'),
           ),
           note(
-            settings.get('devices')
+            syncEnabled(s.prefs)
               ? 'Private sync with your devices is on.'
               : 'Private sync with your devices is off.',
+            hasOtherDevice(s) && btn('Sync my devices', () => a.show('deviceSync'), 'text'),
           ),
           label('Who can call this device?', calls),
           saves,
@@ -213,7 +356,7 @@ export function liveSettings(a, m, signal) {
             'secondary danger',
             'CircleStop',
           ),
-          fine('Turn it off and on again to change your choices.'),
+          settings.get('deviceSync') && fine('Turning off live sharing leaves device sync on.'),
         ]
       : [
           p(
@@ -244,14 +387,10 @@ export function liveSettings(a, m, signal) {
             saves,
             check(
               'devices',
-              'Also sync saved posts, follows, drafts and preferences privately with my other linked devices.',
-              { checked: settings.get('devices') ?? false },
+              'Sync saved posts, drafts, preferences and a list of sign-in methods privately with my linked devices. Device sync stays on until I turn it off in Devices.',
+              { checked: syncEnabled(s.prefs) },
             ),
-            check(
-              'ice',
-              'Use Google’s STUN service to help connect across networks. It sees my network address.',
-              { checked: settings.get('ice') ?? true },
-            ),
+            useIce(settings.get('ice') ?? true),
             check('accept', 'I understand what will be shared while this profile is open.', {
               required: true,
             }),
@@ -333,7 +472,9 @@ export function conversationStatus(a, m, signal) {
       'chatPresence',
       fine(
         s.browser
-          ? 'New messages stay here until you share them.'
+          ? syncEnabled(s.prefs)
+            ? 'Your devices can sync. Exchange updates to reach other people.'
+            : 'New messages stay here until you share them.'
           : 'Messages use your shared service.',
       ),
       btn('Live sharing', () => a.show('live'), 'text', 'Radio'),

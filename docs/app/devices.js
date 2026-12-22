@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { deviceName, publicDeviceName, distinctName } from './device-names.js'
+import { syncEnabled, hasOtherDevice } from './device-sync.js'
 import { startPairing, inspectDevice, inspectApproval, maxDeviceFile } from '../protocol/pairing.js'
 import { devicesFor, maxDevices } from '../protocol/devices.js'
 import { lockStatus } from '../protocol/locks.js'
@@ -121,7 +122,7 @@ function receive(signal, what, apply, { scan = false, limit = maxDeviceFile } = 
 }
 function compareStep(m, signal, print, button) {
   const ok = check(
-    'matches',
+    'wordsMatch',
     'I compared all eight words or all five code groups on my two screens. They match.',
     { required: true },
   )
@@ -320,7 +321,7 @@ export function enrollment(a, m, newPassphrase) {
     until(pending.request),
     form(
       async (d) => {
-        if (!d.get('matches')) throw Error('Compare the words first.')
+        if (!d.get('wordsMatch')) throw Error('Compare the words first.')
         const { address, restricted } = deliverySettings(d, approved.service)
         const session = await Session.install(
           approved,
@@ -350,14 +351,18 @@ function oneDevice(a, d) {
     original = slot === s.user
   const live = d.state === 'active',
     canShare = live && !s.frozen && !here
-  return div(
-    'deviceItem',
+  const name = deviceName(s, slot)
+  const report = here ? accessSummary(s.vault) : s.prefs.unlockReports.get(slot)
+  const count = report?.methods.length
+  return h(
+    'section',
+    { class: 'deviceItem', 'aria-label': name },
     div(
       'row',
-      icon(original ? 'MonitorSmartphone' : 'Smartphone'),
+      icon('MonitorSmartphone'),
       div(
         '',
-        strong(deviceName(s, slot)),
+        strong(name),
         fine(
           [
             here && 'This device',
@@ -373,6 +378,15 @@ function oneDevice(a, d) {
             .filter(Boolean)
             .join(' · '),
         ),
+        live &&
+          fine(
+            report
+              ? (here ? '' : 'Last shared · ') +
+                  (count
+                    ? 'Passphrase + ' + count + (count === 1 ? ' other way' : ' other ways')
+                    : 'Passphrase only')
+              : 'Sign-in methods haven’t been shared yet',
+          ),
       ),
     ),
     div(
@@ -383,7 +397,7 @@ function oneDevice(a, d) {
           () => a.show('deviceAccess', { slot }),
           'secondary compact',
           'KeyRound',
-          { 'aria-description': deviceName(s, slot) },
+          { 'aria-description': name },
         ),
       live &&
         here &&
@@ -395,12 +409,16 @@ function oneDevice(a, d) {
           'ShieldCheck',
         ),
       canShare &&
-        btn('Send update', () => a.show('sendDevice', { slot }), 'secondary compact', 'Send'),
+        btn('Send update', () => a.show('sendDevice', { slot }), 'secondary compact', 'Send', {
+          'aria-description': name,
+        }),
       s.primary &&
         !original &&
         !s.frozen &&
         d.state !== 'revoked' &&
-        btn('Remove', () => a.show('removeDevice', { slot }), 'text danger', 'Trash2'),
+        btn('Remove', () => a.show('removeDevice', { slot }), 'text danger', 'Trash2', {
+          'aria-label': 'Remove ' + name,
+        }),
     ),
   )
 }
@@ -413,6 +431,11 @@ export function deviceAccess(a, m, signal) {
     return stack(title('Device removed'), p('This device no longer has access.'))
   const report = here ? accessSummary(s.vault) : s.prefs.unlockReports.get(m.slot)
   const name = deviceName(s, m.slot)
+  m.keep = () =>
+    here ||
+    a.dialog.querySelector('details[open]') ||
+    (s.prefs.unlockReports.get(m.slot) === report && s.net.tip === m.tip)
+  m.tip = s.net.tip
   const remote = !here && s.primary && !s.frozen && !s.demo
   const requests = here
     ? []
@@ -422,11 +445,19 @@ export function deviceAccess(a, m, signal) {
   const requested = new Set(requests.map(([, r]) => r.method).filter(Boolean))
   return stack(
     title(name),
-    fine((here ? 'This device · ' : '') + (original ? 'Manages access' : 'Linked device')),
+    fine(
+      [
+        here && 'This device',
+        name !== publicDeviceName(s, s.user, m.slot) && publicDeviceName(s, s.user, m.slot),
+        original && 'Manages access',
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'Linked device',
+    ),
     !!requests.length &&
       (waiting
         ? warn(
-            'Lock or removal requested. No private update from this device has confirmed all requests yet.',
+            'Lock or removal requested. No private update from this device has included all the requests yet.',
           )
         : note(
             'A private update from this device included the request. This can’t prove that it locked.',
@@ -434,13 +465,17 @@ export function deviceAccess(a, m, signal) {
     !here &&
       (report
         ? note(
-            'Last reported in an encrypted update received ' +
-              new Date(report.received).toLocaleString() +
+            'Last shared on ' +
+              new Date(report.received).toLocaleString(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              }) +
               '. Settings may have changed.',
           )
         : note(
-            'No sign-in update from this device yet. On that device, choose Settings → Devices → Send update.',
+            'No sign-in update from this device yet. Turn on sync on both devices or send a private update from that one.',
           )),
+    !here && !s.frozen && btn('Sync my devices', () => a.show('deviceSync'), 'text', 'RefreshCw'),
     div(
       'unlockMethod',
       strong('Passphrase'),
@@ -558,14 +593,23 @@ export function devices(a) {
         ? warn('Access is paused on this device. Check your original device.')
         : p(
             s.primary
-              ? 'Use your profile on more than one device. Each gets its own keys and passphrase.'
+              ? 'Each browser you link has its own passphrase, even on the same phone or computer.'
               : 'You can post, link up and talk here. Use your original device to edit your profile, block people or manage access.',
           ),
-    s.primary &&
-      !s.frozen &&
-      (present.length < maxDevices
-        ? btn('Add device', () => a.show('addDevice'), 'primary', 'Plus')
-        : note('Remove a device before adding another.')),
+    !s.frozen &&
+      div(
+        'row wrapRow',
+        s.primary &&
+          (present.length < maxDevices
+            ? btn('Add device', () => a.show('addDevice'), 'primary', 'Plus')
+            : note('Remove a device before adding another.')),
+        (hasOtherDevice(s) || syncEnabled(s.prefs)) &&
+          btn('Sync my devices', () => a.show('deviceSync'), 'secondary', 'RefreshCw'),
+      ),
+    !s.frozen &&
+      hasOtherDevice(s) &&
+      syncEnabled(s.prefs) &&
+      fine('Device sync is on here. Both devices need to be open and unlocked.'),
     div(
       'deviceList',
       oneDevice(a, { grant: s.user, state: 'active' }),
@@ -573,7 +617,7 @@ export function devices(a) {
     ),
     present.length > 0 &&
       !s.frozen && [
-        sub('Sync changes'),
+        sub('Send an update by hand'),
         p(
           'Send an encrypted update from one device and open it on the other. Send one back to sync both ways.',
         ),
@@ -709,7 +753,7 @@ export function addDevice(a, m, signal) {
     ),
     form(
       async (d) => {
-        if (!d.get('matches')) throw Error('Compare the words first.')
+        if (!d.get('wordsMatch')) throw Error('Compare the words first.')
         const label = d.get('label').trim()
         if (!label || invalidLabel(label)) throw Error('Choose a short name for this device.')
         try {

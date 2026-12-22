@@ -19,9 +19,16 @@ import {
 } from './dom.js'
 import { support } from './device-unlock.js'
 import { delays } from './session-lock.js'
-import { quickMethods, unlockLabel, maxMethods, validLabel } from './access-methods.js'
+import {
+  quickMethods,
+  unlockLabel,
+  maxMethods,
+  availableLabel,
+  methodName,
+  methodKind,
+} from './access-methods.js'
 
-export function confirmDevice(s) {
+export function confirmDevice(s, prompt = 'Passphrase for this device') {
   const methods = quickMethods(s.vault)
   const choice = h(
     'select',
@@ -34,7 +41,7 @@ export function confirmDevice(s) {
     required: true,
     autocomplete: 'current-password',
   })
-  const field = label('Passphrase for this device', password)
+  const field = label(prompt, password)
   const sync = () => {
     field.hidden = password.disabled = choice.value !== 'password'
   }
@@ -78,16 +85,11 @@ export function testUnlock(a, method, signal) {
 }
 
 export function methodSummary(method, action) {
-  const kind =
-    method.kind === 'external'
-      ? 'Security key or phone'
-      : method.kind === 'built-in'
-        ? 'Screen lock'
-        : 'Quick unlock'
-  return div(
-    'unlockMethod',
-    strong(method.label || kind),
-    method.label && fine(kind),
+  return h(
+    'div',
+    { class: 'unlockMethod', role: 'group', 'aria-label': methodName(method) },
+    strong(methodName(method)),
+    method.label && fine(methodKind(method)),
     fine(
       method.sync === true
         ? 'Your provider can copy this way to unlock to other devices.'
@@ -120,12 +122,7 @@ export function unlockSettings(a, m, signal) {
     error.hidden = true
     const name = (d.get('methodName') ?? '').trim()
     try {
-      if (
-        action === 'enable' &&
-        (!validLabel(name) ||
-          (item && !name) ||
-          (name && methods.some((entry) => unlockLabel(entry) === 'Unlock with ' + name)))
-      )
+      if (action === 'enable' && !availableLabel(methods, name))
         throw Error('Choose a different short name for this way to unlock.')
       await s.updateUnlock(d.get('currentPassword'), {
         action,

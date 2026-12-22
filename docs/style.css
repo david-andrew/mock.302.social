@@ -1359,6 +1359,8 @@ dialog .toast {
   color: #4d675b;
   font-weight: 500;
 }
+.syncLink.ownSync { flex-wrap: wrap; gap: 3px 10px; padding-block: 5px; }
+.ownSync button.text { font-size: inherit; min-height: 32px; }
 .localSetup {
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -2791,7 +2793,8 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
 .deviceItem svg { color: var(--green); flex: 0 0 auto; }
 .deviceItem .danger svg { color: var(--rust); }
 .deviceItem small { display: block; margin-top: 2px; }
-.unlockMethod { display: grid; gap: 4px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
+.unlockMethod { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
+.syncDevices { display: grid; gap: 4px; overflow-wrap: anywhere; }
 .unlockMethod small { line-height: 1.45; }
 .deviceItem .row:empty, .deviceScanner:empty { display: none; }
 .deviceScanner > button { width: 100%; }

@@ -10,16 +10,35 @@ export const validLabel = (s) =>
   s === s.trim() &&
   s.length <= 36 &&
   !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s)
-export function unlockLabel(item) {
-  if (item.label) return 'Unlock with ' + item.label
-  return item.binding?.attachment === 'cross-platform'
-    ? 'Unlock with your key'
-    : 'Unlock with this device'
+const unlockTarget = (item) =>
+  item.label || (item.binding?.attachment === 'cross-platform' ? 'your key' : 'this device')
+export const unlockLabel = (item) => 'Unlock with ' + unlockTarget(item)
+export function methodKind(method) {
+  return method.kind === 'external'
+    ? 'Security key or phone'
+    : method.kind === 'built-in'
+      ? 'Screen lock'
+      : 'Quick unlock'
 }
+export const methodName = (method) => method.label || methodKind(method)
+export function availableLabel(methods, label) {
+  if (!validLabel(label)) return false
+  if (!label) return !methods.length
+  const normalized = (text) => text.normalize('NFC').toLowerCase()
+  const taken = ['Passphrase', 'Use my passphrase', ...methods.map(unlockTarget)]
+  for (const m of methods) if (!m.label) taken.push(methodKind({ kind: providerKind(m) }))
+  return !taken.some((name) => normalized(name) === normalized(label))
+}
+const providerKind = (item) =>
+  item.binding?.attachment === 'cross-platform'
+    ? 'external'
+    : item.binding?.attachment === 'platform'
+      ? 'built-in'
+      : 'other'
 export function addMethod(v, item, label) {
   const methods = quickMethods(v)
   if (methods.length >= maxMethods) throw Error('Remove one way to unlock before adding another.')
-  if (!validLabel(label) || methods.some((m) => unlockLabel(m) === unlockLabel({ ...item, label })))
+  if (!availableLabel(methods, label))
     throw Error('Choose a different short name for this way to unlock.')
   if (methods.some((m) => m.credential === item.credential))
     throw Error('This way to unlock is already saved here.')
@@ -48,12 +67,7 @@ export function accessSummary(v) {
     methods: quickMethods(v).map((item) => ({
       label: item.label || '',
       ...(item.removal ? { removal: item.removal } : {}),
-      kind:
-        item.binding?.attachment === 'cross-platform'
-          ? 'external'
-          : item.binding?.attachment === 'platform'
-            ? 'built-in'
-            : 'other',
+      kind: providerKind(item),
       sync: item.binding?.eligible ?? null,
     })),
   }

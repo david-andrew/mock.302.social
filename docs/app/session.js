@@ -27,7 +27,7 @@ import {
   changesPrefix,
 } from '../protocol/delivery.js'
 import { historyTips } from '../protocol/changes.js'
-import { permitted } from '../protocol/live.js'
+import { canConnect, syncEnabled, setDeviceSync } from './device-sync.js'
 import { reconcile } from '../protocol/channel.js'
 import {
   ownsKeys,
@@ -584,7 +584,7 @@ export class Session {
           throw Error('The relay changed. Check its history again.')
         const prefs = afterBlocks(net, this.me, personal(this.state()))
         prefs.live = false
-        prefs.transport.delete('devices')
+        setDeviceSync(prefs, false)
         prefs.transport.delete('confirmSaves')
         prefs.transport.delete('joining')
         if (access) prefs.transport.set('authorizedOrigin', base)
@@ -1092,10 +1092,7 @@ export class Session {
         this.net,
         this.me,
       )
-      if (
-        expectedSlot &&
-        (!this.prefs.live || !this.prefs.transport.get('devices') || expectedSlot !== from)
-      )
+      if (expectedSlot && (!syncEnabled(this.prefs) || expectedSlot !== from))
         throw Error('This update doesn’t match the connected device.')
       if (!this.browser && records.length)
         throw Error('Sync your public history through the same relay first.')
@@ -1114,8 +1111,7 @@ export class Session {
   acceptChanges(slot, text) {
     return this.serialize(async () => {
       await this.readDevice()
-      if (!this.browser || !this.prefs.live || !permitted(this.net, this.me, slot))
-        throw Error('The connection ended.')
+      if (!this.browser || !canConnect(this, slot)) throw Error('The connection ended.')
       const { next, received } = await reconcile(this.net, text)
       if (received.length) await this.persist(next)
       return received
@@ -1300,7 +1296,7 @@ export class Session {
         s.prefs.backupCheck.clear()
         s.prefs.exchangeHints.clear()
         s.prefs.live = false
-        s.prefs.transport.delete('devices')
+        setDeviceSync(s.prefs, false)
         s.prefs.transport.delete('confirmSaves')
         s.prefs.transport.delete('relayPosition')
         s.prefs.transport.delete('authorizedOrigin')

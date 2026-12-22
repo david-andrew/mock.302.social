@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { privateStamp } from './drafts.js'
+import { canConnect, syncEnabled, setDeviceSync, hasOtherDevice } from './device-sync.js'
 import { dial, listen } from '../protocol/rendezvous.js'
 import { permitted, endpoint, freshNonce } from '../protocol/live.js'
 import { devicesFor } from '../protocol/devices.js'
@@ -36,7 +37,7 @@ export function enableLive(
     p.transport.set('confirmSaves', active && s.browser && confirmSaves === true)
     if (!active) return
     if (!p.transport.has('room')) p.transport.set('room', freshNonce())
-    p.transport.set('devices', devices)
+    setDeviceSync(p, devices)
     p.transport.set('ice', ice)
     p.transport.set('calls', calls)
   })
@@ -49,7 +50,7 @@ class Peer {
     this.s = live.s
     this.slot = this.peer.slot
     this.same = this.peer.owner === this.s.user
-    this.privateSync = this.same && !!this.s.prefs.transport.get('devices')
+    this.privateSync = this.same && syncEnabled(this.s.prefs)
     this.stream = frames(
       this.channel,
       (type, value) => this.receive(type, value),
@@ -91,7 +92,8 @@ class Peer {
         throw Error('Unknown live client.')
       this.hello = true
       this.canRelay = this.s.browser && data.browser
-      this.privateSync = this.privateSync && data.devices && this.s.browser === data.browser
+      this.sameMode = this.s.browser === data.browser
+      this.privateSync = this.privateSync && data.devices && this.sameMode
       if (this.canRelay) this.send('inventory', inventory(this.s.net), true)
       this.update()
       this.live.changed()
@@ -119,6 +121,7 @@ class Peer {
     }
     if (type === 'private' && this.privateSync && this.same) {
       await this.s.acceptPrivate(value, this.slot)
+      this.receivedPrivate = true
       this.live.stats.private++
       this.live.changed()
       return
@@ -160,7 +163,8 @@ class Peer {
     try {
       if (!this.valid()) return
       const { file } = await this.s.privateUpdate(this.slot, { history: false })
-      if (snapshot === this.versions && this.valid()) this.send('private', file)
+      if (snapshot === this.versions && this.valid() && syncEnabled(this.s.prefs))
+        this.send('private', file)
     } catch {
       this.close('unavailable')
     }
@@ -219,7 +223,13 @@ export class Live {
     this.changed()
   }
   get enabled() {
-    return this.s.prefs.live && !this.s.demo && !this.s.closed && !this.s.frozen
+    const { s } = this
+    return (
+      !s.demo &&
+      !s.closed &&
+      !s.frozen &&
+      (s.prefs.live || (syncEnabled(s.prefs) && hasOtherDevice(s)))
+    )
   }
   get online() {
     return this.enabled && !this.s.offline && navigator.onLine !== false && !!this.controller
@@ -228,7 +238,7 @@ export class Live {
     return (
       !!peer &&
       this.online &&
-      permitted(this.s.net, this.s.me, peer.slot) &&
+      canConnect(this.s, peer.slot) &&
       (this.peers.has(peer.slot) || this.peers.size < maxLinks)
     )
   }
@@ -245,6 +255,21 @@ export class Live {
     }
   }
   update() {
+    const general = this.s.prefs.live,
+      sync = syncEnabled(this.s.prefs),
+      ice = !!this.s.prefs.transport.get('ice')
+    // A change of audience also changes what inbound handshakes may do.
+    // Cancel queued dials and old listener options before reopening.
+    if (this.controller && (this.general !== general || this.ice !== ice)) this.suspend('off')
+    this.general = general
+    this.ice = ice
+    if (this.controller && this.sync !== sync) {
+      // Renegotiate only our own channels. A call to a friend may be in progress.
+      for (const peer of this.peers.values()) if (peer.same) peer.close()
+      for (const slot of endpoints(this.s, this.s.user)) this.recent.delete(slot)
+      this.tip = null
+    }
+    this.sync = sync
     if (!this.enabled) return this.suspend('off')
     if (this.s.offline || navigator.onLine === false) return this.suspend('offline')
     if (!this.controller) {
@@ -293,15 +318,21 @@ export class Live {
       void begin()
       return
     }
-    void navigator.locks
-      .request('302-live', { ifAvailable: true }, (lock) => {
+    // Reopening with a different audience can happen in the same task as
+    // aborting our old listener. Let this tab finish releasing its own lock
+    // before asking whether a different tab owns it.
+    this.lastLock = (this.lastLock ?? Promise.resolve())
+      .then(() => {
         if (control.signal.aborted) return
-        if (!lock) return this.suspend('tab')
-        const done = new Promise((resolve) =>
-          control.signal.addEventListener('abort', () => resolve(), { once: true }),
-        )
-        void begin()
-        return done
+        return navigator.locks.request('302-live', { ifAvailable: true }, (lock) => {
+          if (control.signal.aborted) return
+          if (!lock) return this.suspend('tab')
+          const done = new Promise((resolve) =>
+            control.signal.addEventListener('abort', () => resolve(), { once: true }),
+          )
+          void begin()
+          return done
+        })
       })
       .catch(() => {
         if (!control.signal.aborted) this.unavailable('unavailable')
@@ -326,13 +357,22 @@ export class Live {
   }
   refresh(force = false) {
     if (!this.online || this.state !== 'on') return
-    const users = [this.s.user, ...(this.s.net.edges.get(this.s.user) ?? [])]
+    const users = [this.s.user]
+    if (this.s.prefs.live) users.push(...(this.s.net.edges.get(this.s.user) ?? []))
     const slots = users.flatMap((owner) => endpoints(this.s, owner))
     slots.sort((a, b) => (this.recent.get(a) ?? 0) - (this.recent.get(b) ?? 0))
     this.request(slots.slice(0, 6), force)
   }
+  retryDevices() {
+    if (this.state === 'on') this.reach(this.s.user, true)
+    else if (this.state !== 'starting') {
+      this.suspend('off')
+      this.update()
+    }
+  }
   reach(id, force = false) {
-    if (this.online) this.request(endpoints(this.s, id), force)
+    if (this.online && (id === this.s.user || this.s.prefs.live))
+      this.request(endpoints(this.s, id), force)
   }
   request(slots, force = false) {
     for (const slot of slots) {

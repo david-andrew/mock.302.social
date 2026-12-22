@@ -37,6 +37,7 @@ import { subscriptions } from './authors.js'
 import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
 import { guideKey, replyContext, fold } from './discovery.js'
 import { watchDiscussion, catchUpButton, readingWindow } from './activity.js'
+import { syncEnabled } from './device-sync.js'
 import {
   editorFor,
   newPostKey,
@@ -137,7 +138,9 @@ function firstConversation(a, people) {
         : s.browser
           ? s.prefs.live
             ? 'Keep both screens open to catch up. Send a file if you miss each other.'
-            : 'Posts and messages stay on this device until you exchange updates or share live.'
+            : syncEnabled(s.prefs)
+              ? 'Your own devices can sync. To reach friends, exchange updates or turn on live sharing.'
+              : 'Posts and messages stay on this device until you exchange updates or share live.'
           : 'The group’s service keeps messages for friends who open the app later.',
     [
       btn(

@@ -73,6 +73,7 @@
         <div>
           <h3>Your devices</h3>
           <a href="#devices">Use two devices</a>
+          <a href="#device-sync">Keep my devices in sync</a>
           <a href="#unlock">Remember this device</a>
           <a href="#lock-help">Choose who can lock a lost device</a>
           <a href="#storage">Check storage</a>
@@ -268,10 +269,10 @@
       <p>Once you’ve linked up, choose <b>Settings → Live sharing</b> on each device. Keep 302.social open and unlocked. It looks for your other devices and direct links first. Open a conversation to try someone farther away. A green status tells you how many devices are connected.</p>
       <p>Live sharing is off until you turn it on. When it’s on, anyone with a current path both ways can connect. Two browser-only networks exchange missing public history, including profiles, posts, reports, links, blocks and who messaged whom. If you chose an LLAP relay, it continues to handle your public updates.</p>
       <p>The Sloppy matchmaking service helps devices find one another. It sees a network address, room traffic and timing. If you use Google’s STUN service to help connect, it sees your address too. The other device can learn your address. No contact list or message text goes to either service. Some networks prevent direct connections.</p>
-      <p><b>Private sync</b> is a separate choice on each device. Turn it on for both to sync follows, bookmarks and drafts between your own linked devices. To bring older messages across, use a private update from <b>Settings → Devices</b>.</p>
+      <p>Want to connect only your own phone and computer? Leave live sharing off and use <a href="#device-sync">Sync my devices</a> instead.</p>
       <p><b>Copy confirmed</b> means a recipient’s device says it saved your message. Select it to see whose devices replied. No one can tell from a confirmation whether you opened a message. To send these private confirmations, turn on <b>Let senders know</b> in <b>Live sharing</b> on each device you choose. It starts off.</p>
       <p><b>Saved here</b> means this device has a copy. The message may already have arrived. Only a direct transfer between two browser profiles can bring a confirmation. It can be missing after a file exchange, an update through another person or an interrupted connection. Confirmations disappear when you lock the profile or turn off live sharing.</p>
-      <p>Use <b>Check now</b> to retry or <b>Exchange updates</b> for a manual exchange. Turning live sharing off stops direct connections on that device. A closed browser can’t receive a live update.</p>
+      <p>Use <b>Check now</b> to retry or <b>Exchange updates</b> for a manual exchange. Turning off live sharing stops direct connections with other people. Device sync has its own switch. A closed browser can’t receive a live update.</p>
     </section>
     <section class="prose" id="calls">
       <h2>From a message to a call</h2>
@@ -361,7 +362,14 @@
       </details>
       <p>Only add a device you control. It can write and send messages as you. To meet a friend, use <b>Link up</b>. Keep your original device for profile changes, blocks, removing links and managing devices.</p>
       <p>Direct transfer works best on shared Wi-Fi. Sloppy’s meeting service sees network addresses and room activity. On separate networks you can allow Google STUN on both screens. It sees your network addresses too. Only the one-time approval travels between devices. Live sharing stays off unless you choose it separately.</p>
-      <p>Open <b>Settings → Devices</b> to send an encrypted update to another device on your profile. Send one back to bring changes both ways. Include older conversations if you want them there. For public activity, you can also use the ordinary exchange with friends. Share the change with them so they know where to send messages.</p>
+      <p>Share the update with your friends so they know where to send messages. If you use a shared service, it takes care of that.</p>
+      <h3 id="device-sync">Keep my devices in sync</h3>
+      <p>On both devices, open <b>Settings → Devices → Sync my devices</b> and choose <b>Turn on device sync</b>. Keep both screens open and unlocked. Look for <b>Private update received</b> under each device name.</p>
+      <p>The two devices share saved posts, drafts, follows, reading progress, preferences and a list of ways to sign in. Each keeps its own passphrase and unlock keys. If you use a shared service, use the same one on both devices. Otherwise they’ll also exchange signed history, including posts and encrypted messages.</p>
+      <p>You can leave <b>Live sharing</b> off. Device sync alone connects only to other devices on your profile. Each device keeps its own settings for sharing with friends. Sloppy’s connection service sees your network address and timing. If you enable Google’s connection help across networks, it sees your network address too.</p>
+      <p>Use <b>Turn off device sync</b> to stop syncing here. If you leave live sharing on, it can still exchange public updates. To stop a lost device from getting new messages, <a href="#recovery">remove it</a>.</p>
+      <p><b>Can’t connect?</b> Check that both devices are open and unlocked. Try the same Wi-Fi. Open <b>Can’t connect?</b> to change the connection settings or send an encrypted update by hand.</p>
+      <p><b>Need older messages?</b> In <b>Settings → Devices</b>, choose <b>Send update</b> beside the other device. Choose whether to include older conversations. Open <b>Receive private update</b> on the other device. Send one back for changes in both directions.</p>
       <h3 id="unlock">Remember this device</h3>
       <p>On your own phone or computer, choose <b>Settings → Remember this device</b>. Next time you can use your screen lock or a separate security key. Anyone who can pass that check can open your profile here. Keep your passphrase and a separate backup.</p>
       <p>Choose when this tab should lock if you step away. Locking ends calls and clears unsaved changes. Use <b>Lock</b> before handing your device to someone else.</p>
@@ -375,7 +383,8 @@
       </details>
       <h3 id="lock-help">Who can help if I lose a device?</h3>
       <p>On the device you want to protect, choose <b>Settings → Devices → Sign-in methods → Who can lock this device?</b> Pick someone you’ve linked with in person, then review and confirm. Anyone with a copy of the network can see who you chose and which device they can lock. They can use this permission once, even if you didn’t ask. You can withdraw it here. Ending the direct link also ends it.</p>
-      <p><b>If you lose it,</b> call the person you chose or speak to them in person. They can open your profile and choose <b>Help lock a device</b>. They should check with you another way and confirm the device number before acting. On a second device, <b>Settings → Devices → Lost a device?</b> shows who to ask and which name they see.</p>
+      <p>Choose <b>Keep instructions for later</b> and save the note somewhere else. It lists your helpers and the device name they see. Update it when you change helpers. You still need a separate backup.</p>
+      <p><b>If you lose it,</b> call the person you chose or speak to them in person. They can open your profile and choose <b>Help lock a device</b>. They should check with you another way and confirm the device number before acting. They confirm with their own screen lock, security key or passphrase. Never give them yours. On a second device, <b>Settings → Devices → Lost a device?</b> shows who to ask and which name they see.</p>
       <p><b>Still have your original?</b> From a linked device’s <b>Sign-in methods</b> you can request a lock yourself. To turn off just one method, choose <b>Remove this method</b> under its name. This leaves any others working. <b>Remove device</b> is stronger. It also tells your contacts to stop sending new messages to that device.</p>
       <p>The request is public. Your private device and login names stay private. The app locks open tabs and disables quick unlock when it gets the request. You can open the saved copy again with its passphrase. Your helper can’t sign in for you. A lock can’t erase old data or stop someone who copied your keys.</p>
       <p><b>Delivery matters.</b> Without a service, share an update. A lost device may never receive it. <b>Sign-in methods</b> shows if a private update from that device included the request. Even then, you can’t know for sure that it locked.</p>

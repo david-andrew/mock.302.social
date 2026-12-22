@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { publicDeviceName as visibleName, deviceName as ownName } from './device-names.js'
+import { confirmDevice } from './unlock-settings.js'
+import { methodName } from './access-methods.js'
+import { syncEnabled } from './device-sync.js'
 import { lockStatus, allowLock, cancelLock, requestLock, lockDevice } from '../protocol/locks.js'
 import {
   h,
@@ -12,13 +15,13 @@ import {
   title,
   sub,
   link,
-  input,
   form,
   check,
   label,
   submit,
   warn,
   note,
+  area,
   copyText,
   person,
 } from './dom.js'
@@ -37,15 +40,62 @@ const name = (s, id) => s.person(id)?.name || 'Unknown profile'
 const explanation =
   'When the update arrives, 302 locks in every tab on that device and turns off quick unlock. Anyone with its passphrase can still open it.'
 const delay = 'An offline or modified app might never lock. Copies of messages and keys can remain.'
-function shareChange(a) {
+function shareChange(a, op) {
   return a.s.browser
     ? [
-        note('Saved in this browser. Share the update so it reaches the other device.'),
+        note(
+          a.s.prefs.live || (op === 'remote' && syncEnabled(a.s.prefs))
+            ? 'Saved here. Connected devices can exchange the update while both are open. You can also send it by hand.'
+            : 'Saved in this browser. Share the update so it reaches the other device.',
+        ),
         btn('Exchange updates', () => a.show('transfer'), 'secondary', 'RefreshCw'),
       ]
     : fine('The service has the update. The other device still needs to receive it.')
 }
 
+function keepInstructions(a, slot) {
+  const { s } = a
+  const helpers = permissions(s).filter((p) => p.owner === s.user && p.slot === slot && !p.used)
+  if (!helpers.length) return
+  const visible = visibleName(s, s.user, slot),
+    own = ownName(s, slot)
+  const text = [
+    '302.social · If I lose ' + own,
+    'Saved ' + new Date().toLocaleDateString() + '. Check that the permission is still in place.',
+    '',
+    'In person or by phone, ask one of my helpers for a lock.',
+    ...helpers.map((p) => '• ' + name(s, p.helper)),
+    '',
+    'Ask them to open my profile in 302.social and choose “Help lock a device”. Confirm the name “' +
+      visible +
+      '” with them. They must use their own screen lock, key or passphrase. Never share mine.',
+    'Ask them to share the update. It can only lock a device that gets it. It can’t erase old copies.',
+    '',
+    slot === s.user
+      ? 'If someone else may have the original keys, ask friends to block my old profile. Start a new profile and meet again.'
+      : 'On my original device, open Settings → Devices and remove “' +
+        own +
+        '”. Share the update so friends stop sending new messages to it.',
+    'https://302.social/guide.html#recovery',
+  ].join('\n')
+  return h(
+    'details',
+    { class: 'localSetup' },
+    h('summary', null, 'Keep instructions for later'),
+    stack(
+      fine(
+        'Save this note somewhere you can reach without this device. It includes names. It can’t unlock or restore your profile.',
+      ),
+      area('lockNote', '', {
+        readonly: true,
+        rows: 7,
+        value: text,
+        'aria-label': 'My lost-device instructions',
+      }),
+      btn('Copy my instructions', () => copyText(text), 'text', 'Copy'),
+    ),
+  )
+}
 function instructions(a, entry) {
   const { s } = a
   const label = visibleName(s, s.user, entry.slot)
@@ -141,6 +191,7 @@ export function lockHelpers(a, m) {
           ),
         )
       : note('Nobody has permission to help yet.'),
+    !!current.length && keepInstructions(a, slot),
     !here
       ? fine('Choose someone on the device you want them to help lock.')
       : !s.frozen &&
@@ -179,19 +230,24 @@ export function lockAction(a, m, signal) {
             : 'Lock requested',
       ),
       strong(device),
-      shareChange(a),
+      shareChange(a, op),
       op === 'allow' &&
         p(
           'If you ever lose it, ask ' +
             partner +
             ' to open your profile and choose Help lock a device.',
         ),
+      op === 'allow' && keepInstructions(a, slot),
       !permission && warn('A request can’t confirm that the other device locked. ' + delay),
       op === 'remote' && btn('Lost a device?', () => a.show('lostDevice', { id: s.user }), 'text'),
       btn('Done', () => a.dismiss(), 'primary'),
     )
   if (s.frozen || s.demo)
     return stack(title('Device unavailable'), warn('Open your active profile to continue.'))
+  const confirm = confirmDevice(
+    s,
+    op === 'help' ? 'Your own passphrase on this device' : 'Passphrase for the device you’re using',
+  )
   let heading, action, details, build
   if (op === 'allow') {
     if (!s.net.edges.get(s.user)?.has(helper))
@@ -233,7 +289,7 @@ export function lockAction(a, m, signal) {
       method
         ? p(
             'When the device gets the update it will lock and remove “' +
-              (method.label || 'Quick unlock') +
+              methodName(method) +
               '”. Its passphrase and other ways to unlock still work.',
           )
         : p(explanation),
@@ -252,29 +308,18 @@ export function lockAction(a, m, signal) {
       ),
     form(
       async (d) => {
-        if (op === 'help') {
-          if (!d.has('confirmed')) throw Error('Check with them before requesting a lock.')
-          await s.send(() => {
-            signal.throwIfAborted()
-            return build(s.net, s.me)
-          })
-        } else await s.signedControl(d.get('currentPassword'), build, signal)
+        if (op === 'help' && !d.has('confirmed'))
+          throw Error('Check with them before requesting a lock.')
+        await s.signedControl(confirm.read(d), build, signal)
         if (signal.aborted) return
         m.saved = true
         a.renderModal()
       },
-      op === 'help'
-        ? check('confirmed', 'I checked with them another way and confirmed this device.', {
-            required: true,
-          })
-        : label(
-            'Passphrase for the device you’re using',
-            input('currentPassword', 'Current passphrase', {
-              type: 'password',
-              required: true,
-              autocomplete: 'current-password',
-            }),
-          ),
+      op === 'help' &&
+        check('confirmed', 'I checked with them another way and confirmed this device.', {
+          required: true,
+        }),
+      confirm.fields,
       submit(action, 'Lock', 'primary', 'Saving…'),
       btn('Cancel', () => a.back(), 'text'),
     ),

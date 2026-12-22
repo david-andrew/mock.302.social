@@ -47,7 +47,8 @@ import {
 import { Live } from './live.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
-import { liveSettings, sharingLabel } from './live-view.js'
+import { liveSettings, sharingLabel, deviceSync, syncLabel } from './live-view.js'
+import { syncEnabled, hasOtherDevice } from './device-sync.js'
 import { view } from './views.js'
 import {
   start,
@@ -145,6 +146,7 @@ const modalViews = {
   call,
   placeCall,
   live: liveSettings,
+  deviceSync,
   start,
   settings,
   devices,
@@ -294,6 +296,8 @@ class App {
     this.observeLive = this.live.subscribe(() => {
       const label = this.main.querySelector('.liveSummary')
       if (label) label.textContent = sharingLabel(this.live)
+      const sync = this.main.querySelector('.deviceSummary')
+      if (sync) sync.textContent = syncLabel(this.live)
     })
     this.lastLevel = s.serviceAccess?.service?.level
     this.unsubscribe = s.subscribe(({ revealPosts, writing, serviceChanged }) => {
@@ -354,6 +358,7 @@ class App {
           'compareHistory',
           'chatAlerts',
           'devices',
+          'deviceAccess',
           'lockHelpers',
           'audience',
           'deviceWords',
@@ -606,6 +611,20 @@ class App {
           () => this.show('live'),
           'syncLink',
           'Radio',
+        ),
+      )
+    else if (!s.demo && !s.frozen && syncEnabled(s.prefs) && hasOtherDevice(s))
+      notices.push(
+        div(
+          'syncLink ownSync',
+          btn(
+            h('span', { class: 'deviceSummary' }, syncLabel(this.live)),
+            () => this.show('deviceSync'),
+            'text',
+            'RefreshCw',
+            { 'aria-label': 'Sync my devices' },
+          ),
+          s.browser && btn('Exchange updates ↗', () => this.show('transfer'), 'text'),
         ),
       )
     else if (s.browser && !s.frozen && !(s.canJoinInvitation && s.net.events.size === 1))

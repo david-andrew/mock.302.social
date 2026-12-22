@@ -366,6 +366,13 @@ export function settings(a) {
       settingsGroup(
         'Devices and backups',
         btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
+        !s.frozen &&
+          btn(
+            s.vault.passkey ? 'Unlock on this device' : 'Remember this device',
+            () => a.show('unlockSettings'),
+            '',
+            'Fingerprint',
+          ),
         btn('Back up profile', () => a.show('backup'), '', 'Download'),
         btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
         btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
@@ -397,13 +404,6 @@ export function settings(a) {
       s.demo ? 'Privacy' : 'Privacy and sign-in',
       btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
       !s.demo && btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
-      !s.demo &&
-        btn(
-          s.vault.passkey ? 'Unlock on this device' : 'Remember this device',
-          () => a.show('unlockSettings'),
-          '',
-          'Fingerprint',
-        ),
       link('guide.html#safety', 'Privacy and device loss'),
     ),
     settingsGroup(
