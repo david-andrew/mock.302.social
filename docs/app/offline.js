@@ -233,7 +233,7 @@ export function offline(a, m, signal) {
             ),
           ),
           fine(
-            'An update shows public posts, links, reports, blocks and who messaged whom. Only share with someone you trust. Keep your backup private.',
+            'An update shows profiles, public posts, links, reports, blocks and who messaged whom. Only share with someone you trust. Keep your backup private.',
           ),
           !s.frozen &&
             btn(

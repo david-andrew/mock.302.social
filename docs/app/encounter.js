@@ -60,7 +60,7 @@ function reset(a, m, offline = false) {
 const step = (done, text) =>
   div('step' + (done ? ' done' : ''), icon(done ? 'CircleCheck' : 'CircleDot'), text)
 const offlineWarning =
-  'Both people need to choose this option. Your code or file shares all public history right away, including posts, links, reports, blocks and who messaged whom.'
+  'Both people need to choose this option. Your code or file shares all public history right away, including profiles, posts, links, reports, blocks and who messaged whom.'
 
 export function linkChoice(a, m, signal) {
   if (m.encounter) return m.encounter.render(signal)
@@ -553,7 +553,7 @@ class Meeting {
       }),
       !mine &&
         note(
-          'Compare every word in person. Stop if any differ. After you both confirm, you share all public history, including names, links, posts, reports, blocks and who messaged whom.',
+          'Compare every word in person. Stop if any differ. After you both confirm, you share all public history, including profiles, links, posts, reports, blocks and who messaged whom.',
         ),
       !mine && button,
       mine && fine('Your public history waits for both confirmations. Keep this screen open.'),

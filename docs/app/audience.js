@@ -118,7 +118,11 @@ export function audience(a, m) {
     return stack(title('Receiving devices'), warn('This conversation is no longer available.'))
   if (!chat && !a.v.linked(m.id))
     return stack(title('Receiving devices'), warn('This profile is outside your network.'))
-  const members = chat ? [...chat.members.filter((id) => id !== a.me), a.me] : [m.id]
+  const members = chat
+    ? [...chat.members.filter((id) => id !== a.me), a.me]
+    : m.invitation
+      ? [m.id, a.me]
+      : [m.id]
   const view = deviceDelta(s.net, members, chat?.reviewed)
   const tip = s.net.tip
   m.keep = () => s.net.tip === tip && (!chat || s.canChat(members))
@@ -131,11 +135,19 @@ export function audience(a, m) {
     a.back()
   }
   return stack(
-    title(chat ? 'Who can read this?' : 'Receiving devices'),
+    title(
+      m.invitation
+        ? 'Who can read the invitation?'
+        : chat
+          ? 'Who can read this?'
+          : 'Receiving devices',
+    ),
     p(
-      chat
-        ? 'Messages, letters and media go to every active device listed here, including yours.'
-        : 'These devices can receive new messages for this profile.',
+      m.invitation
+        ? 'The invitation goes to the active devices for both of you. Agreeing to share the details makes them public.'
+        : chat
+          ? 'Messages, letters and media go to every active device listed here, including yours.'
+          : 'These devices can receive new messages for this profile.',
     ),
     changed &&
       warn(
@@ -161,6 +173,7 @@ export function audience(a, m) {
       fine('This returns you to your draft. Nothing is sent.'),
     ],
     !chat &&
+      !m.invitation &&
       btn(
         'They lost a device',
         () => a.show('lostDevice', { id: m.id }),
@@ -171,7 +184,13 @@ export function audience(a, m) {
       !s.demo &&
       btn('Manage my devices', () => a.show('devices'), 'text', 'MonitorSmartphone'),
     btn(
-      m.attachment ? 'Back to attachment' : chat ? 'Back to conversation' : 'Back to profile',
+      m.invitation
+        ? 'Back to invitation'
+        : m.attachment
+          ? 'Back to attachment'
+          : chat
+            ? 'Back to conversation'
+            : 'Back to profile',
       () => a.back(),
       'text',
       'ArrowLeft',

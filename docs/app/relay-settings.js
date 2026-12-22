@@ -28,7 +28,7 @@ const count = (n) => n.toLocaleString() + (n === 1 ? ' signed change' : ' signed
 const address = (value) => h('bdi', { dir: 'ltr', class: 'selectable' }, value)
 const privacy = () =>
   warn(
-    'Anyone with relay access can download public history, including old posts, links, reports, blocks and who messaged whom. Your private keys and drafts stay here.',
+    'Anyone with relay access can download public history, including profiles, old posts, links, reports, blocks and who messaged whom. Your private keys and drafts stay here.',
   )
 const otherTabs = () =>
   fine(

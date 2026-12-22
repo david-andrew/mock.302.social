@@ -237,7 +237,7 @@ function deliveryChoice(service) {
       check('restricted', 'My relay is invitation-only. Sign in with this linked device.'),
       check(
         'publish',
-        'I checked this address in Settings. Anyone with relay access can see public posts, links and who messaged whom.',
+        'I checked this address in Settings. Anyone with relay access can see profiles, public posts, links and who messaged whom.',
       ),
     )
   return h(
@@ -250,8 +250,8 @@ function deliveryChoice(service) {
       fine('This local address works only on the same computer.'),
     fine(
       service.restricted
-        ? 'Only people admitted to this service can download its history. They can see public posts, links and who messaged whom.'
-        : 'Anyone with this address can download public posts, links and who messaged whom.',
+        ? 'Only people admitted to this service can download its history. They can see profiles, public posts, links and who messaged whom.'
+        : 'Anyone with this address can download profiles, public posts, links and who messaged whom.',
     ),
     check('delivery', 'Use this service for messages and updates', {
       type: 'radio',

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { messageGroups } from './profile-items.js'
 import {
   h,
   div,
@@ -180,6 +181,7 @@ export function inbox(a) {
     ),
     people.length === 1 &&
       fine('You can start a group chat once you’re connected to at least two other people.'),
+    !s.frozen && messageGroups(a),
     !people.length &&
       empty(
         'MessageCircle',

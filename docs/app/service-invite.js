@@ -37,7 +37,7 @@ const originLabel = (origin) => h('bdi', { class: 'selectable', dir: 'ltr' }, or
 const expires = (until) =>
   new Date(until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const risk =
-  'The host and members can copy profiles, posts, links, reports, blocks and who messaged whom. Message contents stay encrypted.'
+  'The host and members can copy profiles, relationships, posts, links, reports, blocks and who messaged whom. Message contents stay encrypted.'
 const info = () => link('guide.html#group', 'How to start with a few friends')
 
 // A chat app may open the invitation in a browser the person won't use

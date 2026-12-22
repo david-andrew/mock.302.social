@@ -304,7 +304,7 @@ export function start(a, m) {
         ),
         check(
           'publish',
-          'I understand anyone can download my public posts, links, reports and blocks from this relay and see who messaged whom.',
+          'I understand anyone can download my profile, posts, links, reports and blocks from this relay and see who messaged whom.',
         ),
       ),
     problem,

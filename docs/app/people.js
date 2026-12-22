@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { reasons } from '../protocol/events.js'
+import { profileItems } from './profile-items.js'
 import {
   h,
   div,
@@ -542,6 +543,7 @@ export function profile(a, m, signal) {
       ),
     )
   }
+  if (!outside && v.linked(id)) summary.append(profileItems(a, id, signal))
   const posts = v.profilePosts(id)
   const limit = m.limit ?? 6
   return div(

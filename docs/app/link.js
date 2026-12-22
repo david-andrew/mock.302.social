@@ -483,7 +483,7 @@ export function linkUp(a, m, signal) {
     if (!id)
       content.append(
         warn(
-          'Anyone who scans or opens this update gets your public history, including posts, links, reports, blocks and who messaged whom. Your private keys and drafts stay private.',
+          'Anyone who scans or opens this update gets your public history, including profiles, posts, links, reports, blocks and who messaged whom. Your private keys and drafts stay private.',
         ),
       )
     content.append(exchange(a, m, signal))

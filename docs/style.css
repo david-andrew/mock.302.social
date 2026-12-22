@@ -3630,3 +3630,38 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 @media (max-width: 720px) {
   .welcomeHero .haveInvitation { margin: -8px auto 5px; }
 }
+
+/* Profile details share the same signed card across the people who list it. */
+.profileItems,
+.profileItems :is(.stack, .person, .bondRow, .bondRow > div) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profileItems .text, .profileActions button { white-space: normal; text-align: left; }
+.profileBonds { border-top: 1px solid var(--line); padding-top: 12px; }
+.profileBonds .row { gap: 8px 16px; }
+.profileActions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.profileActions button { justify-content: flex-start; }
+.bondRows h3 { margin: 12px 0 3px; font-size: 16px; }
+.bondRows h3:first-child { margin-top: 0; }
+.bondRows + button { margin-top: 12px; }
+.bondRow {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 4px;
+  text-align: left;
+  white-space: normal;
+  border-radius: 3px;
+}
+.bondRow b { color: var(--link); font-weight: 600; }
+.bondRow svg { color: var(--muted); flex: 0 0 auto; }
+.bondRow + .bondRow, .cardPeople > div + div { border-top: 1px solid var(--line); }
+.bondRow small, .bondPreview small { display: block; margin: 1px 0; font-weight: 400; }
+.bondRow:hover { background: #f6f8f5; }
+.bondPreview { border-left: 2px solid var(--green); padding-left: 14px; overflow-wrap: anywhere; }
+.bondPreview > div + div { margin-top: 12px; }
+.bondPreview p { margin-top: 5px; }
+.cardPeople > div { padding-block: 7px; }
+.cardPeople > div > .text { margin: 3px 0 0 50px; max-width: calc(100% - 50px); }
+.profileItems .groupPicker { max-height: 38dvh; overflow-y: auto; }

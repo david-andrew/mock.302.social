@@ -85,7 +85,7 @@ export function pendingMeetings(a, m, signal) {
             ),
           a.s.browser &&
             fine(
-              'Review opens your code. Anyone who scans it can see the public history you have, including links, reports and who messaged whom.',
+              'Review opens your code. Anyone who scans it can see the public history you have, including profiles, links, reports and who messaged whom.',
             ),
           fine(
             'One confirmation alone adds no access. A check-in leaves your current link in place.',

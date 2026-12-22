@@ -5,6 +5,7 @@ import { prepareMail } from '../protocol/mail.js'
 import { consensus } from '../protocol/consensus.js'
 import { translation } from '../protocol/translations.js'
 import { tools } from '../protocol/tools.js'
+import { bonds, offerBond, acceptBond } from '../protocol/bonds.js'
 
 export const names = [
   'Alex',
@@ -347,6 +348,20 @@ export async function example() {
     [6, ['Lamp repair', 'Afternoon']],
   ]) {
     await add(i, tools.event({ type: 'entry', tool: clinic.id, answers, revision: 1 }), 30 * mins)
+  }
+  // These fictional profiles use the same consent and encryption as a real invitation.
+  async function agree(i, value) {
+    const invitation = await add(0, await offerBond(net, me, keys[i].id, value), 12 * mins)
+    await add(i, await acceptBond(net, keys[i], invitation.id), 11 * mins)
+  }
+  await agree(1, { kind: 'relationship', fromRole: 'Housemate', toRole: 'Housemate' })
+  for (const [kind, name, about, role, people] of [
+    ['pet', 'Dot', 'Black cat with one white toe.', 'Caregiver', [1]],
+    ['pet', 'Pip', 'Orange tabby. Usually on the back of the sofa.', 'Caregiver', [1]],
+    ['community', 'Sunday photo walk', 'We meet by the ferry building at nine.', 'Member', [1, 2]],
+  ]) {
+    const card = await add(0, bonds.event({ type: 'card', kind, name, about, role }), 13 * mins)
+    for (const i of people) await agree(i, { kind: 'member', card: card.id, role })
   }
   return { net, keys, me, following: [1, 3, 6].map((i) => keys[i].id) }
 }

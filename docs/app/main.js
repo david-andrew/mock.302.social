@@ -20,6 +20,16 @@ import {
 } from './dom.js'
 import { unlockSettings } from './unlock-settings.js'
 import { lockHelpers, lockAction } from './lock-help.js'
+import {
+  profileNotice,
+  bondDesk,
+  bondCard,
+  bondDetail,
+  bondGroups,
+  bondRecipients,
+  removeBond,
+} from './profile-items.js'
+import { bondCreate, bondChoose, bondPropose, bondReview } from './bond-invites.js'
 import { Session } from './session.js'
 import { chatAlerts, stopFilteredAlerts } from './alerts.js'
 import { activeThreads, unreadThreads, unreadLabel } from './conversations.js'
@@ -109,6 +119,16 @@ const nav = [
 ]
 const root = document.getElementById('app')
 const modalViews = {
+  bondDesk,
+  bondCard,
+  bondDetail,
+  bondRecipients,
+  bondGroups,
+  endBond: removeBond,
+  bondCreate,
+  bondChoose,
+  bondPropose,
+  bondReview,
   unlockSettings,
   lockHelpers,
   lockAction,
@@ -305,6 +325,13 @@ class App {
           'letterView',
           'placeCall',
           'profile',
+          'bondDesk',
+          'bondCard',
+          'bondDetail',
+          'bondGroups',
+          'bondRecipients',
+          'bondChoose',
+          'bondReview',
           'reviews',
           'reportPreview',
           'connectionPreview',
@@ -391,6 +418,12 @@ class App {
         'cut',
         'verify',
         'addDevice',
+        'bondCreate',
+        'bondChoose',
+        'bondPropose',
+        'bondReview',
+        'bondRecipients',
+        'endBond',
         'sendDevice',
         'newGroup',
         'transfer',
@@ -530,6 +563,8 @@ class App {
       ),
     )
     const notices = []
+    if (!s.frozen && ['Home', 'Profile', 'My network'].includes(this.page))
+      notices.push(profileNotice(this))
     if (s.restricted) notices.push(serviceNotice(this))
     const capacity = capacityNotice(this)
     if (capacity) notices.push(capacity)
@@ -610,7 +645,7 @@ class App {
           : this.page === 'Explore'
             ? explore(this)
             : this.page === 'Profile'
-              ? profile(this, { id: this.me })
+              ? profile(this, { id: this.me }, this.pageLifetime.signal)
               : feed(this)
     this.main.replaceChildren(...notices, body)
     this.right.replaceChildren(
