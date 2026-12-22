@@ -1087,7 +1087,7 @@ export class Session {
     return this.serialize(async () => {
       await this.load()
       this.requireReady()
-      const { next, records, applicationData, from } = await receiveDeviceFile(
+      const { source, next, records, applicationData, from } = await receiveDeviceFile(
         raw,
         this.net,
         this.me,
@@ -1105,6 +1105,7 @@ export class Session {
         this.prefs,
         applicationData,
         from,
+        source,
       )
       if (records.length || changes) await this.persist(next, prefs, { revealPosts: !expectedSlot })
       return { from, count: records.length + changes }
@@ -1265,7 +1266,7 @@ export class Session {
     const s = new Session(me, { ...(await protect(me, password)), browser: !relay, relay })
     try {
       signal?.throwIfAborted()
-      const { prefs } = await importPrivate(net, me, s.prefs, applicationData, approval.from)
+      const { prefs } = await importPrivate(net, me, s.prefs, applicationData, approval.from, net)
       if (relay) {
         signal?.throwIfAborted()
         if (restricted) {

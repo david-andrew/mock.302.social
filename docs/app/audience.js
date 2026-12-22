@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { publicDeviceName } from './device-names.js'
 
 import {
   activeDevices,
@@ -27,8 +28,6 @@ import {
 } from './dom.js'
 
 const deviceCount = (n) => n + (n === 1 ? ' device' : ' devices')
-const label = (device) =>
-  device.since === null ? 'Original device' : 'Linked device · ' + device.slot.slice(0, 7)
 const contains = (rows, slot) => rows.some((d) => d.slot === slot)
 
 export function chatDevices(a, chat, messages) {
@@ -72,7 +71,7 @@ function card(a, device, added) {
       icon(slot === owner ? 'MonitorSmartphone' : 'Smartphone'),
       div(
         '',
-        strong(label(device)),
+        strong(publicDeviceName(a.s, device.owner, device.slot)),
         added && fine('New for this conversation'),
         slot === a.s.slot && fine('This device'),
         device.since !== null && fine('Added ' + new Date(device.since).toLocaleDateString()),
@@ -218,7 +217,7 @@ export function deviceWords(a, m, signal) {
   return stack(
     title(here ? 'This device' : 'Compare a device'),
     row(face(s, owner, 44), strong(s.person(owner).name)),
-    sub(label(device)),
+    sub(publicDeviceName(a.s, device.owner, device.slot)),
     p(
       here
         ? 'Ask your contact to open your profile, choose Receiving devices and find this device.'
@@ -250,7 +249,7 @@ export function lostDevice(a, m) {
       ),
       linked.map((d) =>
         btn(
-          'Remove ' + (s.prefs.labels.get(d.slot) || label(d)),
+          'Remove ' + (s.prefs.labels.get(d.slot) || publicDeviceName(s, d.owner, d.slot)),
           () => a.show('removeDevice', { slot: d.slot }),
           'secondary danger',
           'Trash2',

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { deviceName } from './device-names.js'
 import { messageGroups } from './profile-items.js'
 import {
   h,
@@ -544,11 +545,7 @@ export function reviewDrafts(a, m) {
   }
   const versions = choices.map(([slot, , value]) => {
     const device =
-      slot === s.slot
-        ? 'This device'
-        : slot === s.user
-          ? 'Original device'
-          : s.prefs.labels.get(slot) || 'Linked device · ' + slot.slice(0, 7)
+      slot === s.slot ? 'This device' : slot === s.user ? 'Original device' : deviceName(s, slot)
     return div(
       'draftChoice',
       strong(device),

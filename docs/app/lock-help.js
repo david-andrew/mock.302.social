@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { publicDeviceName as visibleName, deviceName as ownName } from './device-names.js'
 import { lockStatus, allowLock, cancelLock, requestLock, lockDevice } from '../protocol/locks.js'
 import {
   h,
@@ -19,21 +20,20 @@ import {
   warn,
   note,
   copyText,
+  person,
 } from './dom.js'
 
-const visibleName = (s, owner, slot) => {
-  if (owner === slot) return 'Original device'
-  const since = s.net.devices.get(slot)?.since
-  return (
-    'Linked device' +
-    (since ? ' added ' + new Date(since).toLocaleDateString() : '') +
-    ' · ' +
-    slot.slice(0, 7)
-  )
-}
-const ownName = (s, slot) => s.prefs.labels.get(slot) || visibleName(s, s.user, slot)
 const permissions = (s) => [...lockStatus(s.net).permissions.values()]
-const name = (s, id) => s.person(id).name
+export function lockShortcut(a, id) {
+  if (
+    a.s.demo ||
+    a.s.frozen ||
+    !permissions(a.s).some((p) => p.owner === id && p.helper === a.me && !p.used)
+  )
+    return null
+  return btn('Help lock a device', () => a.show('lostDevice', { id }), 'secondary', 'Lock')
+}
+const name = (s, id) => s.person(id)?.name || 'Unknown profile'
 const explanation =
   'When the update arrives, 302 locks in every tab on that device and turns off quick unlock. Anyone with its passphrase can still open it.'
 const delay = 'An offline or modified app might never lock. Copies of messages and keys can remain.'
@@ -52,7 +52,7 @@ function instructions(a, entry) {
   const text =
     'I lost my device (' +
     label +
-    '). Please check with me another way before you act. In 302.social, open my profile → Receiving devices → They lost a device. Choose this device and request a lock. Please share the update.'
+    '). Please check with me another way before you act. In 302.social, open my profile → Help lock a device. Choose this device and request a lock. Please share the update.'
   return btn('Copy what to ask ' + name(s, entry.helper), () => copyText(text), 'text', 'Copy')
 }
 export function askForLock(a) {
@@ -123,7 +123,7 @@ export function lockHelpers(a, m) {
       'Others see “' + visibleName(s, s.user, slot) + '”. Your private device name stays private.',
     ),
     p(
-      'If you lose it, call someone you chose. They can ask this device to lock once. They can’t read your messages, change your passphrase or sign in for you.',
+      'If you lose it, call someone you chose. They can ask this device to lock once. This gives them no access to your messages or passphrase.',
     ),
     current.length
       ? current.map((entry) =>
@@ -184,7 +184,7 @@ export function lockAction(a, m, signal) {
         p(
           'If you ever lose it, ask ' +
             partner +
-            ' to open your profile, choose Receiving devices, then They lost a device.',
+            ' to open your profile and choose Help lock a device.',
         ),
       !permission && warn('A request can’t confirm that the other device locked. ' + delay),
       op === 'remote' && btn('Lost a device?', () => a.show('lostDevice', { id: s.user }), 'text'),
@@ -199,6 +199,7 @@ export function lockAction(a, m, signal) {
     heading = 'Let ' + partner + ' lock this device?'
     action = 'Allow one lock'
     details = [
+      person(a, helper),
       p(
         'Only choose someone you trust. They could use this permission even if you didn’t ask them to.',
       ),
@@ -243,6 +244,7 @@ export function lockAction(a, m, signal) {
   return stack(
     title(heading),
     strong(device),
+    op !== 'help' && s.prefs.labels.has(slot) && fine(visibleName(s, s.user, slot)),
     details,
     !permission &&
       fine(

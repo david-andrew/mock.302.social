@@ -2,6 +2,7 @@
 // A private entry is addressed by field and key. A deletion has a version
 // too, so reopening an old update cannot bring a removed bookmark back.
 import { validSummary } from './access-methods.js'
+import { lockStatus } from '../protocol/locks.js'
 import { id, instant, matches, literal, string, isRecord } from '../protocol/fields.js'
 import { accessOrigin } from '../protocol/relay-access.js'
 import { maxBundleBytes, parseJson } from '../protocol/codec.js'
@@ -208,7 +209,7 @@ function invalid() {
   throw Error('The private data is incomplete or uses a newer format. Nothing was saved.')
 }
 const bounded = (rows) => Array.isArray(rows) && rows.length <= 100000
-export async function importPrivate(net, me, prefs, raw, from) {
+export async function importPrivate(net, me, prefs, raw, from, source) {
   const data = parseJson(raw, maxBundleBytes)
   const v5 = data?.format === '302.private/5'
   const v4 = v5 || data?.format === '302.private/4'
@@ -241,9 +242,28 @@ export async function importPrivate(net, me, prefs, raw, from) {
   if (v4) {
     if (!id(from) || from === slot(me) || !known(net, me.id, from)) invalid()
     const previous = prefs.unlockReports.get(from)
-    if (!previous || previous.revision < data.access.revision) {
-      updated.unlockReports.set(from, { ...data.access, received: Date.now() })
-      changes++
+    if (!previous || previous.revision <= data.access.revision) {
+      // Only use the signed source before merging, never our local union.
+      // This is evidence of what arrived, not proof of a lock taking effect.
+      const requests = new Set(previous?.requests)
+      const priorCount = requests.size
+      if (source) {
+        for (const [id, r] of lockStatus(source).requests)
+          if (r.slot === from && r.owner === me.id) requests.add(id)
+      }
+      if (!previous || previous.revision < data.access.revision) {
+        updated.unlockReports.set(from, {
+          ...data.access,
+          received: Date.now(),
+          requests: [...requests],
+        })
+        changes++
+      } else if (requests.size > priorCount) {
+        // A method might have been removed before the request arrived.
+        // Keep the original report and timestamp at the same revision.
+        updated.unlockReports.set(from, { ...previous, requests: [...requests] })
+        changes++
+      }
     }
   }
   for (const row of data.entries) {

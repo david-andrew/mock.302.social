@@ -140,14 +140,22 @@ async function start() {
     recipient,
     p('Unlock your profile here to review the request. Nothing is sent until you approve.'),
     stack(
-      quickMethods(v).map((item) =>
-        btn(
-          unlockLabel(item),
-          () => review(undefined, item.credential),
-          'secondary',
-          'Fingerprint',
+      // A service-backed profile must check for lock requests before quick
+      // unlock. This private window deliberately has no network connection.
+      !v.browser &&
+        v.passkey &&
+        fine(
+          'Use your passphrase here. This window can’t check your service for a lock request, so quick unlock is off.',
         ),
-      ),
+      v.browser &&
+        quickMethods(v).map((item) =>
+          btn(
+            unlockLabel(item),
+            () => review(undefined, item.credential),
+            'secondary',
+            'Fingerprint',
+          ),
+        ),
       form(
         (d) => review(d.get('password')),
         label(

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { deviceName, publicDeviceName, distinctName } from './device-names.js'
 import { startPairing, inspectDevice, inspectApproval, maxDeviceFile } from '../protocol/pairing.js'
 import { devicesFor, maxDevices } from '../protocol/devices.js'
 import { lockStatus } from '../protocol/locks.js'
@@ -342,11 +343,6 @@ export function enrollment(a, m, newPassphrase) {
   )
 }
 
-export function deviceName(s, slot) {
-  return (
-    s.prefs.labels.get(slot) || (slot === s.user ? 'Original device' : 'Device ' + slot.slice(0, 6))
-  )
-}
 function oneDevice(a, d) {
   const s = a.s,
     slot = d.grant,
@@ -365,6 +361,7 @@ function oneDevice(a, d) {
         fine(
           [
             here && 'This device',
+            !!s.prefs.labels.get(slot) && publicDeviceName(s, s.user, slot),
             original && 'Manages access',
             !original &&
               (d.state === 'conflict'
@@ -417,17 +414,23 @@ export function deviceAccess(a, m, signal) {
   const report = here ? accessSummary(s.vault) : s.prefs.unlockReports.get(m.slot)
   const name = deviceName(s, m.slot)
   const remote = !here && s.primary && !s.frozen && !s.demo
-  const requested = remote
-    ? new Set(
-        [...lockStatus(s.net).requests.values()]
-          .filter((r) => r.owner === s.user && r.slot === m.slot)
-          .map((r) => r.method)
-          .filter(Boolean),
-      )
-    : new Set()
+  const requests = here
+    ? []
+    : [...lockStatus(s.net).requests].filter(([, r]) => r.owner === s.user && r.slot === m.slot)
+  const received = new Set(report?.requests)
+  const waiting = requests.some(([id]) => !received.has(id))
+  const requested = new Set(requests.map(([, r]) => r.method).filter(Boolean))
   return stack(
     title(name),
     fine((here ? 'This device · ' : '') + (original ? 'Manages access' : 'Linked device')),
+    !!requests.length &&
+      (waiting
+        ? warn(
+            'Lock or removal requested. No private update from this device has confirmed all requests yet.',
+          )
+        : note(
+            'A private update from this device included the request. This can’t prove that it locked.',
+          )),
     !here &&
       (report
         ? note(
@@ -509,6 +512,7 @@ export function deviceAccess(a, m, signal) {
             const label = d.get('deviceLabel').trim()
             if (!label || invalidLabel(label) || label.length > 48)
               throw Error('Choose a short name for this device.')
+            distinctName(s, m.slot, label)
             await s.changePreferences((p) => p.labels.set(m.slot, label))
             if (a.modal === m) a.back()
           },
@@ -533,7 +537,11 @@ export function deviceAccess(a, m, signal) {
         'Trash2',
       ),
     !here && !s.primary && fine('Use the original device to remove a linked device.'),
-    fine('Device reference · ' + m.slot.slice(0, 8)),
+    fine(
+      'Others see “' +
+        publicDeviceName(s, s.user, m.slot) +
+        '”. Only your own devices see a private name.',
+    ),
   )
 }
 export function devices(a) {
@@ -705,6 +713,7 @@ export function addDevice(a, m, signal) {
         const label = d.get('label').trim()
         if (!label || invalidLabel(label)) throw Error('Choose a short name for this device.')
         try {
+          distinctName(s, null, label)
           m.service = d.get('includeService') ? offer : null
           m.grant = await s.grant(m.invite, label, confirm.read(d), signal)
           if (!signal.aborted)
@@ -831,6 +840,7 @@ export function removeDevice(a, m, signal) {
     )
   return stack(
     title('Remove ' + deviceName(s, m.slot) + '?'),
+    s.prefs.labels.has(m.slot) && fine(publicDeviceName(s, s.user, m.slot)),
     warn(
       'This stops future access when others receive the change. It can’t erase messages or copies already on that device.',
     ),

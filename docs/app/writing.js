@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { deviceName } from './device-names.js'
 
 import { encode } from '../protocol/fields.js'
 import {
@@ -284,7 +285,7 @@ export function writingReview(a, m) {
             ? 'This device'
             : slot === s.user
               ? 'Original device'
-              : s.prefs.labels.get(slot) || 'Linked device · ' + slot.slice(0, 7),
+              : deviceName(s, slot),
         ),
         data
           ? [

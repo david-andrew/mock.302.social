@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { reasons } from '../protocol/events.js'
 import { profileItems } from './profile-items.js'
+import { lockShortcut } from './lock-help.js'
 import {
   h,
   div,
@@ -492,6 +493,8 @@ export function profile(a, m, signal) {
       summary.append(
         btn('Receiving devices', () => a.show('audience', { id }), 'text', 'MonitorSmartphone'),
       )
+      const helpLock = direct && lockShortcut(a, id)
+      if (helpLock) summary.append(helpLock)
     }
     summary.append(
       div(
