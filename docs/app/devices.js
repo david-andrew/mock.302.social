@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { startPairing, inspectDevice, inspectApproval, maxDeviceFile } from '../protocol/pairing.js'
 import { devicesFor, maxDevices } from '../protocol/devices.js'
+import { lockStatus } from '../protocol/locks.js'
 import { receiveApproval, sendApproval } from '../protocol/device-return.js'
 import { service, stun } from './live.js'
 import { Session } from './session.js'
-import { methodSummary } from './unlock-settings.js'
-import { accessSummary } from './access-methods.js'
+import { methodSummary, testUnlock, confirmDevice } from './unlock-settings.js'
+import { accessSummary, quickMethods } from './access-methods.js'
 import { delays } from './session-lock.js'
 import { lockAll } from './store.js'
 import { openApprovalData } from './device-state.js'
@@ -406,7 +407,7 @@ function oneDevice(a, d) {
     ),
   )
 }
-export function deviceAccess(a, m) {
+export function deviceAccess(a, m, signal) {
   const { s } = a
   const here = m.slot === s.slot
   const original = m.slot === s.user
@@ -415,6 +416,15 @@ export function deviceAccess(a, m) {
     return stack(title('Device removed'), p('This device no longer has access.'))
   const report = here ? accessSummary(s.vault) : s.prefs.unlockReports.get(m.slot)
   const name = deviceName(s, m.slot)
+  const remote = !here && s.primary && !s.frozen && !s.demo
+  const requested = remote
+    ? new Set(
+        [...lockStatus(s.net).requests.values()]
+          .filter((r) => r.owner === s.user && r.slot === m.slot)
+          .map((r) => r.method)
+          .filter(Boolean),
+      )
+    : new Set()
   return stack(
     title(name),
     fine((here ? 'This device · ' : '') + (original ? 'Manages access' : 'Linked device')),
@@ -434,7 +444,29 @@ export function deviceAccess(a, m) {
       fine('Each device has its own passphrase. A backup can restore a copy of this device.'),
       here && !s.frozen && btn('Change passphrase', () => a.show('changePassphrase'), 'text'),
     ),
-    report?.methods.map(methodSummary),
+    report?.methods.map((method, i) =>
+      methodSummary(
+        method,
+        here && !s.frozen
+          ? [
+              testUnlock(a, quickMethods(s.vault)[i], signal),
+              btn(
+                'Remove this method',
+                () => a.show('unlockSettings', { removing: quickMethods(s.vault)[i] }),
+                'text danger',
+              ),
+            ]
+          : remote &&
+              method.removal &&
+              (requested.has(method.removal)
+                ? fine('Removal requested. Get a new private update to check.')
+                : btn(
+                    'Remove this method',
+                    () => a.show('lockAction', { op: 'remote', slot: m.slot, method }),
+                    'text danger',
+                  )),
+      ),
+    ),
     report && !report.methods.length && fine('No quick unlock methods set up.'),
     report && fine('Automatic lock · ' + delays.get(report.minutes)),
     here &&
@@ -449,6 +481,21 @@ export function deviceAccess(a, m) {
       !s.frozen &&
       btn('Change automatic lock', () => a.show('unlockSettings', { timer: true }), 'text', 'Lock'),
     here && btn('Lock this device', lockAll, 'text', 'Lock'),
+    remote &&
+      btn(
+        'Request a lock',
+        () => a.show('lockAction', { op: 'remote', slot: m.slot }),
+        'secondary',
+        'Lock',
+      ),
+    !s.demo &&
+      !s.frozen &&
+      btn(
+        'Who can lock this device?',
+        () => a.show('lockHelpers', { slot: m.slot }),
+        'text',
+        'Users',
+      ),
     !here &&
       !s.frozen &&
       btn('Receive private update', () => a.show('receiveDevice'), 'text', 'FileUp'),
@@ -645,6 +692,7 @@ export function addDevice(a, m, signal) {
     )
   const offer = s.serviceOffer
   const approve = submit('Approve my device', 'ShieldCheck', 'primary', 'Approving device…')
+  const confirm = confirmDevice(s)
   return stack(
     title('Check both screens'),
     until(m.invite.request),
@@ -658,7 +706,7 @@ export function addDevice(a, m, signal) {
         if (!label || invalidLabel(label)) throw Error('Choose a short name for this device.')
         try {
           m.service = d.get('includeService') ? offer : null
-          m.grant = await s.grant(m.invite, label)
+          m.grant = await s.grant(m.invite, label, confirm.read(d), signal)
           if (!signal.aborted)
             m.sent = await s.privateUpdate(m.grant, {
               request: m.invite.code,
@@ -700,6 +748,7 @@ export function addDevice(a, m, signal) {
       fine(
         'Follows, bookmarks and drafts travel privately. Device keys and the fact that you added a device are public. Your original signing key stays here.',
       ),
+      confirm.fields,
       approve,
     ),
   )
@@ -759,8 +808,9 @@ export function receiveDevice(a, m, signal) {
     }),
   )
 }
-export function removeDevice(a, m) {
+export function removeDevice(a, m, signal) {
   const s = a.s
+  const confirm = confirmDevice(s)
   if (m.done)
     return stack(
       title('Device removed'),
@@ -787,15 +837,14 @@ export function removeDevice(a, m) {
     p(
       'Only changes you already have here will be kept. Sync first if you still have the other device and trust it.',
     ),
-    btn(
-      'Remove device',
-      async () => {
-        await s.revoke(m.slot)
+    form(
+      async (d) => {
+        await s.revoke(m.slot, confirm.read(d), signal)
         m.done = true
         if (a.modal === m) a.renderModal()
       },
-      'secondary danger',
-      'Trash2',
+      confirm.fields,
+      submit('Remove device', 'Trash2', 'secondary danger', 'Removing…'),
     ),
     btn('Cancel', () => a.back(), 'text'),
   )

@@ -190,7 +190,11 @@ export async function exportPrivate(
       ? '302.private/2'
       : '302.private/1'
   const preferences = {
-    format: access ? '302.private/4' : format,
+    format: access?.methods.some((m) => m.removal)
+      ? '302.private/5'
+      : access
+        ? '302.private/4'
+        : format,
     entries: rows,
     keys,
     ...(access ? { access } : {}),
@@ -206,15 +210,24 @@ function invalid() {
 const bounded = (rows) => Array.isArray(rows) && rows.length <= 100000
 export async function importPrivate(net, me, prefs, raw, from) {
   const data = parseJson(raw, maxBundleBytes)
-  const v4 = data?.format === '302.private/4'
+  const v5 = data?.format === '302.private/5'
+  const v4 = v5 || data?.format === '302.private/4'
   const v3 = v4 || data?.format === '302.private/3'
   const v2 = data?.format === '302.private/2'
   if (
     !matches(data, {
       format: literal(
-        v4 ? '302.private/4' : v3 ? '302.private/3' : v2 ? '302.private/2' : '302.private/1',
+        v5
+          ? '302.private/5'
+          : v4
+            ? '302.private/4'
+            : v3
+              ? '302.private/3'
+              : v2
+                ? '302.private/2'
+                : '302.private/1',
       ),
-      ...(v4 ? { access: validSummary } : {}),
+      ...(v4 ? { access: (summary) => validSummary(summary, v5) } : {}),
       entries: bounded,
       keys: bounded,
     })

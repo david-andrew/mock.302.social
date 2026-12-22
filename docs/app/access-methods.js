@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { matches } from '../protocol/fields.js'
+import { matches, id, encode } from '../protocol/fields.js'
 import { delays } from './session-lock.js'
 
 // Preserve a previously enrolled credential as the first local method.
@@ -24,6 +24,8 @@ export function addMethod(v, item, label) {
   if (methods.some((m) => m.credential === item.credential))
     throw Error('This way to unlock is already saved here.')
   if (label) item.label = label
+  // A single-use reference for remote removal. Never reveal a provider's credential ID.
+  item.removal = encode(crypto.getRandomValues(new Uint8Array(32)))
   if (!v.passkey) v.passkey = item
   else v.extraUnlocks = [...methods.slice(1), item]
 }
@@ -45,6 +47,7 @@ export function accessSummary(v) {
     minutes: v.idleMinutes ?? 0,
     methods: quickMethods(v).map((item) => ({
       label: item.label || '',
+      ...(item.removal ? { removal: item.removal } : {}),
       kind:
         item.binding?.attachment === 'cross-platform'
           ? 'external'
@@ -55,7 +58,7 @@ export function accessSummary(v) {
     })),
   }
 }
-export function validSummary(v) {
+export function validSummary(v, withRemoval = false) {
   return matches(v, {
     revision: (n) => Number.isSafeInteger(n) && n >= 0,
     minutes: (n) => delays.has(n),
@@ -63,11 +66,15 @@ export function validSummary(v) {
       Array.isArray(rows) &&
       rows.length <= maxMethods &&
       rows.every((row) =>
-        matches(row, {
-          label: validLabel,
-          kind: (k) => ['external', 'built-in', 'other'].includes(k),
-          sync: (yes) => yes === null || typeof yes === 'boolean',
-        }),
+        matches(
+          row,
+          {
+            label: validLabel,
+            kind: (k) => ['external', 'built-in', 'other'].includes(k),
+            sync: (yes) => yes === null || typeof yes === 'boolean',
+          },
+          withRemoval ? { removal: id } : {},
+        ),
       ),
   })
 }

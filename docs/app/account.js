@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { quickMethods, unlockLabel } from './access-methods.js'
+import { lockExplanation } from './remote-lock.js'
 import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
@@ -134,6 +135,13 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
   )
 }
 export function gate(v, open, restore = false) {
+  let paused
+  if (!restore) {
+    try {
+      paused = sessionStorage.getItem('302-access-paused')
+      sessionStorage.removeItem('302-access-paused')
+    } catch {}
+  }
   const pass = input('password', 'Your passphrase', {
     required: true,
     type: 'password',
@@ -179,11 +187,17 @@ export function gate(v, open, restore = false) {
   }
   const content = stack(
     title(restore ? 'Restore your profile' : 'Welcome back'),
+    paused &&
+      warn(
+        'Your service stopped accepting this device, so 302 locked. Check Devices on the original or use your passphrase for the saved copy.',
+      ),
     restore
       ? warn(
           'Restoring replaces a device. Keep only one active copy of that backup. For a second device, use Link this device instead. Exchange recent updates before posting.',
         )
-      : p('Unlock the profile saved in this browser.'),
+      : lockExplanation(v.lockReason)
+        ? warn(lockExplanation(v.lockReason))
+        : p('Unlock the profile saved in this browser.'),
     !restore &&
       quickMethods(v).map((item, i) =>
         btn(
@@ -194,6 +208,7 @@ export function gate(v, open, restore = false) {
         ),
       ),
     !v.passkey &&
+      !v.lockReason &&
       !restore &&
       fine(
         'Want to use your screen lock next time? After unlocking, choose Settings → Remember this device.',

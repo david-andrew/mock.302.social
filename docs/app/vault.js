@@ -65,13 +65,14 @@ export async function enablePasskey(me, name, options) {
   const { item, key } = await createUnlock(name, options)
   return { ...item, ...(await seal(me, key, item.salt)) }
 }
-export async function unlock(v, password, credential = v?.passkey?.credential) {
+export async function unlock(v, password, credential = v?.passkey?.credential, signal) {
   if (!v || v.version !== 1 || !id(v.id) || !validSeal(v.password))
     throw Error('Choose a 302.social backup file.')
   const item =
     password === undefined ? quickMethods(v).find((m) => m.credential === credential) : v.password
   if (!item) throw Error('Use your passphrase on this device.')
-  const key = password === undefined ? await deviceKey(item) : await derive(password, item.salt)
+  const key =
+    password === undefined ? await deviceKey(item, signal) : await derive(password, item.salt)
   let raw
   try {
     raw = await unseal(item, key)

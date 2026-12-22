@@ -58,7 +58,8 @@ import { snapshot, SnapshotLimit } from './local.js'
 import { deviceSnapshot, openDeviceSnapshot, checkDeviceSpace } from './device-pages.js'
 import { accessSummary, addMethod, removeMethod, validLabel } from './access-methods.js'
 import { delays, watchIdle } from './session-lock.js'
-import { stored, create, replace } from './store.js'
+import { stored, create, replace, lockAll } from './store.js'
+import { pendingLock } from './remote-lock.js'
 
 export function relayOrigin(address) {
   if (!address) return ''
@@ -170,6 +171,7 @@ export class Session {
     return signingHead(this.net, this.user, this.slot)
   }
   requireReady() {
+    if (this.closed) throw Error('This tab is locked.')
     if (this.restoring) throw Error('Finish restoring before signing or sharing changes.')
   }
   get slot() {
@@ -242,6 +244,30 @@ export class Session {
       output[key] = typeof value === 'boolean' ? value : [...value]
     return output
   }
+  async enforceLocks(net, prefs, move = {}) {
+    if (this.demo || this.fresh) return
+    const prior = this.vault
+    const locked = pendingLock(net, this.me, prior)
+    if (!locked) return
+    try {
+      const { history, writes } = await deviceSnapshot(
+        this.me,
+        net,
+        this.state(prefs),
+        prior.history,
+      )
+      await replace(prior, { ...locked, ...move, history }, writes)
+    } catch {
+      // A full disk must not leave the old wrappers usable just because the
+      // new network did not fit. Still check the generation of the vault.
+      await replace(prior, locked)
+    } finally {
+      this.close()
+      globalThis.document?.getElementById('app')?.replaceChildren()
+      lockAll()
+    }
+    throw Error('This device was locked. Unlock the profile again.')
+  }
   async persist(net, prefs = this.prefs, options) {
     if (this.closed) throw Error('This tab is locked.')
     prefs = afterBlocks(net, this.me, prefs)
@@ -256,6 +282,7 @@ export class Session {
       prefs = { ...prefs, backupCheck: new Map(prefs.backupCheck).set('changed', true) }
     }
     if (!this.demo) {
+      if (net !== this.net) await this.enforceLocks(net, prefs)
       let saved
       const prepare = () => deviceSnapshot(this.me, net, this.state(prefs), this.vault.history)
       try {
@@ -383,11 +410,13 @@ export class Session {
           await this.persist(next, prefs)
         else if (this.fresh) this.net.replace(next)
         this.offline = false
+        this.connectedOnce = true
         if (notify) this.notify()
       } catch (error) {
         // Even a successful download can exceed local storage. Pause all
         // contact until the verified copy (including any cuts) is durable.
         this.offline = true
+        this.checkDenial(error)
         this.refreshIssue =
           error instanceof RelayDenied
             ? 'access'
@@ -573,6 +602,7 @@ export class Session {
         }
         // Update the server choice, encrypted history and read-only marker
         // atomically. Keep passphrase, passkey and independent device identity.
+        await this.enforceLocks(net, prefs, { browser: !plan, relay: base })
         const { history, writes } = await deviceSnapshot(
           this.me,
           net,
@@ -610,12 +640,34 @@ export class Session {
     globalThis.document?.getElementById('app')?.replaceChildren()
     globalThis.location?.reload()
   }
+  checkDenial(error) {
+    // An invitation-only service may stop returning history as soon as the
+    // grant ends. Protect the open tab, but never delete local data or infer
+    // a signed revocation from a server error. A passphrase can open it offline.
+    if (
+      !(error instanceof RelayDenied) ||
+      this.primary ||
+      !this.restricted ||
+      this.closed ||
+      !this.watching ||
+      !this.connectedOnce
+    )
+      return
+    try {
+      sessionStorage.setItem('302-access-paused', 'true')
+    } catch {}
+    this.close()
+    globalThis.document?.getElementById('app')?.replaceChildren()
+    lockAll()
+  }
   scheduleLock() {
     this.cancelIdle?.()
     this.cancelIdle = watchIdle(this.vault.idleMinutes, () => this.lockHere())
   }
   watch() {
     if (this.demo) return
+    this.watching = true
+    if (!this.offline) this.connectedOnce = true
     this.scheduleLock()
     const channel = (this.channel = globalThis.BroadcastChannel
       ? new BroadcastChannel('302-device')
@@ -623,8 +675,7 @@ export class Session {
     if (channel)
       channel.onmessage = (event) => {
         if (event.data === 'lock') {
-          this.close()
-          location.reload()
+          this.lockHere()
           return
         }
         void this.serialize(() => this.readDevice()).catch(() => {
@@ -649,6 +700,7 @@ export class Session {
       const paused = (error) => {
         if (error instanceof RelayDenied) this.refreshIssue = 'access'
         this.offline = true
+        this.checkDenial(error)
         this.notify()
       }
       if (this.restricted) {
@@ -942,6 +994,35 @@ export class Session {
       this.notify()
     }, true)
   }
+  // A session left open on a lost phone must not be enough to change
+  // a helper or ask another device to forget a way to sign in.
+  async confirmUnlock(authorization, signal) {
+    const credential = authorization?.credential
+    const password = typeof authorization === 'string' ? authorization : undefined
+    if (this.demo || this.closed || this.frozen || (!password && !credential))
+      throw Error('Enter the passphrase for this device.')
+    const before = this.vault
+    const me = await unlock(before, password, credential, signal)
+    if (me.signKey !== this.me.signKey || me.boxKey !== this.me.boxKey)
+      throw Error('The profile changed. Unlock it again.')
+    signal?.throwIfAborted()
+    if (this.closed) throw Error('This tab is locked.')
+    return before
+  }
+  async signedControl(authorization, build, signal) {
+    const before = await this.confirmUnlock(authorization, signal)
+    return this.send(() => {
+      signal?.throwIfAborted()
+      if (
+        this.closed ||
+        this.frozen ||
+        this.vault.password.data !== before.password.data ||
+        this.vault.unlockRevision !== before.unlockRevision
+      )
+        throw Error('The device settings changed. Try again.')
+      return build(this.net, this.me)
+    })
+  }
   changePassphrase(current, next) {
     return this.serialize(async () => {
       if (this.demo || !this.vault)
@@ -964,13 +1045,13 @@ export class Session {
     this.requireReady()
     return pack(this.net, this.me)
   }
-  async grant(invite, label) {
-    const event = await this.send(() => grantFor(invite))
+  async grant(invite, label, authorization, signal) {
+    const event = await this.signedControl(authorization, () => grantFor(invite), signal)
     if (label) await this.changePreferences((prefs) => prefs.labels.set(event.id, label))
     return event.id
   }
-  revoke(grant) {
-    return this.send(() => revokeDevice(this.net, grant))
+  revoke(grant, authorization, signal) {
+    return this.signedControl(authorization, () => revokeDevice(this.net, grant), signal)
   }
   get serviceOffer() {
     if (this.demo || this.browser || !this.primary || !accessOrigin(this.base)) return null
@@ -1229,17 +1310,29 @@ export class Session {
         s.fresh = true
         await s.persist(net)
       }
+      await s.enforceLocks(net, s.prefs)
     } else if (restore || v.browser) throw Error('This file needs a copy of your network history.')
     if (!s.browser) {
       if (v.relay) relayOrigin(v.relay)
       try {
         await s.refresh()
       } catch (error) {
-        if (!v.history) throw error
+        if (!v.history || s.closed) throw error
+        if (password === undefined) {
+          s.close()
+          throw Error(
+            'Couldn’t check for a lock or removal. Try again online or use your passphrase to open the saved copy.',
+          )
+        }
       }
     }
     if (!ownsKeys(s.net, me))
       throw Error('This network doesn’t know your profile yet. Try the site where you created it.')
+    if (s.vault.lockReason && s.vault.lockReason !== 'revoked') {
+      const next = { ...s.vault }
+      delete next.lockReason
+      s.vault = await replace(s.vault, next)
+    }
     return s
   }
 }

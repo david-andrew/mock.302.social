@@ -19,6 +19,7 @@ import {
   errorText,
 } from './dom.js'
 import { unlockSettings } from './unlock-settings.js'
+import { lockHelpers, lockAction } from './lock-help.js'
 import { Session } from './session.js'
 import { chatAlerts, stopFilteredAlerts } from './alerts.js'
 import { activeThreads, unreadThreads, unreadLabel } from './conversations.js'
@@ -109,6 +110,8 @@ const nav = [
 const root = document.getElementById('app')
 const modalViews = {
   unlockSettings,
+  lockHelpers,
+  lockAction,
   delivery,
   inboxFile,
   recovery,
@@ -324,6 +327,7 @@ class App {
           'compareHistory',
           'chatAlerts',
           'devices',
+          'lockHelpers',
           'audience',
           'deviceWords',
           'lostDevice',

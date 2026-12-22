@@ -7,6 +7,7 @@ import {
   checkAudience,
 } from '../protocol/audience.js'
 import { comparison } from './compare.js'
+import { askForLock, helpFriend } from './lock-help.js'
 import {
   h,
   div,
@@ -223,6 +224,7 @@ export function lostDevice(a, m) {
       s.primary && !s.frozen ? activeDevices(s.net, id).filter((d) => d.slot !== id) : []
     return stack(
       title('Lost a device?'),
+      askForLock(a),
       sub('A linked phone or computer'),
       p(
         'Use your original device to remove it. Send the update to your contacts so they stop sending new messages to it. Old copies can remain.',
@@ -257,6 +259,7 @@ export function lostDevice(a, m) {
     warn(
       'First, check in person or another way you trust. Someone else might be using this profile. Avoid sending anything sensitive for now.',
     ),
+    helpFriend(a, id),
     sub('They lost a linked device'),
     p(
       'Ask them to remove it from Settings → Devices on the original. Get their signed update. Check that the missing device is gone before you send another message.',

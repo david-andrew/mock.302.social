@@ -21,7 +21,63 @@ import { support } from './device-unlock.js'
 import { delays } from './session-lock.js'
 import { quickMethods, unlockLabel, maxMethods, validLabel } from './access-methods.js'
 
-export function methodSummary(method) {
+export function confirmDevice(s) {
+  const methods = quickMethods(s.vault)
+  const choice = h(
+    'select',
+    { name: 'confirmMethod' },
+    methods.map((method, i) => h('option', { value: String(i) }, unlockLabel(method))),
+    h('option', { value: 'password' }, 'Use my passphrase'),
+  )
+  const password = input('currentPassword', 'Current passphrase', {
+    type: 'password',
+    required: true,
+    autocomplete: 'current-password',
+  })
+  const field = label('Passphrase for this device', password)
+  const sync = () => {
+    field.hidden = password.disabled = choice.value !== 'password'
+  }
+  choice.addEventListener('change', sync)
+  sync()
+  return {
+    fields: [!!methods.length && label('Confirm it’s you', choice), field],
+    read(d) {
+      const method = d.get('confirmMethod')
+      return method && method !== 'password'
+        ? { credential: methods[Number(method)]?.credential }
+        : d.get('currentPassword')
+    },
+  }
+}
+export function testUnlock(a, method, signal) {
+  const result = h('small', { role: 'status' })
+  return div(
+    '',
+    btn(
+      'Try it now',
+      async () => {
+        result.textContent = 'Checking…'
+        try {
+          await a.s.confirmUnlock({ credential: method.credential }, signal)
+          if (!signal.aborted)
+            result.textContent = method.binding
+              ? 'It worked. Your device checked you and unlocked this copy.'
+              : 'It worked. Set this up again to check whether it can sync.'
+        } catch {
+          if (!signal.aborted)
+            result.textContent =
+              'Couldn’t unlock this way. Check your screen lock or key. Keep your passphrase handy.'
+        }
+      },
+      'text',
+      'KeyRound',
+    ),
+    result,
+  )
+}
+
+export function methodSummary(method, action) {
   const kind =
     method.kind === 'external'
       ? 'Security key or phone'
@@ -39,6 +95,7 @@ export function methodSummary(method) {
           ? 'Your provider says this stays on one device or key.'
           : 'Ask this device to check whether it can sync.',
     ),
+    action,
   )
 }
 
@@ -274,6 +331,10 @@ export function unlockSettings(a, m, signal) {
     p(
       'Use your screen lock or a security key next time. Anyone who can pass that check could open this profile.',
     ),
+    !s.browser &&
+      fine(
+        'Quick unlock checks your service for lock requests. If the service is unavailable, use your passphrase.',
+      ),
     form(
       (d) => change(d, 'enable'),
       item && methodName,
