@@ -2755,6 +2755,27 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
 .generatedHelp:empty {
   display: none;
 }
+.localSetup.signupSetup {
+  padding: 0;
+  border: 0;
+}
+@media (max-width: 380px) {
+  form:has(> .signupSetup) { gap: 10px; }
+}
+.phraseTools summary,
+.signupSetup summary {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+  padding-block: 9px;
+}
+.phraseTools summary:hover,
+.signupSetup summary:hover {
+  text-decoration: underline;
+}
+.phraseTools .row {
+  margin-top: 10px;
+}
 .secretWords {
   padding: 12px;
   background: var(--mint);

@@ -76,7 +76,7 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
     field.setAttribute('aria-invalid', String(!counter.hidden))
   }
   const readable = h('code', { class: 'secretWords', hidden: true, dir: 'ltr' })
-  const details = div('generatedHelp')
+  const generatedHelp = div('generatedHelp')
   let generated = false
   const { reveal, show: showPhrase } = visibility(field, caption, (show) => {
     readable.hidden = !show || !generated
@@ -92,7 +92,8 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
     async () => {
       const previous = field.value
       const phrase = await generatePhrase(Number(count.value))
-      if (!field.isConnected || previous !== field.value) return
+      if (!field.isConnected || !suggestions.open || field.disabled || previous !== field.value)
+        return
       field.value = phrase
       generated = true
       showPhrase(false)
@@ -101,7 +102,7 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
       const saved = check('keptPhrase', 'I saved these private words somewhere safe.', {
         required: true,
       })
-      details.replaceChildren(
+      generatedHelp.replaceChildren(
         fine(
           'Generated on this device. Use Show to read all the words. Keep them private. Never use the public words from Link up.',
         ),
@@ -111,9 +112,16 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
     },
     'secondary compact',
   )
+  const suggestions = h(
+    'details',
+    null,
+    h('summary', null, 'Suggest a password for me'),
+    fine('Use a password manager or let this device pick random words for you.'),
+    div('row wrapRow', count, generate),
+  )
   field.addEventListener('input', () => {
     generated = false
-    details.replaceChildren()
+    generatedHelp.replaceChildren()
     readable.hidden = true
     readable.textContent = ''
     generate.textContent = field.value ? 'Replace with random words' : 'Generate words'
@@ -126,12 +134,8 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
     reveal,
     counter,
     readable,
-    div(
-      'phraseTools',
-      fine('Use a password manager or generate five or more random words here.'),
-      div('row wrapRow', count, generate),
-      details,
-    ),
+    // Keep the required save confirmation visible even with suggestions closed.
+    div('phraseTools', suggestions, generatedHelp),
   )
 }
 export function gate(v, open, restore = false) {
@@ -293,13 +297,14 @@ export function start(a, m) {
     !m.invited &&
       h(
         'details',
-        { class: 'localSetup' },
-        h('summary', null, 'Advanced setup'),
+        { class: 'localSetup signupSetup' },
+        h('summary', null, 'Advanced setup (optional)'),
         p(
-          'Only enter an address if you’re using a public server to share updates automatically. For a group invitation, leave this blank.',
+          'Leave this blank unless your group uses a public relay. Linking up, live sharing and device sync work without a relay address.',
         ),
+        p('Have a group invitation? Open it before linking a person or adding a device.'),
         label(
-          'Relay address',
+          'Public relay address',
           input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' }),
         ),
         check(
@@ -321,7 +326,7 @@ export function start(a, m) {
         ? p(
             'You’ll use this browser to sign in. You’ll review the group invitation before sharing anything.',
           )
-        : p('You’ll use this browser to sign in. No email or phone number needed.'),
+        : p('You’ll use this browser to sign in. No email, phone number or server needed.'),
     m.existing && btn('Link this device', () => newDevice(a, m), 'primary', 'MonitorSmartphone'),
     m.existing &&
       fine('Replacing a device? Use its backup file and passphrase. Stop using the old copy.'),

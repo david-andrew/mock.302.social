@@ -30,7 +30,7 @@
   </div></header>
   <main id="main" tabindex="-1">
     <h1>How 302.social works</h1>
-    <p>Have a group invitation? <a href="#join">Use it first</a>. Once you’ve linked up with someone, you can’t use a group invitation with that profile. Otherwise, <a href="#links">start with a friend</a>.</p>
+      <p>Have a group invitation? <a href="#join">Use it first</a>. Once you’ve linked up with someone or added another device, you can’t use a group invitation with that profile. Otherwise, <a href="#links">start with a friend</a>.</p>
     <details class="guideIndex">
       <summary>All topics in this guide</summary>
       <nav id="contents" aria-label="Guide contents">
@@ -314,10 +314,11 @@
     </section>
     <section class="prose" id="relays">
       <h2>Use a shared relay or leave one</h2>
+      <p><b>Creating a profile?</b> Leave the relay address blank unless you’ve agreed to use a public relay. Sloppy helps you connect when both screens are open for live sharing or device sync. It doesn’t hold messages for later. You never need to enter its address.</p>
       <p>For a new private group, <a href="host.html">choose how to host it</a> or <a href="host.html#volunteer">ask a volunteer</a>. If you run an existing group, see <a href="host.html#care">how to check delivery, keep backups and move to a different computer</a>.</p>
       <p>A relay keeps updates until you next open the site. It’s useful when friends are online at different times. Agree on a service and its audience together. <b>Anyone with access can download the public history</b>, including old posts, links, reports, blocks and who messaged whom. Private message text stays encrypted. Keep a separate backup of your profile.</p>
       <p>Have an invitation? Follow the <a href="#group">group setup instructions</a>. When adding a device or checking a backup, enter the original service address, then select <b>invitation-only</b>. This identifies your profile to that service without a new invitation. Check the address first.</p>
-      <p>Starting together? Use the same trusted HTTPS address under <b>Advanced setup</b> when creating each profile. You still need to meet and confirm your links.</p>
+      <p>Using a public relay? Enter the same trusted HTTPS address under <b>Advanced setup</b> when creating each profile. You still need to meet and confirm your links.</p>
       <p>Already linked in your browsers? Exchange the latest updates, then pause posting. A person who runs a server can choose <b>Settings → Shared relay → Prepare a new relay</b> on one device. Agree before sharing the group’s history. Follow the <a href="https://github.com/david-andrew/llap#start-a-new-relay-from-a-browser-network">server setup instructions</a>. No service is created by the website.</p>
       <ol>
         <li>On each device, open <b>Settings → Shared relay</b>. Enter the service address and choose <b>Check relay</b>. This downloads public records. The service sees your internet address. Your browser uploads nothing from your profile during the check.</li>
@@ -408,7 +409,7 @@
       <p>Before you need a backup, try <b>Settings → Back up profile → Check a backup file</b>. Open the file with its passphrase to check its signed history against this browser. Your current copy stays in place. Download a new backup after important changes.</p>
       <p>On a replacement device choose <b>I have a profile → Restore from a backup</b>. Your backup opens read-only. Look at the last change shown. If anything is missing, choose <b>Check with a contact</b>. Get a signed update from another linked device or ask a friend to open <b>Settings → Exchange updates</b> and share their code, text or file. Keep your backup and passphrase to yourself.</p>
       <p>Each contact can only supply changes they received. Try more than one if you’re unsure. Choose <b>Resume using this profile</b> only if you recognize your latest changes and the old copy is out of use. Otherwise stay read-only. Live sharing stays off until you enable it again.</p>
-      <p>Use a password manager to generate and save a unique random password of at least 16 characters. Prefer words? Choose <b>Generate words</b> for a private passphrase made on your device. The default is six words. You can choose five to eight. Save the entire phrase in order, spaces included. If you use Copy, remember that other applications or your clipboard history may retain it.</p>
+      <p>Use a password manager to generate and save a unique random password of at least 16 characters. Prefer words? Open <b>Suggest a password for me</b> under the passphrase field, then choose <b>Generate words</b>. Your device picks six random words by default. You can choose five to eight. Save the entire phrase in order, spaces included. If you use Copy, remember that other applications or your clipboard history may retain it.</p>
       <p><b>Keep your passphrase private.</b> Only the comparison words in Link up are for reading aloud. Never use them to unlock a profile.</p>
       <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. Quick unlock alone cannot replace a missing backup.</p>
       <p>A backup replaces a device. Don’t run two copies of one backup. They can sign conflicting updates and freeze your access. If the original device is compromised or unrecoverable, make a new profile and ask friends to remove the old one and link up again. Restoring a backup cannot disable a stolen copy.</p>

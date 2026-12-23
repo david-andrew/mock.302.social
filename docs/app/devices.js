@@ -724,6 +724,14 @@ export function addDevice(a, m, signal) {
   if (!m.invite)
     return stack(
       title('Add device'),
+      s.canJoinInvitation &&
+        div(
+          'joinFirst',
+          fine(
+            'Have a group invitation? Use it before adding a device. You can’t use it with this profile afterward.',
+          ),
+          btn('I have an invitation', () => a.show('openInvitation'), 'text'),
+        ),
       p(
         'On your other device, open 302.social and choose ',
         strong('I have a profile → Link this device'),
