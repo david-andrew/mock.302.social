@@ -288,7 +288,7 @@ export function unlockSettings(a, m, signal) {
     h('summary', null, 'How this works and other options'),
     stack(
       p(
-        'Your browser may call this a passkey. It checks your screen lock or security key and unlocks the encrypted profile here. 302 never receives your fingerprint, face or PIN.',
+        'Your browser checks your screen lock or security key to open the encrypted profile here. 302 never receives your fingerprint, face or PIN.',
       ),
       p(
         'Some providers sync credentials. 302 can’t verify the exact computer, its disk encryption or who used its screen lock.',

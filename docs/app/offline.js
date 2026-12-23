@@ -2,7 +2,9 @@
 
 import { h, stack, p, fine, title, sub, note, warn, strong, btn, icon } from './dom.js'
 
-let setup, install
+let setup,
+  install,
+  outdated = false
 const script = new URL('../sw.js', import.meta.url).href
 const events = new EventTarget()
 const update = () => events.dispatchEvent(new Event('change'))
@@ -12,7 +14,7 @@ function watch(worker) {
 function register() {
   if (!navigator.serviceWorker) return Promise.resolve(null)
   return (setup ??= navigator.serviceWorker
-    .register(script)
+    .register(script, { updateViaCache: 'none' })
     .then((reg) => {
       watch(reg.installing)
       reg.addEventListener('updatefound', () => {
@@ -35,11 +37,28 @@ export function demoTarget(origin, online) {
     : 'mock/'
 }
 
-// The landing page is saved too. A normal reload can give someone the
-// previous release again while another tab is using it. Never reload over
-// an invitation, a partially completed form, or a running conversation.
-function watchRelease(reg) {
-  if (!reg) return
+// New releases serve the next navigation. Never reload over an invitation,
+// a partially completed form or a running conversation.
+const reloadHint =
+  'A new version is ready. Reload this tab when you’re done. Other windows can stay open.'
+async function readRelease(worker = navigator.serviceWorker?.controller) {
+  if (!worker || worker.scriptURL !== script) return
+  // controllerchange can fire while the new worker is still recording
+  // which release each existing window is using.
+  if (worker.state === 'activating') {
+    worker.addEventListener('statechange', () => void readRelease(), { once: true })
+    return
+  }
+  if (worker.state !== 'activated') return
+  const result = await ask(worker, '302.release')
+  if (worker !== navigator.serviceWorker.controller || typeof result?.outdated !== 'boolean') return
+  if (result.outdated && !outdated) {
+    outdated = true
+    update()
+  }
+  return result
+}
+function watchRelease() {
   const draw = () => {
     const screen = document.querySelector('.welcome .intro, main.gate')
     if (!screen) {
@@ -47,13 +66,14 @@ function watchRelease(reg) {
       return
     }
     const hint = screen.querySelector('.updateHint')
-    if (!reg.waiting || !navigator.serviceWorker.controller) hint?.remove()
+    if (!outdated) hint?.remove()
     else if (!hint)
       screen.append(
         h(
-          'small',
+          'div',
           { class: 'updateHint', role: 'status' },
-          'A new version is ready. When you’re done, close all 302.social tabs and windows, then open it again.',
+          'A new version is ready.',
+          btn('Reload this tab', () => location.reload(), 'text', 'RefreshCw'),
         ),
       )
   }
@@ -81,38 +101,132 @@ export function prepareOffline() {
     install = null
     update()
   })
-  navigator.serviceWorker?.addEventListener('controllerchange', update)
-  void register().then(watchRelease)
+  navigator.serviceWorker?.addEventListener('controllerchange', () => {
+    update()
+    void readRelease()
+  })
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) void readRelease()
+  })
+  watchRelease()
+  void register().then(() => readRelease())
 }
-function ask(worker, repair, signal) {
+function ask(worker, message, signal) {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel()
     const finish = (data) => {
       clearTimeout(timer)
-      signal.removeEventListener('abort', stop)
+      signal?.removeEventListener('abort', stop)
       port1.close()
       resolve(data)
     }
     const stop = () => finish(null)
-    const timer = setTimeout(stop, repair ? 25_000 : 4000)
-    signal.addEventListener('abort', stop, { once: true })
+    const timer = setTimeout(stop, message === '302.repair' ? 25_000 : 4000)
+    if (signal?.aborted) return stop()
+    signal?.addEventListener('abort', stop, { once: true })
     port1.onmessage = (e) => finish(e.data)
     try {
-      worker.postMessage(repair ? '302.repair' : '302.check', [port2])
+      worker.postMessage(message, [port2])
     } catch {
       stop()
     }
   })
 }
-// An older active worker may still be serving this tab.
+function waitForInstall(worker, signal) {
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      worker.removeEventListener('statechange', check)
+      if (worker.state === 'activated') resolve()
+      else reject(Error('The update didn’t finish.'))
+    }
+    const check = () => {
+      if (signal.aborted || ['activated', 'redundant'].includes(worker.state)) finish()
+    }
+    const timer = setTimeout(finish, 60000)
+    worker.addEventListener('statechange', check)
+    signal.addEventListener('abort', finish, { once: true })
+    check()
+  })
+}
+
+export function appUpdates(a, signal) {
+  const notice = note(
+    strong('A new version is ready.'),
+    p('Your other windows can stay open. You’ll unlock this tab again after it reloads.'),
+    btn(
+      'Reload this tab',
+      async () => {
+        await a.s.queue
+        if (signal.aborted || a.s.closed) return
+        if (a.calls.current || a.calls.starting) throw Error('Finish the call before reloading.')
+        location.reload()
+      },
+      'secondary',
+      'RefreshCw',
+    ),
+  )
+  notice.classList.add('releaseReady')
+  notice.setAttribute('role', 'status')
+  const result = h('small', { role: 'status', hidden: true })
+  const button = btn(
+    'Check for app updates',
+    async () => {
+      result.hidden = false
+      result.textContent = 'Checking for updates…'
+      try {
+        if (navigator.onLine === false) throw Error('Offline')
+        const reg = await register()
+        if (signal.aborted) return
+        if (!reg) {
+          result.textContent = 'This browser can’t check here. Reload this tab while online.'
+          return
+        }
+        if (!reg.installing && !reg.waiting) await reg.update()
+        if (signal.aborted) return
+        const next = reg.installing || reg.waiting || reg.active
+        if (next && next.state !== 'activated') {
+          result.textContent = 'Saving the update…'
+          await waitForInstall(next, signal)
+        }
+        if (signal.aborted) return
+        const status = await readRelease()
+        if (signal.aborted) return
+        if (outdated) {
+          notice.scrollIntoView({ block: 'nearest' })
+          notice.querySelector('button').focus({ preventScroll: true })
+        } else {
+          result.textContent = status
+            ? 'You’re using the latest version.'
+            : 'Reload this tab while online to finish updating.'
+        }
+      } catch {
+        if (!signal.aborted)
+          result.textContent =
+            'Couldn’t finish checking. Keep using this version and try again when you’re online.'
+      }
+    },
+    '',
+    'RefreshCw',
+  )
+  const draw = () => {
+    notice.hidden = !outdated
+    button.hidden = outdated
+    if (outdated) result.hidden = true
+  }
+  events.addEventListener('change', draw, { signal })
+  draw()
+  return { notice, check: [button, result] }
+}
+
+// Only enable notifications after checking that the active worker supports them.
 export async function alertRegistration(signal) {
   const reg = await register()
   if (!reg?.pushManager || !reg.active || signal.aborted) return
-  const status = await ask(reg.active, false, signal)
+  const status = await ask(reg.active, '302.check', signal)
   if (!status?.alerts || !status.complete)
-    throw Error(
-      'Close other 302.social tabs and reopen this one to finish updating. Check Use offline if this continues.',
-    )
+    throw Error('Reload this tab to finish updating. Check Use offline if this continues.')
   return reg
 }
 function appInstall() {
@@ -168,7 +282,9 @@ function status(signal) {
       if (stale()) return
     }
     const worker = navigator.serviceWorker.controller
-    const saved = worker?.scriptURL === script && (await ask(worker, repair, signal))
+    const saved =
+      worker?.scriptURL === script &&
+      (await ask(worker, repair ? '302.repair' : '302.check', signal))
     if (stale()) return
     const ready = saved?.complete === true
     const newCopy = reg.waiting || reg.installing
@@ -184,16 +300,14 @@ function status(signal) {
           : warn(
               'Offline files are missing or couldn’t be checked. Keep this tab open until you can connect again.',
             ),
-      reg.waiting
-        ? fine(
-            'An update is ready. Finish your work, then close all 302.social tabs and reopen the app.',
-          )
-        : reg.installing
+      outdated
+        ? fine(reloadHint)
+        : newCopy
           ? fine('The status will update here.')
           : !ready
             ? btn('Save offline files again', () => draw(true), 'secondary', 'Download')
             : refresh,
-      ...(!ready || newCopy ? [refresh] : []),
+      ...(!ready || newCopy || outdated ? [refresh] : []),
       appInstall(),
     )
   }

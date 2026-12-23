@@ -2150,9 +2150,18 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
 }
 .welcome .haveInvitation svg { display: none; }
 .updateHint {
-  display: block;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 .75em;
   margin-top: .75em;
   font: 1rem/1.5 'DM Sans Variable', sans-serif;
+}
+.updateHint button { min-height: 44px; font: inherit; }
+.releaseReady:not([hidden]) {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
 }
 :is(.intro, .gate):has(.incomingMeeting) .updateHint { display: none; }
 .intro:has(.incomingMeeting) .pitchCopy > :not(.accountRule) { display: none; }

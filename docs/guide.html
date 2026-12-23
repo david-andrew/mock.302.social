@@ -79,6 +79,7 @@
           <a href="#lock-help">Choose who can lock a lost device</a>
           <a href="#storage">Check storage</a>
           <a href="#recovery">Lost device or forgotten passphrase</a>
+          <a href="#app-updates">Update the app</a>
           <a href="#offline">Get ready to go offline</a>
         </div>
         <div>
@@ -384,7 +385,7 @@
       <p>When you look at another device, you see the last list it sent in a private update. Send a fresh update to check for changes. To stop a linked device from getting new messages, <a href="#recovery">remove that device</a> on the original.</p>
       <details>
         <summary>What can my device check?</summary>
-        <p>Your browser may call the saved login a passkey. It checks your screen lock or security key. Your face, fingerprint and PIN stay with the device. Some providers can copy the login across devices. For one that stays on a single device or key, choose <b>Only accept a login that can’t sync</b> during setup.</p>
+        <p>Your browser checks your screen lock or security key. Your face, fingerprint and PIN stay with the device. Some providers can copy the login across devices. For one that stays on a single device or key, choose <b>Only accept a login that can’t sync</b> during setup.</p>
         <p>This tells you what the provider reports. A portable key can work on different computers. 302 can’t tell who entered a PIN, identify your exact computer or check its disk encryption. Some browsers can sign in to websites but can’t unlock encrypted data. If setup fails, keep using your passphrase.</p>
       </details>
       <h3 id="lock-help">Who can help if I lose a device?</h3>
@@ -414,9 +415,15 @@
       <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. Quick unlock alone cannot replace a missing backup.</p>
       <p>A backup replaces a device. Don’t run two copies of one backup. They can sign conflicting updates and freeze your access. If the original device is compromised or unrecoverable, make a new profile and ask friends to remove the old one and link up again. Restoring a backup cannot disable a stolen copy.</p>
     </section>
+    <section class="prose" id="app-updates">
+      <h2>Update the app</h2>
+      <p>New tabs use the latest version your browser has finished saving. An open tab stays as it is so you can finish a message, call or signup.</p>
+      <p>While online, open <b>Settings → Check for app updates</b>. If a new version is ready, choose <b>Reload this tab</b> and unlock again. Your other tabs can stay open. On an older version without that button, finish your work and reload the page while online. Give the update time to download, then reload once more if needed.</p>
+      <p><b>Keep your site data.</b> Clearing it can remove your profile and messages from this browser. You don’t need to clear your cache to update. Keep a <a href="#recovery">backup</a> somewhere safe.</p>
+    </section>
     <section class="prose" id="offline">
       <h2>Get ready to go offline</h2>
-      <p>While you’re online, open <b>Settings → Use offline</b> on each device. Wait for <b>Ready offline</b>. This checks for the app, comparison dictionaries and guide. If files are missing, choose <b>Save offline files again</b>. When an update is waiting, finish your work and close all tabs for this site before opening it again.</p>
+      <p>While you’re online, open <b>Settings → Use offline</b> on each device. Wait for <b>Ready offline</b>. This checks for the app, comparison dictionaries and guide. If files are missing, choose <b>Save offline files again</b>.</p>
       <p>You can bookmark this site or use your browser’s install or home screen command. Reopen it once in airplane mode and check that the same profile is there. Some devices keep a separate copy when you install. If you land on a fresh welcome screen, return to your original browser. Keep a <a href="guide.html#recovery">separate backup</a> in case this copy is cleared.</p>
       <p>A browser-only profile can still sign links, read saved conversations and write messages. Follow the <a href="guide.html#links">offline exchange steps</a> to trade updates directly. Outside writer pages, calls and live sharing need connectivity. A shared relay profile needs the relay for new changes and messages.</p>
     </section>

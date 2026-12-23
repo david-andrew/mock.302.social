@@ -4,6 +4,7 @@ import { lockExplanation } from './remote-lock.js'
 import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
+import { appUpdates } from './offline.js'
 import { forget, lockAll, stored } from './store.js'
 import { leaveAlerts } from './alerts.js'
 import { backupNote } from './storage.js'
@@ -345,10 +346,12 @@ function settingsGroup(name, ...choices) {
   return h('section', { class: 'actions' }, sub(name), choices)
 }
 
-export function settings(a) {
+export function settings(a, m, signal) {
   const s = a.s
+  const updates = !s.demo && appUpdates(a, signal)
   return stack(
     title('Settings'),
+    updates && updates.notice,
     s.demo && a.startButton(),
     settingsGroup(
       s.person(a.me).name,
@@ -432,6 +435,7 @@ export function settings(a) {
     ),
     settingsGroup(
       'About 302.social',
+      updates && updates.check,
       link('guide.html#about', 'Why 302?'),
       link('protocol/protocol.md', 'Read the open protocol ↗'),
       link('source.html', 'Source & licenses'),
