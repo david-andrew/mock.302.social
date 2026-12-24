@@ -23,7 +23,6 @@ import {
   stack,
   p,
   title,
-  sub,
   note,
   fine,
   warn,
@@ -60,7 +59,38 @@ function reset(a, m, offline = false) {
 const step = (done, text) =>
   div('step' + (done ? ' done' : ''), icon(done ? 'CircleCheck' : 'CircleDot'), text)
 const offlineWarning =
-  'Both people need to choose this option. Your code or file shares all public history right away, including profiles, posts, links, reports, blocks and who messaged whom.'
+  'Both choose this option. Your code or file immediately shares all public history, including profiles, posts, links, reports, blocks and who messaged whom.'
+function offlineExchange(a, m, online) {
+  const steps = stack(
+    fine(offlineWarning),
+    btn(
+      'Use offline exchange',
+      () => reset(a, m, true),
+      online ? 'secondary' : 'primary',
+      'FileUp',
+    ),
+    btn(
+      'Get ready to meet offline',
+      () =>
+        a.show('offline', {
+          resume: () => {
+            a.back()
+            reset(a, m, true)
+          },
+        }),
+      'text',
+      'WifiOff',
+    ),
+  )
+  return online
+    ? h(
+        'details',
+        { class: 'localSetup meetOffline' },
+        h('summary', null, 'Meeting offline?'),
+        steps,
+      )
+    : steps
+}
 
 export function linkChoice(a, m, signal) {
   if (m.encounter) return m.encounter.render(signal)
@@ -97,18 +127,10 @@ export function linkChoice(a, m, signal) {
   }
   return stack(
     title(guest ? 'Meet ' + guest.name + '?' : 'Link up in person'),
-    s.canJoinInvitation &&
-      div(
-        'joinFirst',
-        fine(
-          'Have a group invitation? Use it before making a link. You can’t use it with this profile afterward.',
-        ),
-        btn('I have a group invitation', () => a.show('openInvitation'), 'text'),
-      ),
     guest
       ? [
           p(
-            'Only continue if you’re together. Anyone can choose this name. You’ll check both screens before deciding to link.',
+            'Continue only if you’re together. Anyone can choose this name. You’ll check both screens.',
           ),
           fine('Meeting code expires at ' + new Date(guest.expires).toLocaleTimeString() + '.'),
         ]
@@ -117,16 +139,13 @@ export function linkChoice(a, m, signal) {
         : pendingButton(a, signal, { id: m.id }),
     online
       ? [
-          !guest &&
-            p(
-              'One of you shows a code. The other scans it here or with their phone camera. You can also copy and paste it.',
-            ),
+          !guest && p('One of you shows a code. The other scans it.'),
           form(
             start,
-            note(
-              'Your friend sees your name, public keys and IP address. Sloppy, the service that connects you, sees your IP address and can recognize repeat visits. This won’t turn on direct connections.',
+            fine(
+              'Your friend sees your name, public keys and IP address. Sloppy helps you connect, sees your IP address and can recognize repeat visits.',
             ),
-            check('stun', 'Let Google help connect across networks. Google sees my IP address.', {
+            check('stun', 'Let Google help us connect. Google sees my IP address.', {
               checked: s.prefs.transport.get('ice') ?? true,
             }),
             submit(guest ? 'Connect screens' : 'Show or scan a code', guest ? 'Link2' : 'QrCode'),
@@ -138,29 +157,13 @@ export function linkChoice(a, m, signal) {
             ? 'Use a file, text or QR code when a direct connection is unavailable.'
             : 'Use the offline option on this device. For a single scan, use your original device.',
         ),
-    sub('Meeting offline?'),
-    fine(offlineWarning),
-    btn(
-      'Use offline exchange',
-      () => reset(a, m, true),
-      online ? 'secondary' : 'primary',
-      'FileUp',
-    ),
-    fine(
-      'Only confirm someone you’ve actually met. A link can’t prove a person is honest or has only one profile.',
-    ),
-    btn(
-      'Get ready to meet offline',
-      () =>
-        a.show('offline', {
-          resume: () => {
-            a.back()
-            reset(a, m, true)
-          },
-        }),
-      'text',
-      'WifiOff',
-    ),
+    s.canJoinInvitation &&
+      div(
+        'joinFirst',
+        btn('I have a group invitation', () => a.show('openInvitation'), 'text'),
+        fine('Use it before linking. It won’t work afterward.'),
+      ),
+    offlineExchange(a, m, online),
   )
 }
 
@@ -458,7 +461,7 @@ class Meeting {
         title('Show or scan a code'),
         p(
           cameraCode
-            ? 'Hold one phone still. Scan its code with the other phone. One scan is enough.'
+            ? 'Hold one phone still. Scan its code with the other phone.'
             : 'Use Link up on both devices. Only one of you needs to scan.',
         ),
         this.hint,
@@ -532,12 +535,7 @@ class Meeting {
       step(theirs, theirs ? name + ' confirmed' : 'Waiting for ' + name),
     )
     if (this.state === 'exchanging')
-      return stack(
-        title('Saving the link…'),
-        steps,
-        p('Keep both screens open while your devices check the signed updates.'),
-        cancel,
-      )
+      return stack(title('Saving the link…'), steps, p('Keep both screens open.'), cancel)
     const button = btn(
       'Words match · Link and share',
       () => this.enqueue(() => this.approve()),
@@ -553,7 +551,7 @@ class Meeting {
       }),
       !mine &&
         note(
-          'Compare every word in person. Stop if any differ. After you both confirm, you share all public history, including profiles, links, posts, reports, blocks and who messaged whom.',
+          'Stop if any word differs. When you both confirm, you share all public history, including profiles, links, posts, reports, blocks and who messaged whom.',
         ),
       !mine && button,
       mine && fine('Your public history waits for both confirmations. Keep this screen open.'),

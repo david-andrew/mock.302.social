@@ -791,12 +791,6 @@ export function addDevice(a, m, signal) {
   if (!m.invite)
     return stack(
       title('Add device'),
-      s.canJoinInvitation &&
-        div(
-          'joinFirst',
-          fine('Use a group invitation before adding a device. It won’t work afterward.'),
-          btn('I have a group invitation', () => a.show('openInvitation'), 'text'),
-        ),
       p(
         'On your other device, open 302.social and choose ',
         strong('I have a profile → Link this device'),
@@ -814,6 +808,12 @@ export function addDevice(a, m, signal) {
         },
         { scan: true, limit: 2048 },
       ),
+      s.canJoinInvitation &&
+        div(
+          'joinFirst',
+          btn('I have a group invitation', () => a.show('openInvitation'), 'text'),
+          fine('Use it before adding a device. It won’t work afterward.'),
+        ),
     )
   const offer = s.serviceOffer
   const approve = submit('Approve my device', 'ShieldCheck', 'primary', 'Approving device…')

@@ -1067,6 +1067,8 @@ export function chat(a, m, signal) {
     m.last.author === a.me &&
     (m.last.grant ?? m.last.author) === s.slot &&
     visible.includes(m.last)
+  const firstConnection =
+    !events.length && manualDelivery(s) && window.RTCPeerConnection && window.WebSocket
   const delivery = div(
     'chatDelivery',
     !handoff && conversationStatus(a, m, signal),
@@ -1095,7 +1097,7 @@ export function chat(a, m, signal) {
         'Messages are encrypted. Anyone with the shared history can see participants, times and message sizes.',
       ),
     ),
-    !handoff && delivery,
+    !handoff && !firstConnection && delivery,
     (events.length > 0 || !s.demo) &&
       div(
         'chatToolbar',
@@ -1168,11 +1170,26 @@ export function chat(a, m, signal) {
       ? body
       : div(
           'chatStart',
-          fine(
-            manualDelivery(s)
-              ? 'To chat now, turn on Direct connections on both devices. Otherwise, save a message here and choose Send via another app.'
-              : 'Write a message or a longer letter. You can switch as you type.',
-          ),
+          firstConnection
+            ? [
+                fine(
+                  members.length > 2
+                    ? 'To chat now, everyone needs direct connections on and 302 open.'
+                    : 'To chat now, turn on direct connections on both devices.',
+                ),
+                btn(
+                  'Set up direct connections',
+                  () => a.show('live', { returnToChat: true }),
+                  'secondary',
+                  'Radio',
+                ),
+                fine('Or save a message here and send it via another app.'),
+              ]
+            : fine(
+                manualDelivery(s)
+                  ? 'Save a message here, then send it via another app.'
+                  : 'Write a message or a longer letter. You can switch as you type.',
+              ),
         ),
     m.conflict ? reviewPrompt(a, m) : composer(a, m, id, access),
   )

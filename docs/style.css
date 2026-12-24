@@ -2019,15 +2019,11 @@ button:disabled {
   border-radius: 0;
 }
 .right .topics { padding-inline: 0; }
-.firstLinks {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: center;
-}
+.firstLinks { display: grid; justify-items: start; gap: 12px; text-align: left; }
 .firstLinks button { min-height: 44px; }
-.joinFirst { display: grid; justify-items: start; gap: 4px; }
+.joinFirst { display: grid; justify-items: start; }
 .joinFirst button { min-height: 40px; }
+.meetOffline[open] summary, .directOptions[open] summary { margin-bottom: 12px; }
 .feed > .empty, .peopleList > .empty, .reader main > .post, .feed > .post {
   padding: 12px 0;
   border-radius: 0;
@@ -2076,7 +2072,7 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
   .demoNotice > span { flex: 1 1 10em; line-height: 1.4; text-wrap: pretty; }
   .demoNotice .text svg { display: none; }
   .firstLinks { gap: 9px; }
-  .firstLinks button { padding-inline: 12px; }
+  .firstLinks .primary { padding-inline: 12px; }
   .feed .postText, .reader main > .post .postText, .comment > p, dialog .postText {
     font-size: 1.1rem;
   }
@@ -2998,6 +2994,8 @@ dialog[data-compact] .manualControls {
 .chatPages, .findMore { justify-content: space-between; }
 .chatPages .text { min-height: 32px; font-size: 13px; gap: 4px; }
 .chatStart { border-top: 1px solid var(--line); padding-block: 20px; }
+.chatStart:has(button) { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.chatStart button { min-height: 44px; }
 .findFilter { gap: 6px; min-height: 38px; padding: 6px 11px; border-radius: 24px; color: var(--green); font-size: 14px; }
 .findFilter svg { width: 16px; height: 16px; }
 .findFilter[aria-pressed=true] { background: var(--mint); color: #164d3e; }

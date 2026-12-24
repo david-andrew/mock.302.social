@@ -975,7 +975,7 @@ function welcome() {
     ui.renderModal()
   }
   root.querySelector('.entry').hidden = false
-  root.querySelector('#return').before(invitationButton(root, visitLink))
+  root.querySelector('#return').after(invitationButton(root, visitLink))
   const reader = root.querySelector('#readWriter')
   if (reader) reader.href = '#read-writer'
   root.querySelector('#begin').onclick = () => begin(false)

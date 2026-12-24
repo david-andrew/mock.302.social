@@ -87,7 +87,7 @@ export function afterMeeting(a, id, signal) {
       'You can message each other now. Your shared relay keeps messages for whoever comes back later.'
   else if (!s.prefs.live)
     presence.textContent = setup
-      ? 'To chat now, set up direct connections on both screens. You can also send an encrypted update through another app.'
+      ? 'To chat now, turn on direct connections on both screens.'
       : 'To deliver your messages, send an encrypted update through another app.'
   else {
     live.reach(id, true)
@@ -106,7 +106,7 @@ export function afterMeeting(a, id, signal) {
   return controls
 }
 const useIce = (checked) =>
-  check('ice', 'Let Google help connect across networks. It will see my network address.', {
+  check('ice', 'Let Google help me connect. It sees my IP address.', {
     checked,
   })
 
@@ -301,7 +301,7 @@ export function liveSettings(a, m, signal) {
     }
   return stack(
     title('Direct connections'),
-    panel,
+    s.prefs.live && panel,
     m.contact && s.prefs.live && afterMeeting(a, m.contact, signal),
     s.prefs.live
       ? [
@@ -347,15 +347,15 @@ export function liveSettings(a, m, signal) {
       : [
           p(
             s.browser
-              ? 'Chat, call and catch up on posts while you both have 302 open. Your screen stays private.'
-              : 'Call while you both have 302 open. Your relay still delivers posts and messages.',
+              ? 'Chat, call and share posts while you both have 302 open.'
+              : 'Call while you both have 302 open. Your service still delivers messages.',
           ),
           s.browser &&
-            p(
-              'You exchange profiles, posts, links, reports, blocks and who messaged whom. Message contents stay encrypted.',
+            fine(
+              'You share profiles, posts, links, reports, blocks and who messaged whom. Messages stay encrypted.',
             ),
           fine(
-            'Anyone in your network can connect. They and Sloppy, the service that connects you, can see your network address.',
+            'Anyone in your network can connect. They and Sloppy, the connection service, see your IP address.',
           ),
           form(
             async (d) => {
@@ -366,10 +366,17 @@ export function liveSettings(a, m, signal) {
                 calls: d.get('calls'),
                 confirmSaves: !!d.get('confirmSaves'),
               })
-              if (a.modal === m) a.renderModal()
+              if (a.modal === m) {
+                if (m.returnToChat) a.back()
+                else a.renderModal()
+              }
             },
             label('Who can call this device?', calls),
             useIce(settings.get('ice') ?? true),
+            check('accept', 'I understand what’s shared.', {
+              required: true,
+            }),
+            submit('Turn on direct connections', 'Radio'),
             (saves || paired) &&
               h(
                 'details',
@@ -393,22 +400,19 @@ export function liveSettings(a, m, signal) {
                     ),
                 ),
               ),
-            check('accept', 'I understand what’s shared.', {
-              required: true,
-            }),
-            submit('Turn on direct connections', 'Radio'),
           ),
         ],
-    h(
-      'details',
-      { class: 'localSetup' },
-      h('summary', null, 'Connection details'),
-      sub('This session'),
-      stats,
-      fine(
-        'Counts stay on this device. The app retries when the service is busy. Some networks don’t allow direct connections. Manual updates still work.',
+    s.prefs.live &&
+      h(
+        'details',
+        { class: 'localSetup' },
+        h('summary', null, 'Connection details'),
+        sub('This session'),
+        stats,
+        fine(
+          'Counts stay on this device. The app retries when the service is busy. Some networks don’t allow direct connections. Manual updates still work.',
+        ),
       ),
-    ),
     link('guide.html#live', 'How direct connections work'),
   )
 }
