@@ -15,7 +15,7 @@ import { id, instant, literal, matches, postBody, string, sortedKeys } from '../
 import { extension } from '../protocol/extensions.js'
 import { parseJson } from '../protocol/codec.js'
 import { archiveCard, bonds } from '../protocol/bonds.js'
-import { readAgreements, includeAgreements } from '../protocol/agreements.js'
+import { agreementApp, readAgreements, includeAgreements } from '../protocol/agreements.js'
 import { profileBook } from './pet-photos.js'
 
 export const publication = 'social.302.content.v1'
@@ -74,6 +74,21 @@ function parsePause(v) {
 }
 const pauses = extension('social.302.pause.v1', parsePause)
 
+// Both participants can hide an agreed role. Keep their choices separate
+// so one person's "show again" can never clear the other person's limit.
+function requestKey(event, author) {
+  if (!event) return
+  if (event.author === author) return event.id
+  const { body } = event
+  if (body.type !== 'app' || ![bonds.namespace, agreementApp].includes(body.namespace)) return
+  try {
+    const offer = parseJson(body.data, 16384)
+    if (offer.type === 'offer' && offer.to === author) return event.id + '/' + author
+  } catch {
+    // Unknown application data cannot give someone else control of a record.
+  }
+}
+
 // A reader can follow public posts without a path. Apply display requests
 // from their authors even if ordinary network-only extensions are hidden.
 function displayRequests(net, data) {
@@ -92,13 +107,15 @@ function displayRequests(net, data) {
       readers: value.readers ?? [],
     }
     for (const target of value.items) {
-      const old = data.paused.get(target)
+      const key = requestKey(net.events.get(target), author)
+      if (!key) continue
+      const old = data.paused.get(key)
       if (
-        net.events.get(target)?.author !== author ||
-        (old && (old.revision > value.revision || (old.revision === value.revision && old.id > id)))
+        old &&
+        (old.revision > value.revision || (old.revision === value.revision && old.id > id))
       )
         continue
-      data.paused.set(target, request)
+      data.paused.set(key, request)
     }
   }
 }
@@ -194,6 +211,14 @@ export function pausedUntil(s, id, now = Date.now()) {
   const pause = s.shared?.paused.get(id)
   return pause?.until > now && !pause.readers.includes(s.user) ? pause.until : 0
 }
+export function ownLimit(s, id) {
+  const key = requestKey(s.net.events.get(id), s.user)
+  const pause = s.shared.paused.get(key)
+  return pause?.until > Date.now() ? pause : null
+}
+function agreementVisible(s, from, to, id) {
+  return s.user === from || s.user === to || (!pausedUntil(s, id) && !pausedUntil(s, id + '/' + to))
+}
 export function shown(s, author, id) {
   return author === s.user || !pausedUntil(s, id)
 }
@@ -203,6 +228,27 @@ export function about(s, owner) {
   const id = access?.id ?? profile
   const text = access?.value.text ?? s.person(owner)?.bio ?? ''
   return { id, profile, access, text: shown(s, owner, id) ? text : '' }
+}
+
+// A visitor with a copy of the public history may open a profile without
+// having a path. Show only that person's own records. Never project someone
+// else's network, invitations, membership list, private data or comments.
+export function publicProfileItems(s, owner) {
+  const { net, user } = s
+  if (!net.people.has(owner) || net.blocked(user, owner)) return []
+  const entries = []
+  const removed = new Set()
+  for (const { author, id, value } of details.read(net, owner)) {
+    if (author !== owner) continue
+    if (value.kind === 'remove') removed.add(value.target)
+    else entries.push({ id, author, value })
+  }
+  for (const { author, id, value } of bonds.read(net, owner)) {
+    if (author !== owner) continue
+    if (value.type === 'archive') removed.add(value.card)
+    else if (value.type === 'card') entries.push({ id, author, value })
+  }
+  return entries.filter(({ id }) => !removed.has(id) && shown(s, owner, id))
 }
 
 // Add the unlocked person's own projections to the profile view. A private
@@ -222,6 +268,16 @@ export function includeRestricted(s, book) {
     byOwner.set(c.owner + '/' + c.access.record.item, card)
   }
   includeAgreements(book, s.shared.agreements)
+  for (const [id, o] of book.relationships)
+    if (!agreementVisible(s, o.from, o.to, id)) book.relationships.delete(id)
+  for (const card of book.cards.values()) {
+    for (const [person, member] of card.people) {
+      if (!member.offers.some((id) => !agreementVisible(s, card.owner, person, id))) continue
+      card.people.delete(person)
+      for (const [id, ref] of card.photos ?? [])
+        if (ref.post.author === person) card.photos.delete(id)
+    }
+  }
   const posts = new Map()
   for (const post of s.shared.posts.values())
     posts.set(post.author + '/' + post.access.record.item, post)
@@ -345,7 +401,7 @@ export function saveProfile(s, expected, name, bio, audience) {
   }))
 }
 
-export async function ownItems(s) {
+export async function ownItems(s, book) {
   const entries = []
   function add(id, value, access, title, extra) {
     entries.push({ id, value, title, access, rule: access?.rule ?? 'public', ...extra })
@@ -358,8 +414,26 @@ export async function ownItems(s) {
     })
   for (const item of s.shared.details.values())
     if (item.author === s.user) add(item.id, item.value, item.access, item.value.label)
-  const book = includeRestricted(s, await profileBook(s.net, s.user))
+  book ??= includeRestricted(s, await profileBook(s.net, s.user))
+  function agreement(id, other, role, card) {
+    const readers = s.shared.agreements.get(id)?.members
+    const access = readers && { members: readers, rule: readers.filter((k) => k !== s.user) }
+    const person = s.person(other)?.name ?? 'Unknown profile'
+    const title = card
+      ? card.name + ' · ' + (other === card.owner ? 'You' : person) + ' · ' + role
+      : person + ' · ' + role
+    add(id, { kind: 'agreement' }, access, title, { multiple: true, joint: true, card: card?.id })
+  }
+  for (const o of book.relationships.values()) {
+    if (o.from === s.user) agreement(o.id, o.to, o.toRole)
+    else if (o.to === s.user) agreement(o.id, o.from, o.fromRole)
+  }
+  const inAlbum = new Set()
   for (const c of book.cards.values()) {
+    for (const [person, { offers, role }] of c.people)
+      if (person === s.user || c.owner === s.user)
+        for (const id of offers) agreement(id, person === s.user ? c.owner : person, role, c)
+    for (const id of c.photos?.keys() ?? []) inAlbum.add(id)
     if (c.owner !== s.user) continue
     const { type, kind, name, about, role } = c
     add(c.id, { kind: 'card', card: { type, kind, name, about, role } }, c.access, name, {
@@ -375,6 +449,7 @@ export async function ownItems(s) {
   for (const e of posts)
     add(e.id, e.access?.value ?? { kind: 'post', body: e.body }, e.access, e.body.text, {
       time: e.time,
+      inAlbum: inAlbum.has(e.id),
     })
   return entries
 }
@@ -406,7 +481,12 @@ export function sameAudience(item, audience) {
 function temporarily(s, items, audience, duration) {
   if (![0, 3600000, 86400000, 604800000].includes(duration)) throw Error('Choose how long.')
   const until = duration ? Date.now() + duration : 0
-  const revision = Math.max(...items.map((item) => s.shared.paused.get(item.id)?.revision ?? 0)) + 1
+  const revision =
+    Math.max(
+      ...items.map(
+        (item) => s.shared.paused.get(requestKey(s.net.events.get(item.id), s.user))?.revision ?? 0,
+      ),
+    ) + 1
   const readers =
     !duration || !audience
       ? []
@@ -434,29 +514,67 @@ function temporarily(s, items, audience, duration) {
   }
 }
 
+// A public card or photo is addressed by signed event ID. Its encrypted
+// replacement has a stable item ID instead. Carry the author's associations
+// across that boundary in the same transaction, without widening any private
+// association or automatically publishing one in the opposite direction.
+async function carryAlbum(s, book, moved, audience) {
+  const series = []
+  for (const card of book.cards.values()) {
+    for (const entry of card.photos?.values() ?? []) {
+      const { post, access } = entry
+      if (post.author !== s.user || (!moved.has(card.id) && !moved.has(post.id))) continue
+      const pet = moved.get(card.id) ?? card.access?.record.item ?? card.id
+      const member = card.owner === s.user ? pet : (access?.value ?? entry.value).member
+      const value = {
+        kind: 'photo',
+        pet,
+        member,
+        post: moved.get(post.id) ?? post.access?.record.item ?? post.id,
+      }
+      const others = audience.members.filter(
+        (id) =>
+          id !== s.user &&
+          (!access || access.members.includes(id)) &&
+          (!card.access || card.access.members.includes(id)) &&
+          (!post.access || post.access.members.includes(id)),
+      )
+      const expected = previewShare(s.net, s.user, others.length ? others : 'self')
+      series.push(...(await write(s, value, expected, access)))
+    }
+  }
+  return series
+}
+
 export function changeItems(s, selected, audience, duration) {
   return s.publishSeries(async () => {
-    const current = new Map((await ownItems(s)).map((e) => [e.id, e]))
+    const book = includeRestricted(s, await profileBook(s.net, s.user))
+    const current = new Map((await ownItems(s, book)).map((e) => [e.id, e]))
     const items = selected.map(({ id }) => current.get(id))
     if (!items.length || items.some((item) => !item || item.original))
       throw Error('These items changed. Choose them again.')
     if (duration !== undefined) return temporarily(s, items, audience, duration)
     reviewAudience(s, audience)
     const series = []
+    const moved = new Map()
     for (const item of items) {
       const { value, access } = item
-      if (sameAudience(item, audience)) continue
       if (item.multiple)
         throw Error('This card is shared with someone else. Review it on your profile.')
+      if (sameAudience(item, audience)) continue
       if (value.kind === 'bio') {
         series.push(
           ...(await profileChanges(s, item.current, s.person(s.user).name, value.text, audience)),
         )
         continue
       }
-      series.push(...(await write(s, value, audience, access)))
+      const update = await write(s, value, audience, access)
+      series.push(...update)
+      if (!access && audience !== 'public' && (item.inAlbum || item.album))
+        moved.set(item.id, JSON.parse(update.at(-1).data).item)
       if (!access || audience === 'public') series.push(withdraw(s, item))
     }
+    if (moved.size) series.push(...(await carryAlbum(s, book, moved, audience)))
     if (!series.length) throw Error('These items already have that audience.')
     return { series, review: () => reviewAudience(s, audience) }
   })

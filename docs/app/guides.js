@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { pausedUntil } from './visibility.js'
 import {
   h,
   div,
@@ -366,7 +367,12 @@ export function guide(a, m) {
       ),
       btn(
         kind === 'place' ? 'Share a tip' : 'Write a post',
-        () => a.show('write', { [kind + 'Name']: name, returnToGuide: true }),
+        () =>
+          a.show('write', {
+            [kind + 'Name']: name,
+            returnToGuide: true,
+            privateGuide: !posts.some((e) => !e.access && !pausedUntil(a.s, e.id)),
+          }),
         'text',
         'PenLine',
       ),

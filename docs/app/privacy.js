@@ -4,6 +4,7 @@ import {
   changeItems,
   defaults,
   ownItems,
+  ownLimit,
   pausedUntil,
   publishContent,
   removeDetail,
@@ -58,6 +59,12 @@ export const audienceName = (value) =>
   Array.isArray(value)
     ? count(value.length) + ' you chose'
     : (levels.find(([id]) => id === value)?.[1] ?? 'Check audience')
+const itemAudience = (item) =>
+  item.joint && item.access
+    ? item.access.members.length === 2
+      ? 'Just the two of you'
+      : item.access.members.length + ' readers, including you'
+    : audienceName(item.rule)
 const option = (value, label, selected) => h('option', { value, selected }, label)
 const select = (key, entries, current) =>
   h(
@@ -130,6 +137,7 @@ export function picker(
     limit,
     required,
     displayOnly = false,
+    selfLabel = 'Only me',
     showPublic = true,
   } = {},
 ) {
@@ -138,7 +146,9 @@ export function picker(
     'audience',
     levels
       .filter(([v]) => showPublic || v !== 'public')
-      .map(([v, label]) => (required && v === 'self' ? ['pair', 'Just us'] : [v, label])),
+      .map(([v, label]) =>
+        v !== 'self' ? [v, label] : required ? ['pair', 'Just us'] : [v, selfLabel],
+      ),
     required &&
       (rule === 'self' || (Array.isArray(rule) && rule.length === 1 && rule[0] === required))
       ? 'pair'
@@ -316,9 +326,61 @@ export function privacy(a, m, signal) {
       ['profile', 'Profile details'],
       ['pet', 'Pets'],
       ['community', 'Communities'],
+      ['agreement', 'Relationships and roles'],
     ],
     m.filter ?? 'all',
   )
+  group.setAttribute('aria-label', 'Filter by item type')
+  const readers = new Set(s.paths.keys())
+  for (const entry of s.shared.records.values())
+    if (entry.author === s.user) for (const id of entry.members) readers.add(id)
+  readers.delete(s.user)
+  const people = [...readers].sort(
+    (x, y) => name(s, x).localeCompare(name(s, y)) || x.localeCompare(y),
+  )
+  const names = new Set()
+  const duplicates = new Set()
+  for (const id of people) {
+    const who = name(s, id)
+    if (names.has(who)) duplicates.add(who)
+    names.add(who)
+  }
+  const filter = select(
+    'sharedWith',
+    [
+      ['all', 'All audiences'],
+      ['public', 'Public only'],
+      ['private', 'Restricted only'],
+      ['self', 'Only me'],
+      ...people.map((id) => {
+        const who = name(s, id)
+        return [
+          id,
+          duplicates.has(who) ? who + ' · ' + (s.person(id)?.code ?? id).slice(0, 8) : who,
+        ]
+      }),
+    ],
+    m.reader ?? 'all',
+  )
+  filter.setAttribute('aria-label', 'Filter by audience or person')
+  const readerHint = fine(
+    'Includes public items and items shared with this person, even if temporarily hidden. Earlier copies may still exist.',
+  )
+  readerHint.hidden = true
+  const matchesReader = (item) => {
+    switch (filter.value) {
+      case 'all':
+        return true
+      case 'public':
+        return !item.access
+      case 'private':
+        return !!item.access
+      case 'self':
+        return item.rule === 'self'
+      default:
+        return !item.access || item.access.members.includes(filter.value)
+    }
+  }
   const all = check('allItems', 'Select all', {
     onchange: (ev) => {
       for (const box of list.querySelectorAll('input:not(:disabled)')) {
@@ -331,21 +393,28 @@ export function privacy(a, m, signal) {
   })
   const allBox = all.querySelector('input')
   function paint() {
-    const filtered = entries.filter(
-      ({ value }) =>
-        group.value === 'all' ||
-        group.value === (value.card?.kind ?? (value.kind === 'post' ? 'post' : 'profile')),
-    )
+    readerHint.hidden = !readers.has(filter.value)
+    const filtered = entries
+      .filter(matchesReader)
+      .filter(
+        ({ value }) =>
+          group.value === 'all' ||
+          group.value ===
+            (value.card?.kind ??
+              (['post', 'agreement'].includes(value.kind) ? value.kind : 'profile')),
+      )
     list.replaceChildren()
     const active = filtered.filter((e) => !e.original)
     allBox.disabled = active.length === 0
     allBox.checked = !!active.length && active.every((item) => selected.has(item.id))
-    if (!filtered.length) list.append(fine('Nothing here yet.'))
+    if (!filtered.length)
+      list.append(fine(entries.length ? 'Nothing matches these filters.' : 'Nothing here yet.'))
     for (const item of filtered) {
       const { value, id } = item
-      const paused = pausedUntil(s, id)
-      const kind =
-        value.card?.kind === 'pet'
+      const paused = ownLimit(s, id)
+      const kind = item.joint
+        ? 'Shared role'
+        : value.card?.kind === 'pet'
           ? 'Pet'
           : value.card
             ? 'Community'
@@ -364,10 +433,9 @@ export function privacy(a, m, signal) {
                 : kind +
                     ' · ' +
                     (paused
-                      ? (s.shared.paused.get(id).readers.length
-                          ? 'Limited until '
-                          : 'Hidden until ') + until(paused)
-                      : audienceName(item.rule)),
+                      ? (paused.readers.length ? 'Limited until ' : 'Hidden until ') +
+                        until(paused.until)
+                      : itemAudience(item)),
             ),
           ),
           {
@@ -387,8 +455,9 @@ export function privacy(a, m, signal) {
     }
     update()
   }
-  group.onchange = () => {
+  group.onchange = filter.onchange = () => {
     m.filter = group.value
+    m.reader = filter.value
     selected.clear()
     paint()
   }
@@ -396,7 +465,8 @@ export function privacy(a, m, signal) {
     .then((items) => {
       if (signal.aborted) return
       entries = items
-      for (const id of selected) if (!items.some((item) => id === item.id)) selected.delete(id)
+      for (const id of selected)
+        if (!items.some((item) => id === item.id && matchesReader(item))) selected.delete(id)
       paint()
     })
     .catch((error) => list.replaceChildren(warn(errorText(error))))
@@ -412,7 +482,8 @@ export function privacy(a, m, signal) {
       ),
       btn('Change default', () => a.show('defaultAudience'), 'text'),
     ),
-    sub('Already shared'),
+    div('privacyTools', sub('Already shared'), filter),
+    readerHint,
     s.shared.missing.size > 0 &&
       note(
         'For missing items, choose Devices → Send update on your older device and include restricted items.',
@@ -490,10 +561,21 @@ export function changeAudience(a, m, signal) {
 function review(a, m, items) {
   const { s } = a
   const one = items.length === 1
-  const shared = items.some((item) => item.multiple)
-  const active = items.some((item) => pausedUntil(s, item.id))
+  const individual = items.filter((item) => !item.multiple)
+  const shared = individual.length < items.length
+  const joint = items.some((e) => e.joint)
+  const active = items.some((item) => ownLimit(s, item.id))
   const actions = [
-    ...(!shared ? [['change', 'Change audience']] : []),
+    ...(individual.length
+      ? [
+          [
+            'change',
+            shared
+              ? 'Change audience for ' + individual.length + ' of ' + items.length
+              : 'Change audience',
+          ],
+        ]
+      : []),
     ...times.map(([n, label]) => [String(n), 'Hide for ' + label]),
     ...(active ? [['0', 'Show again now']] : []),
   ]
@@ -513,27 +595,27 @@ function review(a, m, items) {
       )
       return
     }
-    if (!permanent)
-      info.replaceChildren(
-        note(
-          'Updated apps will hide these items from other readers until time runs out. Earlier copies stay readable.',
-        ),
-        fine(
-          'This can only narrow the current audience. The list of people you include is public.',
-        ),
-      )
     audience = picker(a, {
       caption: permanent ? 'Who can see this?' : 'Who can still see this?',
+      selfLabel: !permanent && joint ? (one ? 'Just us' : 'Only those involved') : 'Only me',
       rule: permanent && one ? items[0].rule : 'self',
       previousSlots: permanent && one && items[0].access?.record.box.keys.map((k) => k.slot),
       displayOnly: !permanent,
       showPublic: permanent,
       hint: '',
       changed(rule, expected) {
-        const unchanged = expected && permanent && items.every((e) => sameAudience(e, expected))
+        const unchanged =
+          expected && permanent && individual.every((e) => sameAudience(e, expected))
         go.disabled = !expected || !!unchanged
         if (!permanent) {
           go.lastChild.textContent = rule === 'self' ? 'Hide temporarily' : 'Limit temporarily'
+          info.replaceChildren(
+            fine('Updated apps hide items from other readers. Copies stay readable.'),
+          )
+          if (rule !== 'self')
+            info.append(
+              fine('This only limits existing readers. The list of exceptions is public.'),
+            )
           return
         }
         go.lastChild.textContent = rule === 'public' ? 'Share publicly' : 'Save changes'
@@ -542,7 +624,7 @@ function review(a, m, items) {
           if (unchanged) info.append(fine('This is already the current audience.'))
           return
         }
-        const updates = items.filter((e) => !sameAudience(e, expected))
+        const updates = individual.filter((e) => !sameAudience(e, expected))
         info.replaceChildren(
           warn(
             rule === 'public'
@@ -556,10 +638,20 @@ function review(a, m, items) {
           info.append(
             fine('Posts start fresh. Replies, votes and bookmarks stay with the old version.'),
           )
-        if (updates.some((e) => e.album)) info.append(fine('Photos keep their own audiences.'))
-        if (updates.some((e) => e.value.kind === 'card' && (!e.access || rule === 'public')))
+        if (updates.some((e) => e.album)) info.append(fine('Only selected photos change audience.'))
+        if (updates.some((e) => ownLimit(s, e.id)))
           info.append(
-            fine('A new card replaces the old one. Invitations and photo links won’t move.'),
+            fine(
+              'The new audience takes effect immediately, ending any temporary limit on changed items.',
+            ),
+          )
+        if (updates.some((e) => e.value.kind === 'card' && (!e.access || rule === 'public')))
+          info.append(fine('A new card replaces the old one. Send any invitations again.'))
+        if (rule === 'public' && updates.some((e) => e.album || e.inAlbum))
+          info.append(
+            fine(
+              'Private album links stay private. Add the photos to the album again if you want to share the connection.',
+            ),
           )
       },
     })
@@ -575,7 +667,7 @@ function review(a, m, items) {
       try {
         await changeItems(
           s,
-          items,
+          temporary ? items : individual,
           mode === '0' ? null : audience.get(),
           temporary ? Number(mode) : undefined,
         )
@@ -592,16 +684,32 @@ function review(a, m, items) {
       }
     },
     one
-      ? div('itemName', strong(items[0].title), fine('Now · ' + audienceName(items[0].rule)))
+      ? div('itemName', strong(items[0].title), fine('Now · ' + itemAudience(items[0])))
       : h(
           'details',
           { class: 'readerInfo' },
           h('summary', null, items.length + ' items selected'),
-          items.map((e) => div('itemName', h('bdi', null, e.title), fine(audienceName(e.rule)))),
+          items.map((e) => div('itemName', h('bdi', null, e.title), fine(itemAudience(e)))),
         ),
     shared &&
-      note(
-        'A shared card can be hidden here. Changing its readers would affect someone else’s profile.',
+      (one
+        ? fine(
+            joint
+              ? 'You both keep access. To change the audience permanently, remove the role and invite again.'
+              : 'Others list this card too. You can hide it for a while or start a new card.',
+          )
+        : note(
+            'Permanent changes skip shared cards and roles. You can hide them temporarily. Both people keep access to their shared role.',
+          )),
+    one &&
+      items[0].joint &&
+      btn(
+        'Review agreement',
+        () =>
+          items[0].card
+            ? a.show('bondCard', { id: items[0].card })
+            : a.show('bondDetail', { offer: items[0].id }),
+        'text',
       ),
     label('What would you like to do?', mode),
     fields,

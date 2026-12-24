@@ -3994,7 +3994,7 @@ dialog:has(.debugBadge:not([hidden])) { scroll-padding-top: 68px; }
 .readerField > label, .privacyDefault, .privacyTools {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px;
 }
-.dialogBody .readerField select, .dialogBody select[name=kind] {
+.dialogBody .readerField select, .dialogBody select[name=kind], .dialogBody select[name=sharedWith] {
   border-radius: 6px; background-color: white; border: 1px solid #bdc6c1;
   color: var(--ink); min-height: 44px; font-weight: 550; padding: 6px 8px;
   min-width: 0; font-size: 15px; cursor: pointer;
@@ -4020,6 +4020,9 @@ dialog:has(.debugBadge:not([hidden])) { scroll-padding-top: 68px; }
 .privacyItems > div { gap: 0; }
 .privacyItems > div > small { padding: 12px 0; }
 .privacyTools { flex-wrap: wrap; }
+.privacyTools select[name=sharedWith] { max-width: 100%; flex: 1 1 142px; width: 142px; }
+.privacyTools select[name=kind] { max-width: 100%; flex: 1 1 142px; width: 142px; }
+.privacyTools h3 { margin: 0; }
 .itemName { gap: 2px; }
 .itemName bdi, .itemName b {
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;

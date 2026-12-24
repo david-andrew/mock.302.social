@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { reasons } from '../protocol/events.js'
 import { profileItems } from './profile-items.js'
-import { about, shown } from './visibility.js'
+import { about, publicProfileItems, shown } from './visibility.js'
 import { audienceLabel } from './privacy.js'
 import { lockShortcut } from './lock-help.js'
 import {
@@ -425,9 +425,9 @@ export function profile(a, m, signal) {
     direct = path?.length === 2,
     outside = !path
   const bio = about(s, id)
-  const details = [...s.shared.details.values()].filter(
-    (e) => e.author === id && shown(s, id, e.id),
-  )
+  const details = outside
+    ? publicProfileItems(s, id)
+    : [...s.shared.details.values()].filter((e) => e.author === id && shown(s, id, e.id))
   const summary = div(
     'stack panel',
     row(
@@ -440,21 +440,28 @@ export function profile(a, m, signal) {
     bio.text && p(bio.text),
     bio.text && audienceLabel(a, { ...bio, author: id }),
     details.map((item) =>
-      div(
-        'profileDetail',
-        row(
-          strong(item.value.label),
-          own &&
-            tool(
-              'Manage ' + item.value.label,
-              'Ellipsis',
-              () => a.show('detailOptions', { id: item.id }),
-              'icon more',
+      item.value.type === 'card'
+        ? div(
+            'profileDetail',
+            strong(item.value.name),
+            fine((item.value.kind === 'pet' ? 'Pet' : 'Community') + ' · ' + item.value.role),
+            item.value.about && p(item.value.about),
+          )
+        : div(
+            'profileDetail',
+            row(
+              strong(item.value.label),
+              own &&
+                tool(
+                  'Manage ' + item.value.label,
+                  'Ellipsis',
+                  () => a.show('detailOptions', { id: item.id }),
+                  'icon more',
+                ),
             ),
-        ),
-        p(item.value.text),
-        audienceLabel(a, item),
-      ),
+            p(item.value.text),
+            audienceLabel(a, item),
+          ),
     ),
     !outside &&
       a.v.languages.credits.has(id) &&

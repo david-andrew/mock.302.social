@@ -855,6 +855,7 @@ export function removeDialog(a, m) {
       ),
     !reply &&
       !e.access &&
+      !pausedUntil(a.s, e.id) &&
       fine(
         'A standalone HTML page with your name, words and photo. You decide who gets the file. No replies, links or JavaScript.',
       ),
@@ -915,7 +916,7 @@ export function compose(a, m) {
     place: m.placeName ?? '',
     photo: false,
     alt: '',
-    audience: defaults(a.s).rule,
+    audience: m.privateGuide ? 'self' : defaults(a.s).rule,
   })
   m.keep = () => editor.publishing || editor.saving || editor.dirty || !editor.stale()
   if (editor.conflict) return stack(title('Post draft'), writingConflict(a, editor))
@@ -995,7 +996,9 @@ export function compose(a, m) {
   const audience = readerPicker(a, {
     rule: data.audience ?? 'public',
     previousSlots: data.slots,
-    hint: 'Anyone with a copy can pass this post on.',
+    hint: m.privateGuide
+      ? 'This will make the post and any place or topic you include public.'
+      : 'Anyone with a copy can pass this post on.',
     changed: (rule, expected, edited) => {
       postButton.lastChild.textContent =
         rule === 'public' ? 'Post publicly' : rule === 'self' ? 'Save for me' : 'Share post'
@@ -1004,9 +1007,9 @@ export function compose(a, m) {
       delivery.replaceChildren()
       if (rule !== 'public' && invitation)
         delivery.append(
-          'Joining a hosted group? ',
+          'Joining a hosted group? You’ll need to ',
           invitation,
-          ' first. You can’t move this profile into a group after saving a restricted post.',
+          ' before saving this post.',
         )
       else if (local && rule !== 'self') {
         delivery.append('This stays here until you share updates')
@@ -1074,6 +1077,7 @@ export function compose(a, m) {
       place.line,
       image,
       writingControls(a, m, editor),
+      m.privateGuide && fine('This name may be private. Choose who can see it before sharing.'),
       audience.field,
       delivery,
       postButton,
