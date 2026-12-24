@@ -375,7 +375,13 @@
       <p><b>Can’t connect?</b> Check that both devices are open and unlocked. Try the same Wi-Fi. Open <b>Can’t connect?</b> to change the connection settings or send an encrypted update by hand.</p>
       <p><b>Need older messages?</b> In <b>Settings → Devices</b>, choose <b>Send update</b> beside the other device. Choose whether to include older conversations. Open <b>Receive private update</b> on the other device. Send one back for changes in both directions.</p>
       <h3 id="unlock">Remember this device</h3>
-      <p>On your own phone or computer, choose <b>Settings → Remember this device</b>. Next time you can use your screen lock or a separate security key. Anyone who can pass that check can open your profile here. Keep your passphrase and a separate backup.</p>
+      <p>On your own phone or computer, choose <b>Settings → Remember this device</b>. You may be asked to confirm twice. Wait for <b>Device remembered</b>, then tap <b>Try it now</b>. On the lock screen, tap <b>Unlock with this device</b> or the name you gave the method. Your phone or password manager chooses whether to ask for a fingerprint, face or PIN. Anyone who can pass that check can open your profile here. Keep your passphrase and a separate backup.</p>
+      <details>
+        <summary>I used my fingerprint, but 302 still asks for my passphrase</summary>
+        <p>Check <b>Settings → Devices → Sign-in methods</b> for this browser. If it says <b>No quick unlock methods set up</b>, use <b>Remember this device</b> here. A password manager can save a login before 302 finishes checking whether it can open the encrypted profile. Keep your passphrase. You don’t need to link the phone again.</p>
+        <p>If the provider can check you but can’t supply an encryption key, you can choose another provider or a security key. You may also see <b>Save a browser key</b>. This requires your permission and a fresh device check. It gives less protection because the key lives alongside the encrypted profile. Someone controlling this browser or running code on this site could use the key without that check. Only do this on a device you trust.</p>
+        <p>To ask for a check whenever you leave the app, choose <b>Settings → Automatic lock → Lock when I switch away</b>. If you use a shared service, 302 checks for lost-device requests first. You may still need the passphrase offline.</p>
+      </details>
       <div id="unlockCheck" hidden>
         <button class="secondary" type="button" aria-controls="unlockResult">Check this browser</button>
         <p id="unlockResult" role="status">See what this browser supports. No profile needed. This check stays here and won’t create a login.</p>
@@ -424,6 +430,13 @@
       <p><b>Keep your passphrase private.</b> Only the comparison words in Link up are for reading aloud. Never use them to unlock a profile.</p>
       <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. Quick unlock alone cannot replace a missing backup.</p>
       <p>A backup replaces a device. Don’t run two copies of one backup. They can sign conflicting updates and freeze your access. If the original device is compromised or unrecoverable, make a new profile and ask friends to remove the old one and link up again. Restoring a backup cannot disable a stolen copy.</p>
+    </section>
+    <section class="prose" id="troubleshooting">
+      <h2>Show someone what’s going wrong</h2>
+      <p>To keep a report for yourself, open <b>Settings → Troubleshooting → Record on this device</b>. You can also start from the lock screen. Try the action, then open the recording bar to review, copy, save or clear your report.</p>
+      <p>For live help, have the other person open the <a href="https://302.social/#diagnostic-viewer" target="_blank" rel="noopener noreferrer">troubleshooting viewer</a>, choose <b>Start viewer</b> and send you the link privately. Open it in the browser you’re testing. Check the code with them before choosing <b>Start sharing</b>. Try the action in that tab. Choose <b>Stop sharing</b> at the top as soon as you’re done.</p>
+      <p>The report shows your browser family and version, system family, app version, steps, error types, timings, settings and counts. It omits names, text you enter, passwords, keys, photos and message contents. Anyone with this tab can see the report, even while the profile is locked. Recording keeps up to 200 steps and expires after 30 minutes. The viewer may keep a copy.</p>
+      <p>Live help uses a separate direct connection. It gives no permission to open your profile or make changes. The helper and Sloppy can see your network address. If you enable help connecting across networks, Google also sees it. Leave both screens open. If the connection fails, try a shared Wi-Fi network or share a report manually.</p>
     </section>
     <section class="prose" id="app-updates">
       <h2>Update the app</h2>

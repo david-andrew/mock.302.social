@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { trace } from './diagnostics.js'
 import { privateStamp } from './drafts.js'
 import { canConnect, syncEnabled, setDeviceSync, hasOtherDevice } from './device-sync.js'
 import { dial, listen } from '../protocol/rendezvous.js'
@@ -219,6 +220,7 @@ export class Live {
     this.changed()
   }
   set(state) {
+    if (state !== this.state) trace('live', state)
     this.state = state
     this.changed()
   }
@@ -421,6 +423,7 @@ export class Live {
       return
     }
     const peer = new Peer(this, c)
+    trace('contact')
     this.peers.set(peer.slot, peer)
     if (prior) this.calls?.replaced(prior)
     prior?.close()

@@ -482,7 +482,9 @@ export function deviceAccess(a, m, signal) {
     div(
       'unlockMethod',
       strong('Passphrase'),
-      fine('Each device has its own passphrase. A backup can restore a copy of this device.'),
+      fine(
+        'You can use the same 302 passphrase on both devices. Changing it here only changes this browser.',
+      ),
       here && !s.frozen && btn('Change passphrase', () => a.show('changePassphrase'), 'text'),
     ),
     report?.methods.map((method, i) =>
@@ -508,7 +510,12 @@ export function deviceAccess(a, m, signal) {
                   )),
       ),
     ),
-    report && !report.methods.length && fine('No quick unlock methods set up.'),
+    report &&
+      !report.methods.length &&
+      fine(
+        'No quick unlock methods set up.',
+        here && ' Choose Remember this device to try your fingerprint, PIN or security key.',
+      ),
     report && fine('Automatic lock · ' + lockLabel(report.mode, report.minutes)),
     here &&
       !s.frozen &&

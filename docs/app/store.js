@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { trace } from './diagnostics.js'
 // Keep the original vault key. The header and any new encrypted history
 // pages are committed in the same IndexedDB transaction.
 const key = '302-v1'
@@ -238,6 +239,7 @@ export async function forget(previous) {
   notifyLock()
 }
 export async function lockAll() {
+  trace('lockAll')
   // If the tab closes or a storage write fails, finish locking on the
   // next visit before trying to open a saved sign-in. No profile data here.
   try {

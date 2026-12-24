@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { trace, traced } from './diagnostics.js'
 // The browser protects a local copy of the vault. No credential, authenticator
 // identifier, PRF result or device description belongs in a network event.
 import { encode, decode, utf } from '../protocol/events.js'
@@ -7,11 +8,14 @@ const random = () => crypto.getRandomValues(new Uint8Array(32))
 const invalid = () => {
   throw Error('The device check didn’t match. Use your passphrase to unlock this profile.')
 }
-const noPrf = () => {
-  throw Error(
-    'This provider can’t unlock encrypted data here. Try a different provider or a security key. Your passphrase still works.',
-  )
+// Only a freshly checked registration can offer a separate browser key.
+// Never turn a failed sign-in into a different way to unlock.
+class NoProviderKey extends Error {
+  constructor() {
+    super('This provider can’t unlock encrypted data here. Your passphrase still works.')
+  }
 }
+const candidates = new WeakSet()
 const digest = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 
 // ES256 assertions use ASN.1 DER. Web Crypto verifies two fixed-width P-256
@@ -91,17 +95,19 @@ async function verify(response, data, binding) {
     invalid()
 }
 
-export async function deviceKey(item, signal) {
+async function assertion(item, signal, useProviderKey) {
   const challenge = random()
-  const result = await navigator.credentials.get({
-    signal,
-    publicKey: {
-      challenge,
-      userVerification: 'required',
-      allowCredentials: [{ type: 'public-key', id: decode(item.credential) }],
-      extensions: { prf: { eval: { first: decode(item.salt) } } },
-    },
-  })
+  const result = await traced('biometric', () =>
+    navigator.credentials.get({
+      signal,
+      publicKey: {
+        challenge,
+        userVerification: 'required',
+        allowCredentials: [{ type: 'public-key', id: decode(item.credential) }],
+        ...(useProviderKey ? { extensions: { prf: { eval: { first: decode(item.salt) } } } } : {}),
+      },
+    }),
+  )
   if (result?.type !== 'public-key' || encode(new Uint8Array(result.rawId)) !== item.credential)
     invalid()
   const { data, eligible } = await ceremony(result.response, challenge, false)
@@ -109,10 +115,25 @@ export async function deviceKey(item, signal) {
   // authenticated decryption path so these profiles can be upgraded in place.
   if (item.binding) {
     if (eligible !== item.binding.eligible) invalid()
-    await verify(result.response, data, item.binding)
+    await traced('assertion', () => verify(result.response, data, item.binding))
+  } else if (!useProviderKey) invalid()
+  return result
+}
+export async function deviceKey(item, signal) {
+  const result = await assertion(item, signal, !item.browserKey)
+  if (item.browserKey) {
+    const key = item.browserKey
+    if (!(key instanceof CryptoKey) || key.extractable || key.algorithm.name !== 'AES-GCM')
+      invalid()
+    return key
   }
   const bytes = result.getClientExtensionResults()?.prf?.results?.first
-  if (bytes?.byteLength !== 32) noPrf()
+  if (!bytes) {
+    trace('noEncryption')
+    throw new NoProviderKey()
+  }
+  if (bytes.byteLength !== 32) invalid()
+  trace('encryption')
   try {
     return await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt'])
   } finally {
@@ -120,36 +141,54 @@ export async function deviceKey(item, signal) {
   }
 }
 
-export async function createUnlock(name, { attachment, single = false, signal } = {}) {
+export async function createUnlock(
+  name,
+  { attachment, single = false, signal, browserSetup } = {},
+) {
   if (!globalThis.PublicKeyCredential || !navigator.credentials?.create)
     throw Error('This browser doesn’t support device unlock. Use your passphrase.')
   if (attachment && !['platform', 'cross-platform'].includes(attachment)) invalid()
+  if (browserSetup) {
+    // The user separately opted into a weaker, browser-held key. Still
+    // require a fresh verified assertion before saving it, and on every use.
+    if (!candidates.has(browserSetup) || (single && browserSetup.binding.eligible)) invalid()
+    trace('localKey')
+    await assertion(browserSetup, signal, false)
+    signal?.throwIfAborted()
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+      'encrypt',
+      'decrypt',
+    ])
+    return { item: { ...browserSetup, browserKey: key }, key }
+  }
   // A new random user handle avoids giving a provider the public profile ID
   // or replacing the previous credential before the new one has been tested.
   const handle = random()
   const challenge = random()
-  const result = await navigator.credentials.create({
-    signal,
-    publicKey: {
-      challenge,
-      rp: { name: '302.social' },
-      attestation: 'none',
-      user: { id: handle, name: name + ' · ' + encode(handle).slice(0, 6), displayName: name },
-      pubKeyCredParams: [-7, -257].map((alg) => ({ alg, type: 'public-key' })),
-      authenticatorSelection: {
-        userVerification: 'required',
-        residentKey: 'preferred',
-        ...(attachment ? { authenticatorAttachment: attachment } : {}),
+  const result = await traced('createKey', () =>
+    navigator.credentials.create({
+      signal,
+      publicKey: {
+        challenge,
+        rp: { name: '302.social' },
+        attestation: 'none',
+        user: { id: handle, name: name + ' · ' + encode(handle).slice(0, 6), displayName: name },
+        pubKeyCredParams: [-7, -257].map((alg) => ({ alg, type: 'public-key' })),
+        authenticatorSelection: {
+          userVerification: 'required',
+          residentKey: 'preferred',
+          ...(attachment ? { authenticatorAttachment: attachment } : {}),
+        },
+        extensions: { prf: {} },
       },
-      extensions: { prf: {} },
-    },
-  })
+    }),
+  )
   if (result?.type !== 'public-key') invalid()
   const response = result.response
   const spki = response.getPublicKey?.()
   if (!spki || !response.getAuthenticatorData || !response.getPublicKeyAlgorithm)
     throw Error('This browser can’t verify device unlock. Update it or use your passphrase.')
-  const { data, eligible } = await ceremony(response, challenge, true)
+  const { data, eligible } = await traced('registration', () => ceremony(response, challenge, true))
   const credential = encode(new Uint8Array(result.rawId))
   if (
     !credential ||
@@ -161,7 +200,6 @@ export async function createUnlock(name, { attachment, single = false, signal } 
     throw Error(
       'This credential can sync. To keep it on one device, choose a different provider or a physical security key. Quick unlock hasn’t changed.',
     )
-  if (result.getClientExtensionResults()?.prf?.enabled === false) noPrf()
   const item = {
     credential,
     salt: encode(random()),
@@ -174,6 +212,19 @@ export async function createUnlock(name, { attachment, single = false, signal } 
     },
   }
   // A successful registration alone doesn't demonstrate PRF availability.
-  const key = await deviceKey(item, signal)
-  return { item, key }
+  try {
+    if (result.getClientExtensionResults()?.prf?.enabled === false) {
+      trace('noEncryption')
+      throw new NoProviderKey()
+    }
+    const key = await deviceKey(item, signal)
+    return { item, key }
+  } catch (error) {
+    if (error instanceof NoProviderKey) {
+      Object.freeze(item.binding)
+      candidates.add(Object.freeze(item))
+      error.browserSetup = item
+    }
+    throw error
+  }
 }

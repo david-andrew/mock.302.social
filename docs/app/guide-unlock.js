@@ -6,7 +6,7 @@ function explain({ available, platform, prf }) {
   if (!available)
     return 'This browser doesn’t offer quick unlock here. You can use your passphrase.'
   if (prf === false)
-    return 'This browser reports that it can’t unlock encrypted data this way. Use your passphrase or try a different browser.'
+    return 'This browser reports that it can’t unlock encrypted data this way. You can try a security key, keep using your passphrase or review the browser key option during setup.'
   const screen =
     platform === true
       ? 'This browser found a built-in way to check it’s you.'
@@ -18,7 +18,10 @@ function explain({ available, platform, prf }) {
       ? 'The browser supports unlocking encrypted data.'
       : 'The browser didn’t say whether it can unlock encrypted data.'
   return (
-    screen + ' ' + encryption + ' Test your screen lock or key in Settings → Remember this device.'
+    screen +
+    ' ' +
+    encryption +
+    ' Your password manager also needs to support it. Choose Settings → Remember this device. Wait for “Device remembered”, then choose Try it now.'
   )
 }
 

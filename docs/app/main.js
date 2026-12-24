@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { trace, traced, traceState } from './diagnostics.js'
+import {
+  captureState,
+  openDiagnostics,
+  setupDiagnostics,
+  reviewViewer,
+  viewerPage,
+  drawBadge,
+} from './troubleshoot.js'
 import {
   h,
   div,
@@ -294,6 +303,7 @@ class App {
       else this.renderCallBar()
     })
     this.observeLive = this.live.subscribe(() => {
+      captureState(this)
       const label = this.main.querySelector('.liveSummary')
       if (label) label.textContent = sharingLabel(this.live)
       const sync = this.main.querySelector('.deviceSummary')
@@ -411,6 +421,7 @@ class App {
     this.s.close()
   }
   go(page, tab = 'Network') {
+    trace(page)
     this.dismiss()
     this.reading = null
     this.waitingPosts = 0
@@ -482,6 +493,7 @@ class App {
       location.assign(target + '#start')
       return
     }
+    trace(kind)
     this.modals.push({ kind, ...fields })
     this.renderModal()
   }
@@ -497,6 +509,7 @@ class App {
     this.modals = []
     this.dialog.close()
     this.dialog.replaceChildren()
+    drawBadge()
     this.renderCallBar()
     document.querySelectorAll('.toast').forEach((el) => el.remove())
   }
@@ -532,6 +545,7 @@ class App {
     const heading = body.querySelector('h2')
     this.dialog.setAttribute('aria-label', heading?.textContent || '302.social')
     if (!this.dialog.open) this.dialog.showModal()
+    drawBadge()
     this.renderCallBar()
     this.dialog.scrollTop = y
     if (refresh && activeName) {
@@ -550,6 +564,7 @@ class App {
     const s = this.s
     this.v = view(s)
     this.threads = activeThreads(s)
+    captureState(this)
     stopFilteredAlerts(this)
     this.unread = unreadThreads(s, this.v, this.threads)
     const count = this.unread.reduce((n, t) => n + t.unread.length, 0)
@@ -737,6 +752,19 @@ function captureMeeting() {
 }
 async function visitLink(text = captureMeeting()) {
   const request = ++requestNumber
+  if (text === null && location.hash.startsWith('#diagnostics=')) {
+    try {
+      await reviewViewer()
+    } catch {
+      toast('This troubleshooting link is invalid or expired. Ask for a new one.', true)
+    }
+    return
+  }
+  if (text === null && location.hash === '#diagnostics') {
+    history.replaceState(history.state, '', location.pathname + location.search)
+    openDiagnostics()
+    return
+  }
   if (text === null) return visitWriter(request)
   dismissMeeting()
   requestedWriter = null
@@ -874,6 +902,7 @@ function open(s, fresh = false) {
   const invitation = pendingService
   dismissMeeting()
   current = new App(s)
+  trace('open')
   if (s.loginUnavailable)
     toast('You’re signed in for this tab. This browser couldn’t save your sign-in.', true)
   const page = requestedWriter
@@ -902,6 +931,7 @@ function welcome() {
   // A native close event can arrive after the next dialog has opened.
   dialog.addEventListener('close', () => {
     if (!dialog.open) clear()
+    drawBadge()
   })
   dialog.addEventListener('cancel', () => controller?.abort())
   const ui = {
@@ -932,6 +962,7 @@ function welcome() {
         ),
       )
       if (!dialog.open) dialog.showModal()
+      drawBadge()
       dialog.scrollTop = 0
       dialog.setAttribute('aria-label', dialog.querySelector('h2')?.textContent || 'Your profile')
       dialog.querySelector('[autofocus]')?.focus()
@@ -960,6 +991,8 @@ async function boot() {
     open(await Session.sample())
     return
   }
+  if (location.hash === '#diagnostic-viewer') return viewerPage(root)
+  setupDiagnostics(() => current)
   // A back/forward cache can retain an unlocked document without its
   // timers or broadcast messages running. Never display it on return.
   window.addEventListener('pagehide', (e) => {
@@ -1000,7 +1033,7 @@ async function openProfile(meeting) {
     locked = true
   }
   try {
-    v = await storedForOpening()
+    v = await traced('storage', storedForOpening)
     if (v?.loginId && !locked) {
       const status = h(
         'p',
@@ -1009,7 +1042,7 @@ async function openProfile(meeting) {
       )
       root.querySelector('main').prepend(status)
       try {
-        const result = await Session.reopen(v)
+        const result = await traced('automatic', () => Session.reopen(v))
         returning = result.session
         notice = result.notice
         v = await storedForOpening()
@@ -1047,6 +1080,8 @@ async function openProfile(meeting) {
   }
   if (returning) open(returning)
   else if (v) {
+    trace('gate')
+    traceState({ screen: 1, methods: v.passkey ? 1 + (v.extraUnlocks?.length || 0) : 0 })
     const body = gate(v, open, false, notice)
     root.className = ''
     root.replaceChildren(
@@ -1056,10 +1091,15 @@ async function openProfile(meeting) {
         logo(),
         body,
         invitationButton(root, visitLink),
+        btn('Troubleshooting', () => openDiagnostics(), 'text'),
         link('#read-writer', 'Read a writer page'),
       ),
     )
-  } else welcome()
+  } else {
+    trace('welcome')
+    traceState({ screen: 0 })
+    welcome()
+  }
   window.addEventListener('hashchange', () => void visitLink())
   // A short link can arrive while IndexedDB is opening, before hashchange
   // has a listener. Prefer the most recent link on this visit.

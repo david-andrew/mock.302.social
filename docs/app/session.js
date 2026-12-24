@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { trace, traced } from './diagnostics.js'
 import { identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
 import {
@@ -260,6 +261,7 @@ export class Session {
     const prior = this.vault
     const locked = pendingLock(net, this.me, prior)
     if (!locked) return
+    trace('remoteLock')
     try {
       const { history, writes } = await deviceSnapshot(
         this.me,
@@ -649,6 +651,7 @@ export class Session {
   }
   lockHere(expiredAt) {
     if (this.closed) return
+    trace('lock')
     this.close()
     globalThis.document?.getElementById('app')?.replaceChildren()
     // The other tab may have just saved a new unlock setting. Don't use
@@ -868,10 +871,12 @@ export class Session {
     return event
   }
   send(body, as = this.me, draft) {
-    return this.#publish(
-      async () => ({ body: typeof body === 'function' ? await body() : body }),
-      as,
-      draft,
+    return traced('publish', () =>
+      this.#publish(
+        async () => ({ body: typeof body === 'function' ? await body() : body }),
+        as,
+        draft,
+      ),
     )
   }
   #publish(build, as = this.me, draft) {
@@ -1018,6 +1023,7 @@ export class Session {
       minutes,
       mode = this.vault.sessionMode ?? 'tab',
       attachment,
+      browserSetup,
       single,
       label = '',
       credential,
@@ -1045,6 +1051,7 @@ export class Session {
       action === 'enable'
         ? await enablePasskey(me, this.person(this.user).name, {
             attachment,
+            browserSetup,
             single,
             signal,
           })
@@ -1444,7 +1451,7 @@ export class Session {
     if (!s.browser) {
       if (v.relay) relayOrigin(v.relay)
       try {
-        await s.refresh()
+        await traced('service', () => s.refresh())
       } catch (error) {
         if (!v.history || s.closed) throw error
         if (requireOnline) {

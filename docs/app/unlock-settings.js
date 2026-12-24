@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { traced, trace } from './diagnostics.js'
 import {
   h,
   div,
@@ -58,23 +59,29 @@ export function confirmDevice(s, prompt = 'Passphrase for this device') {
   }
 }
 export function testUnlock(a, method, signal) {
-  const result = h('small', { role: 'status' })
+  const result = h('small', { role: 'status', hidden: true })
   return div(
-    '',
+    'testUnlock',
+    method.browserKey && fine('This browser holds the key. Your provider checks you each time.'),
     btn(
       'Try it now',
       async () => {
+        result.hidden = false
         result.textContent = 'Checking…'
         try {
-          await a.s.confirmUnlock({ credential: method.credential }, signal)
+          await traced('testUnlock', () =>
+            a.s.confirmUnlock({ credential: method.credential }, signal),
+          )
           if (!signal.aborted)
             result.textContent = method.binding
               ? 'It worked. Your device checked you and unlocked this copy.'
               : 'It worked. Set this up again to check whether it can sync.'
-        } catch {
+        } catch (error) {
           if (!signal.aborted)
             result.textContent =
-              'Couldn’t unlock this way. Check your screen lock or key. Keep your passphrase handy.'
+              error.name === 'NotAllowedError'
+                ? 'The device check didn’t finish. Your passphrase still works.'
+                : errorText(error)
         }
       },
       'text',
@@ -150,6 +157,34 @@ export function unlockSettings(a, m, signal) {
   const item = methods[0]
   const timing = lockChoices(s, m.timer)
   const error = h('div', { class: 'warning', role: 'alert', hidden: true })
+  const fallback = h('div', { class: 'stack', hidden: true })
+  let browserSetup
+  function resetSetup() {
+    browserSetup = null
+    fallback.replaceChildren()
+    enable.hidden = options.hidden = false
+    fallback.hidden = error.hidden = true
+    options.open = true
+    advanced.focus()
+  }
+  function offerBrowserKey(candidate) {
+    browserSetup = candidate
+    enable.hidden = options.hidden = true
+    fallback.hidden = false
+    fallback.replaceChildren(
+      strong('Use a key saved in this browser?'),
+      p(
+        'Your provider would check you each time. This browser would keep the key that opens your profile.',
+      ),
+      fine(
+        'This gives less protection. Someone who controls your browser or can run code on this site could use the key without passing the check.',
+      ),
+      check('browserKeyConsent', 'I trust this browser to keep the key.', { required: true }),
+      submit('Save a browser key', 'Fingerprint', 'primary', 'Checking device…'),
+      btn('Choose a different provider', resetSetup, 'text'),
+      btn('Keep using my passphrase', () => a.back(), 'text'),
+    )
+  }
   const password = input('currentPassword', 'Your current passphrase', {
     type: 'password',
     autocomplete: 'current-password',
@@ -162,28 +197,40 @@ export function unlockSettings(a, m, signal) {
     try {
       if (action === 'enable' && !availableLabel(methods, name))
         throw Error('Choose a different short name for this way to unlock.')
-      await s.updateUnlock(d.get('currentPassword'), {
-        action,
-        ...timing.read(),
-        attachment: d.get('attachment'),
-        single: d.has('single'),
-        label: name,
-        credential: m.removing?.credential,
-        signal,
-      })
+      if (browserSetup && !d.has('browserKeyConsent'))
+        throw Error('Choose whether to keep a key in this browser.')
+      await traced('saveUnlock', () =>
+        s.updateUnlock(d.get('currentPassword'), {
+          action,
+          ...timing.read(),
+          attachment: d.get('attachment'),
+          single: d.has('single'),
+          browserSetup,
+          label: name,
+          credential: m.removing?.credential,
+          signal,
+        }),
+      )
       if (signal.aborted) return
       m.saved = action
       a.renderModal()
     } catch (e) {
       if (signal.aborted) return
+      if (e.browserSetup) offerBrowserKey(e.browserSetup)
       error.textContent =
         e.name === 'NotAllowedError'
-          ? 'Setup didn’t finish. Check your screen lock or security key, or keep using your passphrase.'
-          : e.name === 'DataCloneError' && timing.read().mode === 'stay'
+          ? 'The device check didn’t finish. Try again or use your passphrase.'
+          : e.name === 'DataCloneError' && (browserSetup || timing.read().mode === 'stay')
             ? 'This browser can’t save a sign-in. Choose another lock option to continue.'
             : errorText(e)
+      if (action === 'enable')
+        error.append(
+          p(
+            'Quick unlock wasn’t added. A login saved by your password manager can’t open 302 yet.',
+          ),
+        )
       error.hidden = false
-      error.scrollIntoView({ block: 'nearest' })
+      error.scrollIntoView({ block: e.browserSetup ? 'start' : 'nearest' })
     }
   }
   if (m.saved) {
@@ -200,7 +247,7 @@ export function unlockSettings(a, m, signal) {
       ),
       m.saved === 'enable'
         ? p(
-            'Next time, choose “' +
+            'On the lock screen, choose “' +
               unlockLabel(added) +
               '”. Keep your passphrase and backup in case you lose this device.',
           )
@@ -211,6 +258,7 @@ export function unlockSettings(a, m, signal) {
                 : 'You’ll enter your passphrase to open this profile.',
             )
           : p(lockLabel(s.vault.sessionMode, s.vault.idleMinutes)),
+      m.saved === 'enable' && testUnlock(a, added, signal),
       s.vault.loginId && fine('Use Settings → Lock this device to lock all tabs in this browser.'),
       m.saved === 'timer' &&
         s.vault.sessionMode === 'away' &&
@@ -221,7 +269,7 @@ export function unlockSettings(a, m, signal) {
           added.binding.eligible
             ? 'Your provider can copy this way to unlock to other devices.'
             : 'Your provider says this stays on one device or key.',
-          fine('You’ll still need the profile saved in this browser.'),
+          p('You’ll still need the profile saved in this browser.'),
         ),
       btn('Done', () => a.back(), 'primary', 'Check'),
     )
@@ -283,6 +331,7 @@ export function unlockSettings(a, m, signal) {
         div(
           'unlockMethod',
           strong(unlockLabel(method)),
+          testUnlock(a, method, signal),
           fine(
             !method.binding
               ? 'Set up again to check whether this can sync.'
@@ -359,6 +408,10 @@ export function unlockSettings(a, m, signal) {
   )
   void support().then((result) => {
     if (signal.aborted) return
+    const hint = (v) => (v === undefined ? 'unknown' : v ? 'yes' : 'no')
+    trace('api', hint(result.available))
+    trace('builtIn', hint(result.platform))
+    trace('prf', hint(result.prf))
     if (!result.available) {
       status.textContent =
         'Quick unlock isn’t available in this browser. You can still use your passphrase.'
@@ -369,12 +422,12 @@ export function unlockSettings(a, m, signal) {
     else if (result.prf === false)
       status.textContent =
         'This browser may not support encrypted unlock. You can try a different provider.'
-    else status.textContent = 'Your browser may ask you to confirm twice.'
+    else status.textContent = 'You may be asked twice. Wait for 302 to confirm setup.'
   })
   return stack(
     title(item ? 'Add a way to unlock' : 'Remember this device'),
     p(
-      'Use your screen lock or a security key. Anyone who can pass that check can open this profile.',
+      'Use your fingerprint, face, PIN or security key to open 302. Your device or password manager chooses which check to use.',
     ),
     !s.browser &&
       fine(
@@ -390,6 +443,7 @@ export function unlockSettings(a, m, signal) {
       status,
       error,
       enable,
+      fallback,
     ),
     !item && timerButton,
     fine('Your other devices can see this list in private updates. Each keeps its own login.'),

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { openDiagnostics } from './troubleshoot.js'
+import { traced } from './diagnostics.js'
 import { quickMethods, unlockLabel } from './access-methods.js'
 import { lockExplanation } from './remote-lock.js'
 import { duration } from './session-lock.js'
@@ -170,7 +172,10 @@ export function gate(v, open, restore = false, notice) {
       const latest = restore ? v : await stored()
       if (!latest || latest.id !== v.id)
         throw Error('The saved profile changed. Reload this page before unlocking.')
-      const session = await Session.resume(latest, password, restore, credential)
+      const session = await traced(
+        restore ? 'restore' : password === undefined ? 'keyCheck' : 'password',
+        () => Session.resume(latest, password, restore, credential),
+      )
       if (!content.isConnected) return session.close()
       if (!restore) {
         const current = await stored()
@@ -246,6 +251,10 @@ export function gate(v, open, restore = false, notice) {
         'details',
         { class: 'unlockHelp' },
         h('summary', null, 'Can’t unlock your profile?'),
+        !v.passkey &&
+          p(
+            'Expecting a fingerprint prompt? No quick unlock method is set up in this browser. After you unlock, choose Settings → Remember this device and finish both checks.',
+          ),
         p(
           'Use the passphrase you chose for this device. Check your password manager or try another device you linked.',
         ),
@@ -460,6 +469,7 @@ export function settings(a, m, signal) {
     settingsGroup(
       'About 302.social',
       updates && updates.check,
+      !s.demo && btn('Troubleshooting', () => openDiagnostics(), '', 'CircleHelp'),
       link('guide.html#about', 'Why 302?'),
       link('protocol/protocol.md', 'Read the open protocol ↗'),
       link('source.html', 'Source & licenses'),

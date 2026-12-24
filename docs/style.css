@@ -3699,3 +3699,26 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .cardPeople > div { padding-block: 7px; }
 .cardPeople > div > .text { margin: 3px 0 0 50px; max-width: calc(100% - 50px); }
 .profileItems .groupPicker { max-height: 38dvh; overflow-y: auto; }
+
+/* A temporary support session stays visible across the lock screen. */
+.debugBadge:not([hidden]) {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  justify-content: center;
+  gap: 12px;
+  align-items: center;
+  background: var(--mint);
+  border-bottom: 2px solid var(--rust);
+  padding: 3px 9px;
+}
+.debugBadge button { font-size: 13px; line-height: 1.25; }
+.debugBadge button:last-child { flex-shrink: 0; }
+.debugCode { font: 600 1.45rem monospace; letter-spacing: .06em; text-align: center; }
+.debugReport { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.debugReport:empty { display: none; }
+.diagnosticWindow small { line-height: 1.45; }
+.testUnlock { display: grid; justify-items: start; gap: 6px; }
+.testUnlock small { display: block; }
+dialog:has(.debugBadge:not([hidden])) { scroll-padding-top: 68px; }
