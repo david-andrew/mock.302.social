@@ -8,6 +8,9 @@ import { accessOrigin } from '../protocol/relay-access.js'
 import { maxBundleBytes, parseJson } from '../protocol/codec.js'
 import { verifyAuthor } from '../protocol/author.js'
 import { conversationId, canOpen, openMail, messageKeyForSync } from '../protocol/mail.js'
+import { shares, canReadShare, openShare, shareKeyForSync } from '../protocol/sharing.js'
+import { agreementApp } from '../protocol/agreements.js'
+import { publication, validDefault } from './visibility.js'
 import { validGuide } from './discovery.js'
 import { draftRows, editDraft, mergeDraft, writingKey, validWriting } from './drafts.js'
 
@@ -79,6 +82,7 @@ function valid(field, key, value, net, owner) {
     )
   if (field === 'options' && key === 'pauseReports')
     return value === null || [1, 2, 3, 4].includes(value)
+  if (field === 'options' && key === 'audience') return value === null || validDefault(value)
   if (field === 'labels')
     return (
       known(net, owner, key) &&
@@ -181,6 +185,15 @@ export async function exportPrivate(
         keys.push([e.id, key])
       } catch {
         // A single unreadable message must not prevent adding a device.
+      }
+    }
+    for (const e of [...shares(net, publication), ...shares(net, agreementApp)]) {
+      if (!canReadShare(net, me, e) || e.box.keys.some((k) => k.slot === target)) continue
+      try {
+        const key = prefs.historyKeys.get(e.id) ?? (await shareKeyForSync(net, me, e))
+        keys.push([e.id, key])
+      } catch {
+        // This device may itself still be waiting for the earlier key.
       }
     }
   }
@@ -321,9 +334,25 @@ export async function importPrivate(net, me, prefs, raw, from, source) {
     if (!updated.following.has(key) || net.blocked(me.id, key)) updated.cards.delete(key)
   for (const key of updated.sources.keys())
     if (!updated.cards.has(key) || !updated.following.has(key)) updated.sources.delete(key)
+  const restricted = new Map(
+    [...shares(net, publication), ...shares(net, agreementApp)].map((e) => [e.id, e]),
+  )
   for (const row of data.keys) {
     if (!Array.isArray(row) || row.length !== 2 || !row.every(id)) invalid()
     const [eventId, key] = row
+    const share = restricted.get(eventId)
+    if (share) {
+      if (
+        !canReadShare(net, me, share) ||
+        updated.historyKeys.has(eventId) ||
+        share.box.keys.some((k) => k.slot === slot(me))
+      )
+        continue
+      await openShare(net, me, share, key)
+      updated.historyKeys.set(eventId, key)
+      changes++
+      continue
+    }
     const event = net.events.get(eventId)
     if (
       !canOpen(net, me, event) ||
@@ -345,7 +374,7 @@ export function privateChanges(previous, next) {
   const labels = {
     drafts: 'drafts',
     draftBranches: 'drafts',
-    historyKeys: 'earlier message access',
+    historyKeys: 'access to older messages and restricted items',
     saved: 'saved posts',
     cards: 'writer pages',
     following: 'follows',

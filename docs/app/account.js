@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { about, defaults, saveProfile } from './visibility.js'
+import { picker } from './privacy.js'
 import { openDiagnostics } from './troubleshoot.js'
 import { traced } from './diagnostics.js'
 import { inviteButton } from './service-invite.js'
@@ -456,6 +458,10 @@ export function settings(a, m, signal) {
       [
         ['name bio about', s.primary && btn('Edit profile', () => a.show('edit'), '', 'Pencil')],
         [
+          'audience public private posts pets who can see sharing visibility hide',
+          btn('Privacy', () => a.show('privacy'), '', 'Lock'),
+        ],
+        [
           'phone laptop computer add link pair sync lost remove revoke access',
           real && btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
         ],
@@ -654,17 +660,18 @@ export function changePassphrase(a, m) {
 }
 export function edit(a) {
   const me = a.s.person(a.me)
+  const current = about(a.s, a.me)
+  const audience = picker(a, {
+    caption: 'Who can see your bio?',
+    rule: current.access?.rule ?? (current.text ? 'public' : defaults(a.s).rule),
+    previousSlots: current.access?.record.box.keys.map((k) => k.slot),
+  })
   return stack(
     title('Edit profile'),
     form(
       async (d) => {
-        await a.s.send({
-          type: 'profile',
-          kind: 'person',
-          name: d.get('name').trim(),
-          bio: d.get('bio').trim(),
-          box: me.box,
-        })
+        const bio = d.get('bio').trim()
+        await saveProfile(a.s, current, d.get('name').trim(), bio, bio ? audience.get() : 'public')
         a.back()
         toast('Profile updated.')
       },
@@ -672,9 +679,14 @@ export function edit(a) {
         'Your name',
         input('name', 'Your name', { value: me.name, required: true, maxlength: 48 }),
       ),
-      label('About you', area('bio', 'What brings you here?', { value: me.bio, maxlength: 240 })),
-      fine('All versions of a shared profile can stay in public history.'),
-      submit('Save profile', 'Check'),
+      fine('Your display name is public.'),
+      label(
+        'About you',
+        area('bio', 'What brings you here?', { value: current.text, maxlength: 240 }),
+      ),
+      audience.field,
+      current.text && fine('People can keep earlier copies of your bio.'),
+      submit('Save profile', 'Check', 'primary', 'Saving…'),
     ),
   )
 }

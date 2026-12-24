@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { bonds, offerBond, openBond, acceptBond } from '../protocol/bonds.js'
+import { offerBond, openBond, acceptBond } from '../protocol/bonds.js'
+import { proposeAgreement, acceptAgreement } from '../protocol/agreements.js'
+import { picker, agreementReaders } from './privacy.js'
+import { defaults, publishContent, reviewAudience } from './visibility.js'
 import { audienceSlots } from '../protocol/audience.js'
-import { withProfiles, twoRoles, cardPreview, savedHere } from './profile-items.js'
+import { profiles, withProfiles, twoRoles, cardPreview, savedHere } from './profile-items.js'
 import {
   h,
   div,
@@ -38,13 +41,9 @@ export function bondCreate(a, m, signal) {
   const action = pet ? 'Add a pet' : 'Start a community'
   const defaultRole = pet ? 'Caregiver' : 'Member'
   const summary = h('summary', null, 'Description and role · ' + defaultRole)
+  const audience = picker(a)
   return stack(
     title(action),
-    p(
-      pet
-        ? 'You can add photos and invite other caregivers next.'
-        : 'Invite people to list this community on their profiles and chat together.',
-    ),
     form(
       async (d) => {
         const read = (key) => d.get(key).trim()
@@ -55,10 +54,13 @@ export function bondCreate(a, m, signal) {
           about: read('about'),
           role: read('role') || defaultRole,
         }
-        const record = await s.send(() => {
-          signal.throwIfAborted()
-          return bonds.event(data)
-        })
+        const record = await publishContent(
+          s,
+          { kind: 'card', card: data },
+          audience.get(),
+          null,
+          () => signal.throwIfAborted(),
+        )
         replace(a, m, { kind: 'bondCard', id: record.id, name: data.name, created: true })
       },
       label(
@@ -91,7 +93,8 @@ export function bondCreate(a, m, signal) {
           ),
         ),
       ),
-      fine('These details are public. Changes require starting over. People can keep copies.'),
+      audience.field,
+      pet && fine('You can add photos next.'),
       submit(pet ? 'Add to my profile' : 'Create community', 'Plus', 'primary', 'Adding…'),
     ),
   )
@@ -105,16 +108,30 @@ export function bondChoose(a, m, signal) {
       const card = m.card && book.cards.get(m.card)
       if (m.card && card?.owner !== a.me) return unavailable()
       const list = [...a.v.paths.keys()]
-        .filter((id) => id !== a.me && !card?.people.has(id))
+        .filter(
+          (id) =>
+            id !== a.me &&
+            !card?.people.has(id) &&
+            (!card?.access || card.access.members.includes(id)),
+        )
         .sort((x, y) => name(s, x).localeCompare(name(s, y)))
       if (!list.length)
         return stack(
           p(
-            card
-              ? 'Everyone you can reach is already listed.'
-              : 'You can invite anyone you can message. Link with someone in person to start.',
+            card?.access
+              ? 'Only people who can see this card can join it. Check the audience on your profile.'
+              : card
+                ? 'Everyone you can reach is already listed.'
+                : 'You can invite anyone you can message. Link with someone in person to start.',
           ),
-          btn('Link up', () => a.show('link'), 'secondary', 'QrCode'),
+          card?.access
+            ? btn(
+                'Change audience',
+                () => a.show('changeAudience', { id: card.id }),
+                'secondary',
+                'Users',
+              )
+            : btn('Link up', () => a.show('link'), 'secondary', 'QrCode'),
         )
       const search = input('filter', 'Find a name', {
         type: 'search',
@@ -221,6 +238,11 @@ function roleEditor(a, m) {
   )
 }
 
+function validCard(card, from, to, members) {
+  if (card?.owner !== from || card.people.has(to)) return false
+  return !card.access || !!members?.every((id) => card.access.members.includes(id))
+}
+
 export function bondPropose(a, m, signal) {
   const { s } = a
   if (m.sent)
@@ -244,8 +266,23 @@ export function bondPropose(a, m, signal) {
     title(m.card ? 'Invite ' + name(s, m.to) : 'Add a relationship'),
     withProfiles(a, signal, (book) => {
       const card = m.card && book.cards.get(m.card)
-      if (m.card && (card?.owner !== a.me || card.people.has(m.to))) return unavailable()
+      if (m.card && !validCard(card, a.me, m.to, [m.to])) return unavailable()
       const devices = audienceSlots(s.net, [a.me, m.to])
+      const usual = defaults(s).rule
+      const pair = card?.access || (Array.isArray(usual) && !usual.includes(m.to))
+      const audience = picker(a, {
+        caption: 'Who can see this if you both agree?',
+        required: m.to,
+        limit: card?.access?.members,
+        showPublic: !card?.access,
+        rule: m.rule ?? (pair ? [m.to] : usual),
+        previousSlots: m.slots,
+        hint: 'Accepting makes the details public, even outside your network.',
+        changed(rule, expected) {
+          m.rule = rule
+          if (expected) m.slots = expected.slots
+        },
+      })
       const role =
         card && roleField('role', m.role ?? (card.kind === 'pet' ? 'Caregiver' : 'Member'))
       if (role)
@@ -260,21 +297,37 @@ export function bondPropose(a, m, signal) {
             const proposal = card
               ? { kind: 'member', card: m.card, role: read('role') }
               : { kind: 'relationship', fromRole: read('fromRole'), toRole: read('toRole') }
-            const event = await s.send(async () => {
-              signal.throwIfAborted()
-              const body = await offerBond(s.net, s.me, m.to, proposal, devices)
-              signal.throwIfAborted()
-              return body
-            })
+            const readers = audience.get()
+            const event =
+              readers === 'public'
+                ? await s.send(async () => {
+                    signal.throwIfAborted()
+                    const body = await offerBond(s.net, s.me, m.to, proposal, devices)
+                    signal.throwIfAborted()
+                    return body
+                  })
+                : await s.publishSeries(async () => {
+                    if (
+                      m.card &&
+                      !validCard((await profiles(a)).cards.get(m.card), a.me, m.to, readers.members)
+                    )
+                      throw Error('The card changed. Check who can see it and try again.')
+                    const series = await proposeAgreement(s.net, s.me, m.to, proposal, readers)
+                    return {
+                      series,
+                      review() {
+                        signal.throwIfAborted()
+                        reviewAudience(s, readers)
+                      },
+                    }
+                  })
             replace(a, m, { sent: event.id })
           },
           card
             ? [cardPreview(card, card.role), label(name(s, m.to) + '’s role', role)]
             : roleEditor(a, m),
-          note(
-            'Anyone with a copy of the network can see who invited whom. The details are encrypted for your two profiles until you both agree.',
-          ),
-          fine('Accepting makes the details public. Either of you can remove them later.'),
+          audience.field,
+          fine('Others can see who invited whom. Only you two can read the invitation.'),
           btn(
             'Who can read the invitation?',
             () => a.show('audience', { invitation: true, id: m.to }),
@@ -321,12 +374,14 @@ export function bondReview(a, m, signal) {
       const summary = person(a, other)
       let value
       try {
-        value = await openBond(s.net, s.me, m.offer)
+        value = offer.limited ? offer.bond : await openBond(s.net, s.me, m.offer)
+        if (!value) throw Error('Sync with the device that received this invitation to read it.')
       } catch (e) {
         return stack(summary, warn(errorText(e)), !s.frozen && decline)
       }
       const card = value.card && book.cards.get(value.card)
-      if (value.card && !card) return stack(summary, unavailable(), decline)
+      if (value.card && !validCard(card, from, to, offer.members))
+        return stack(summary, unavailable(), decline)
       return stack(
         summary,
         card
@@ -337,6 +392,7 @@ export function bondReview(a, m, signal) {
             )
           : p('Here’s how you’ll appear on each other’s profiles.'),
         card ? cardPreview(card, value.role) : twoRoles(a, from, to, value),
+        offer.limited && agreementReaders(s, offer.members, true),
         card &&
           btn(
             'See who’s listed',
@@ -346,18 +402,43 @@ export function bondReview(a, m, signal) {
           ),
         incoming
           ? [
-              warn(
-                'If you accept, anyone with a copy of the network can read the details. You can remove them later, but old copies can remain.',
-              ),
+              offer.limited
+                ? fine(
+                    'Only the people listed above will see these details. Anyone who sees them can keep a copy.',
+                  )
+                : warn(
+                    'If you accept, anyone with a copy of the network can read the details. You can remove them later, but old copies can remain.',
+                  ),
               fine('Declining shares only your decision. This won’t change who can message you.'),
               btn(
-                'Accept and publish',
+                offer.limited ? 'Accept and share' : 'Accept and publish',
                 async () => {
-                  await s.send(async () => {
-                    const response = await acceptBond(s.net, s.me, m.offer)
-                    signal.throwIfAborted()
-                    return response
-                  })
+                  if (offer.limited)
+                    await s.publishSeries(async () => {
+                      if (
+                        value.card &&
+                        !validCard(
+                          (await profiles(a)).cards.get(value.card),
+                          from,
+                          to,
+                          offer.members,
+                        )
+                      )
+                        throw Error('The card changed. Ask for a new invitation.')
+                      const series = await acceptAgreement(
+                        s.net,
+                        s.me,
+                        m.offer,
+                        s.prefs.historyKeys,
+                      )
+                      return { series, review: () => signal.throwIfAborted() }
+                    })
+                  else
+                    await s.send(async () => {
+                      const response = await acceptBond(s.net, s.me, m.offer)
+                      signal.throwIfAborted()
+                      return response
+                    })
                   replace(a, m, { accepted: true })
                 },
                 'primary',

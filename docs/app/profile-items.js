@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { archiveCard, endBond, openBond } from '../protocol/bonds.js'
+import { endAgreement } from '../protocol/agreements.js'
 import { profileBook } from './pet-photos.js'
+import { includeRestricted, removeRestricted } from './visibility.js'
+import { agreementReaders, audienceLabel } from './privacy.js'
 import { album, cover, photoPanel } from './pet-album.js'
 import { conversationId, roster, maxMembers } from '../protocol/mail.js'
 import {
@@ -31,9 +34,19 @@ const books = new WeakMap()
 export function profiles(a) {
   const { net, user } = a.s
   const cached = books.get(net)
-  if (cached?.tip === net.tip && cached.user === user) return cached.promise
-  const promise = profileBook(net, user)
-  books.set(net, { tip: net.tip, user, promise })
+  const shared = a.s.shared
+  const now = Date.now()
+  if (
+    cached?.tip === net.tip &&
+    cached.user === user &&
+    cached.shared === shared &&
+    now < cached.expiry
+  )
+    return cached.promise
+  let expiry = Infinity
+  for (const { until } of shared.paused.values()) if (until > now) expiry = Math.min(expiry, until)
+  const promise = profileBook(net, user).then((book) => includeRestricted(a.s, book))
+  books.set(net, { tip: net.tip, user, shared, expiry, promise })
   return promise
 }
 export function withProfiles(a, signal, render, quiet = false) {
@@ -272,8 +285,9 @@ function invitationRows(a, m, signal, book, list, incoming) {
         open.querySelector('small').textContent = description
         open.setAttribute('aria-label', 'Open ' + title + ' · ' + description)
       }
-      void openBond(a.s.net, a.s.me, o.id)
+      void (o.limited ? Promise.resolve(o.bond) : openBond(a.s.net, a.s.me, o.id))
         .then((value) => {
+          if (!value) return describe('Sync to read invitation')
           if (value.kind === 'member') {
             const card = book.cards.get(value.card)
             describe(card ? card.name + ' · ' + value.role : 'Card unavailable')
@@ -358,6 +372,7 @@ export function bondDetail(a, m, signal) {
       if (!o) return note('This relationship is no longer listed.')
       return stack(
         twoRoles(a, o.from, o.to, o),
+        o.limited ? agreementReaders(a.s, o.members) : fine('Public'),
         fine('Both people agreed to these labels. ' + message),
         [o.from, o.to].filter((id) => id !== a.me).map((id) => person(a, id)),
         shares(o, a.me) &&
@@ -400,9 +415,14 @@ export function bondCard(a, m, signal) {
         !m.name && sub(c.name),
         c.about && p(c.about),
         fine((pet ? 'Pet' : 'Community') + ' · Added by ' + display(a, c.owner)),
+        audienceLabel(a, { id: c.id, author: c.owner, access: c.access }),
         pet && album(a, m, c),
         m.created && savedHere(a),
         owner &&
+          !a.s.frozen &&
+          btn('Change audience', () => a.show('changeAudience', { id: c.id }), 'text', 'Users'),
+        owner &&
+          (!c.access || c.access.members.length > 1) &&
           !a.s.frozen &&
           btn(
             pet ? 'Invite another caregiver' : 'Invite a member',
@@ -423,10 +443,11 @@ export function bondCard(a, m, signal) {
         div(
           'cardPeople',
           ids.map((id) => {
-            const { role, offers } = c.people.get(id)
+            const { role, offers, agreement } = c.people.get(id)
             return div(
               '',
               person(a, id, null, role),
+              agreement && agreementReaders(a.s, agreement.members),
               (owner || id === a.me) &&
                 !a.s.frozen &&
                 offers.map((offer) =>
@@ -459,7 +480,7 @@ export function bondCard(a, m, signal) {
           !a.s.frozen &&
           btn(
             'Remove this ' + label,
-            () => a.show('endBond', { card: c.id, description: c.name }),
+            () => a.show('endBond', { card: c.id, description: c.name, restricted: !!c.access }),
             'text danger',
             'Trash2',
           ),
@@ -486,24 +507,36 @@ export function removeBond(a, m, signal) {
           ? 'Remove ' + m.description + '?'
           : 'This ends the invitation for both people.',
     ),
-    m.card
-      ? warn(
-          'This removes the card from everyone’s profile. You can make a new one, but everyone would need to join again.',
+    m.restricted
+      ? fine(
+          'This removes the card from every profile that lists it. Photos posted separately stay in the feed.',
         )
-      : !m.decline &&
+      : m.card
+        ? warn(
+            'This removes the card from everyone’s profile. You can make a new one, but everyone would need to join again.',
+          )
+        : !m.decline &&
           !m.cancel &&
           fine(
             m.membership
               ? 'Other people keep this card. Existing conversations stay as they are.'
               : 'Your in-person links and earlier conversations stay as they are.',
           ),
-    fine('This change is public. Copies of the earlier records can remain.'),
+    fine(
+      m.restricted
+        ? 'People may still have earlier copies.'
+        : 'This change is public. Copies of the earlier records can remain.',
+    ),
     btn(
       action,
       async () => {
-        await s.send(() =>
-          m.card ? archiveCard(s.net, s.me, m.card) : endBond(s.net, s.me, m.offer),
-        )
+        if (m.restricted) await removeRestricted(s, m.card)
+        else if (s.shared.agreements.has(m.offer))
+          await s.send(() => endAgreement(s.net, s.me, m.offer))
+        else
+          await s.send(() =>
+            m.card ? archiveCard(s.net, s.me, m.card) : endBond(s.net, s.me, m.offer),
+          )
         if (signal.aborted) return
         m.saved = m.decline ? 'Invitation declined' : m.cancel ? 'Invitation cancelled' : 'Removed'
         a.renderModal()

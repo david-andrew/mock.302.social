@@ -8,6 +8,7 @@ import {
   updateAuthor,
 } from '../protocol/author.js'
 import { readBounded } from '../protocol/codec.js'
+import { pausedUntil } from './visibility.js'
 import { maxReadingBytes, readingCopy, readWriterFile } from './edition.js'
 import {
   h,
@@ -305,9 +306,21 @@ export function shareWriter(a, m, signal) {
       title('Share my posts'),
       p('Use your personal profile on your original device to publish a writer page.'),
     )
-  const posts = a.v.profilePosts(a.me)
+  const publicPosts = () => a.v.profilePosts(a.me).filter((e) => !e.access && !pausedUntil(s, e.id))
+  const posts = publicPosts()
   const picks = (m.picks ??= new Set())
+  for (const id of picks) if (!posts.some((e) => e.id === id)) picks.delete(id)
   const name = s.person(a.me)
+  const bio = () => !pausedUntil(s, s.shared.profiles.get(a.me)) && s.person(a.me).bio
+  const shownBio = bio()
+  const include =
+    shownBio &&
+    check('includeBio', 'Include my public bio', {
+      checked: m.includeBio ?? true,
+      onchange: (ev) => {
+        m.includeBio = ev.target.checked
+      },
+    })
   const selection = div('stack')
   const status = h('small', { 'aria-live': 'polite' })
   const update = () => {
@@ -358,7 +371,15 @@ export function shareWriter(a, m, signal) {
   }
   more()
   async function prepare() {
-    const page = await publishAuthor(s.net, s.me, [...picks])
+    if (
+      shownBio !== bio() ||
+      s.person(a.me).name !== name.name ||
+      [...picks].some((id) => !publicPosts().some((e) => e.id === id))
+    )
+      throw Error('Your profile or posts changed. Review your selection again.')
+    const page = await publishAuthor(s.net, s.me, [...picks], undefined, {
+      includeBio: !!include && include.querySelector('input').checked,
+    })
     const encoded = await authorText(page)
     const url = new URL('./', document.baseURI)
     url.hash = anchor + encoded
@@ -368,12 +389,12 @@ export function shareWriter(a, m, signal) {
   return stack(
     title('Share my posts'),
     p(
-      'Make a page anyone can read. Choose what goes with your name and bio. Your contacts, replies and other posts stay out.',
+      'Make a page anyone can read. Choose which public posts go with your name. Restricted posts and replies stay out.',
     ),
-    note(strong(name.name), name.bio && p(name.bio)),
+    note(strong(name.name), shownBio && p(shownBio), include),
     posts.length
       ? sub('Choose posts')
-      : p('Add posts from Home, or share just your profile for now.'),
+      : p('No public posts to choose from. You can still share your profile.'),
     status,
     selection,
     fine(
@@ -389,7 +410,7 @@ export function writerReady(a, m) {
     p(
       'Includes ' +
         page.profile.name +
-        '’s name, bio and ' +
+        (page.profile.bio ? '’s name, bio and ' : '’s name and ') +
         count(page.posts.length) +
         '. Nothing was uploaded.',
     ),

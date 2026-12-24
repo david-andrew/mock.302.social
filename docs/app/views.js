@@ -7,6 +7,7 @@ import { reviewIndex, separatePaths } from '../protocol/review.js'
 import { toolbox } from '../protocol/tools.js'
 import { circles } from '../protocol/reach.js'
 import { directory, findPosts } from './discovery.js'
+import { shown } from './visibility.js'
 export function view(session) {
   const { net, user, following, prefs } = session
   const paths = net.paths(user)
@@ -14,7 +15,10 @@ export function view(session) {
   const linked = (id) => paths.has(id) && available(id)
   const readable = (id) => linked(id) || (following.has(id) && available(id))
   const visible = (e) =>
-    !net.removed.has(e.id) && !prefs.hidden.has(e.id) && !prefs.muted.has(e.author)
+    !net.removed.has(e.id) &&
+    !prefs.hidden.has(e.id) &&
+    !prefs.muted.has(e.author) &&
+    shown(session, e.author, e.id)
   const posts = []
   const replies = new Map(),
     reactions = new Map()
@@ -33,6 +37,25 @@ export function view(session) {
       votes.set(e.author, net.votes.get(e.author + '/' + key) ?? 0)
       reactions.set(key, votes)
     }
+  }
+  const item = (id) =>
+    session.shared?.posts.get(id) ?? session.shared?.replies.get(id) ?? net.events.get(id)
+  for (const e of session.shared?.posts.values() ?? [])
+    if (visible(e) && linked(e.author)) posts.push(e)
+  for (const e of session.shared?.replies.values() ?? []) {
+    if (!visible(e) || !linked(e.author)) continue
+    const root = session.shared.posts.get(e.access.value.root)
+    const parent = item(e.body.parent)
+    if (
+      !root ||
+      !parent?.access ||
+      (parent !== root && parent.access.value.root !== root.id) ||
+      root.access.members.join() !== e.access.members.join()
+    )
+      continue
+    const children = replies.get(parent.id) ?? []
+    children.push(e)
+    replies.set(parent.id, children)
   }
   for (const [id, card] of prefs.cards) {
     if (!following.has(id) || !available(id) || linked(id)) continue
@@ -119,6 +142,7 @@ export function view(session) {
       return (languages ??= translations(net, user, prefs, this.debates))
     },
     paths,
+    item,
     posts,
     available,
     linked,

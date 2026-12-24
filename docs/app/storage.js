@@ -240,7 +240,7 @@ export function storage(a, m, signal) {
         p('Unsent drafts · ', strong(data('drafts'))),
         s.prefs.draftBranches.size > 0 &&
           p('Draft versions and sync history · ', strong(data('draftBranches'))),
-        p('Access to earlier messages · ', strong(data('historyKeys'))),
+        p('Older messages and restricted items · ', strong(data('historyKeys'))),
         p('Recent exchanges · ', strong(data('exchangeHints'))),
         s.prefs.exchangeHints.size > 0 &&
           btn(

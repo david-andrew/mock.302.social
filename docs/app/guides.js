@@ -146,8 +146,8 @@ export function browseGuides(a) {
     return empty(
       'Compass',
       'No topics or places yet',
-      'Add a topic or place to a public post so friends can find it here.',
-      !a.s.frozen && btn('Write a public post', () => a.show('write'), 'secondary', 'Pencil'),
+      'Add a topic or place to a post so its readers can find it here.',
+      !a.s.frozen && btn('Write a post', () => a.show('write'), 'secondary', 'Pencil'),
     )
   const entries = [...a.v.guides].sort(
     ([, x], [, y]) => y.posts.length - x.posts.length || x.name.localeCompare(y.name),
@@ -194,7 +194,7 @@ export function browseGuides(a) {
   draw()
   return stack(
     div('search', icon('Search'), query),
-    fine('From public posts in your network.'),
+    fine('From posts you can read in your network.'),
     results,
   )
 }

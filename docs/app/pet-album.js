@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { membership, requireCaregiver, addPhoto, removePhoto } from './pet-photos.js'
+import { membership, profileBook, requireCaregiver, addPhoto, removePhoto } from './pet-photos.js'
+import { picker, audienceLabel } from './privacy.js'
+import {
+  attachRestricted,
+  defaults,
+  includeRestricted,
+  publishContent,
+  removeRestricted,
+} from './visibility.js'
 import { photo } from './capture.js'
 import { traced } from './diagnostics.js'
 import { pausedFiles } from './service-status.js'
@@ -104,31 +112,48 @@ function showPhoto(a, m, signal, card) {
     preview(post),
     p(post.body.text),
     fine('Posted by ' + (post.author === a.me ? 'you' : a.s.person(post.author).name)),
+    audienceLabel(a, post),
     btn('Open post', () => a.show('post', { id: post.id }), 'secondary', 'MessageCircle'),
+    post.author === a.me &&
+      !a.s.frozen &&
+      btn(
+        'Change photo audience',
+        () => a.show('changeAudience', { id: post.id }),
+        'text',
+        'Users',
+      ),
     !a.s.frozen &&
-      [post.author, card.owner].includes(a.me) &&
+      (post.author === a.me || (!item.access && card.owner === a.me)) &&
       h(
         'details',
         { class: 'localSetup' },
         h('summary', null, 'Remove from pet…'),
         p(
-          'This removes the photo from ' +
-            card.name +
-            ' on every profile that lists them. The public post stays.',
+          item.access
+            ? 'This removes the photo from the pet’s album. The post stays with its current audience.'
+            : 'This removes the photo from ' +
+                card.name +
+                ' on every profile that lists them. The public post stays.',
         ),
         btn(
           'Remove from pet',
           async () => {
             m.busy = true
             try {
-              await a.s.send(async () => {
-                const body = await removePhoto(a.s.net, a.me, m.id, post.id, m.entry)
-                signal.throwIfAborted()
-                return body
-              })
+              if (item.access) await removeRestricted(a.s, item.id)
+              else
+                await a.s.send(async () => {
+                  const body = await removePhoto(a.s.net, a.me, m.id, post.id, m.entry)
+                  signal.throwIfAborted()
+                  return body
+                })
               if (a.modal === m) {
                 a.back()
-                toast('Photo removed from ' + card.name + '. The post stays public.')
+                toast(
+                  'Photo removed from ' +
+                    card.name +
+                    (post.access ? '.' : '. The post stays public.'),
+                )
               }
             } finally {
               m.busy = false
@@ -200,6 +225,47 @@ export function photoPanel(a, m, signal, card) {
     return note(
       card.photos.has(m.post) ? 'This photo is already here.' : 'This post is no longer available.',
     )
+  const postButton = submit(
+    post ? 'Add to ' + card.name : 'Post publicly and add photo',
+    'Image',
+    'primary',
+    'Saving…',
+  )
+  const agreement = card.people.get(a.me)?.agreement
+  const limit = agreement?.members ?? card.access?.members
+  const usual = defaults(s).rule
+  const initial =
+    limit && usual === 'public'
+      ? agreement
+        ? agreement.members.filter((id) => id !== a.me)
+        : card.access.rule
+      : usual
+  const audience =
+    !post &&
+    picker(a, {
+      caption: 'Who can see this photo?',
+      showPublic: !limit,
+      limit,
+      rule: m.rule ?? initial,
+      previousSlots:
+        m.slots ??
+        (!agreement && usual === 'public' && card.access?.record.box.keys.map((k) => k.slot)),
+      hint:
+        'This creates a public post and adds it to ' +
+        card.name +
+        ' on every caregiver’s profile. People can keep copies.',
+      changed(rule, expected) {
+        m.rule = rule
+        if (expected) m.slots = expected.slots
+        postButton.lastChild.textContent =
+          rule === 'public'
+            ? 'Post publicly and add photo'
+            : rule === 'self'
+              ? 'Save photo for me'
+              : 'Share photo and add to pet'
+        postButton.disabled = !expected
+      },
+    })
   const reset = () => {
     if (m.busy) return
     delete m.image
@@ -219,40 +285,65 @@ export function photoPanel(a, m, signal, card) {
     const uploading = !!m.image
     try {
       if (m.image) {
-        const published = await s.send(async () => {
-          const refreshed = await requireCaregiver(s.net, a.me, card.id, m.member)
-          signal.throwIfAborted()
-          // Refresh runs inside the serialized send. A previous attempt may
-          // have lost its receipt, or another device may have just posted it.
-          const old = a.v.profilePosts(a.me).find((item) => item.body.image === m.image)
-          if (old) {
-            m.post = old.id
-            m.expected = refreshed.removals.get(old.id)
-            m.matched = true
-            delete m.image
-            throw Error('You already posted this photo.')
-          }
-          if (pausedFiles(s)) throw Error('New photo uploads are paused. Check Service status.')
-          return {
-            type: 'post',
-            text: d.get('caption').trim() || card.name,
-            topic: 'Pets',
-            place: '',
-            image: m.image,
-            alt: d.get('alt').trim(),
-          }
-        })
+        const readers = audience.get()
+        const body = {
+          type: 'post',
+          text: d.get('caption').trim() || card.name,
+          topic: 'Pets',
+          place: '',
+          image: m.image,
+          alt: d.get('alt').trim(),
+        }
+        const published = await publishContent(
+          s,
+          { kind: 'post', body },
+          readers,
+          null,
+          async () => {
+            const refreshed = limit
+              ? includeRestricted(s, await profileBook(s.net, s.user)).cards.get(card.id)
+              : await requireCaregiver(s.net, a.me, card.id, m.member)
+            if (membership(refreshed, a.me) !== m.member)
+              throw Error('This pet changed. Check your profile.')
+            if (
+              limit &&
+              (readers === 'public' ||
+                readers.members.some(
+                  (id) =>
+                    !limit.includes(id) ||
+                    (refreshed.access && !refreshed.access.members.includes(id)),
+                ))
+            )
+              throw Error('Choose people who can already see this pet.')
+            signal.throwIfAborted()
+            // Refresh runs inside the serialized send. A previous attempt may
+            // have lost its receipt, or another device may have just posted it.
+            const old = a.v.profilePosts(a.me).find((item) => item.body.image === m.image)
+            if (old) {
+              m.post = old.id
+              m.expected = refreshed.removals?.get(old.id)
+              m.matched = true
+              delete m.image
+              throw Error('You already posted this photo.')
+            }
+            if (pausedFiles(s)) throw Error('New photo uploads are paused. Check Service status.')
+          },
+        )
         // A post and a card reference are independent signed records. After
         // publishing, a retry can only use the existing post, never upload it again.
         m.post = published.id
         m.posted = true
         delete m.image
       }
-      await s.send(async () => {
-        const body = await addPhoto(s.net, a.me, card.id, m.member, m.post, m.expected)
-        signal.throwIfAborted()
-        return body
-      })
+      const current = s.shared.posts.get(m.post) ?? s.net.events.get(m.post)
+      if (current?.body.type !== 'post') throw Error('The photo changed. Check the post again.')
+      if (current.access || limit) await attachRestricted(s, card, current, m.member, signal)
+      else
+        await s.send(async () => {
+          const body = await addPhoto(s.net, a.me, card.id, m.member, m.post, m.expected)
+          signal.throwIfAborted()
+          return body
+        })
       if (a.modal === m) {
         const parent = a.modals.at(-2)
         if (parent?.kind === 'bondCard') parent.page = 0
@@ -282,9 +373,11 @@ export function photoPanel(a, m, signal, card) {
       submitPhoto,
       post
         ? fine(
-            'This adds your public post to ' +
-              card.name +
-              ' on every caregiver’s profile. It won’t post again.',
+            post.access || limit
+              ? 'This keeps the photo’s audience. Only people who can see both the pet and the photo will see them together.'
+              : 'This adds your public post to ' +
+                  card.name +
+                  ' on every caregiver’s profile. It won’t post again.',
           )
         : [
             label(
@@ -308,18 +401,9 @@ export function photoPanel(a, m, signal, card) {
                 }),
               ),
             ),
-            fine(
-              'This creates a public post and adds it to ' +
-                card.name +
-                ' on every caregiver’s profile. People can keep copies.',
-            ),
+            audience.field,
           ],
-      submit(
-        post ? 'Add to ' + card.name : 'Post publicly and add photo',
-        'Image',
-        'primary',
-        'Saving…',
-      ),
+      postButton,
     ),
     btn('Choose another photo', reset, 'text'),
   )

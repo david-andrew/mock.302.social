@@ -59,6 +59,7 @@
           <a href="#join" data-find="invitation accept join friend paste code">Use a group invitation</a>
           <a href="#codes" data-find="offline qr scan broken code file manual text">Link without a camera</a>
           <a href="#paths" data-find="network path block remove links">See who connects you</a>
+          <a href="#privacy" data-find="privacy private public hide change audience posts photos profile detail bio pet only me steps network choose people temporary settings">Choose who can see your posts and profile</a>
           <a href="#relationships" data-find="profile family relationship partner spouse add community">People, pets and communities</a>
           <a href="#pets" data-find="cat dog pet photo picture album add share profile public">Share a pet and add photos</a>
           <a href="#writers" data-find="news public posts follow outside network">Follow a writer</a>
@@ -159,7 +160,7 @@
       </details>
       <details>
         <summary>I made a profile or posted before I got the invitation</summary>
-        <p>Open the link on your original device, or choose <b>Settings → Chats and sharing → I have a group invitation</b>. If this browser has only your profile and posts, you can bring them with you. Review every entry first. The group gets all of them, including earlier names, bios, places and photos. Drafts stay private.</p>
+        <p>Open the link on your original device, or choose <b>Settings → Chats and sharing → I have a group invitation</b>. If this browser has only your public profile and public posts, you can bring them with you. Review every entry first. The group gets all of them, including earlier names, bios, places and photos. Drafts stay private. Use the invitation before adding pets, extra details or restricted posts.</p>
         <p>To decline, choose <b>Continue without joining</b>. Anyone who has already received a copy can keep it.</p>
         <p>If you’ve linked with someone, hidden a post, added a device or made other kinds of changes, the invitation can’t move that history. Keep your copy and check with the organizer about <a href="#relays">moving an existing network</a>.</p>
       </details>
@@ -231,6 +232,35 @@
       <p>On someone’s profile choose <b>Check our paths</b> to see routes that share nobody in between. Try the last 30 days, 90 days, a year or any time. We use the dates on both sides’ signed confirmations. The preview is private. An older link stays active. Next time you’re together you can compare words and confirm again.</p>
       <p>Before you remove a link or block someone, you can preview who you’d still reach and which conversations would close. Removing one link might leave another way to talk. Blocking always closes communication with that person in clients that know about it. Group conversations need a path in both directions between every pair. Other people may have newer information.</p>
     </section>
+    <section class="prose" id="privacy">
+      <h2>Choose who can see your posts and profile</h2>
+      <p>Look for <b>Who can see this?</b> before you share. Start with <b>Only me</b> for a note to yourself, or <b>Choose people</b> to pick names. Tap the reader count to check the list.</p>
+      <ul>
+        <li><b>Direct connections</b> are the people you linked with yourself.</li>
+        <li><b>Within 2 steps</b> includes your direct connections and theirs. <b>Within 3 steps</b> goes one link further.</li>
+        <li><b>My network</b> includes everyone you can reach who can also reach you.</li>
+        <li><b>Public</b> lets anyone with a copy read it, including people outside your network. It starts as the default.</li>
+      </ul>
+      <p>Except for Public, the app encrypts each item for the people on the list when you share it. New connections don’t get earlier items. A reply to a restricted post goes to the same people. Following someone never adds you to a private audience.</p>
+      <p><b>For your profile</b>, choose <b>Edit profile</b> to set the audience for your bio. Use <b>Add a detail</b> for a separate field, such as your hometown. Each field has its own audience. Your display name stays public. You can use a nickname.</p>
+      <p><b>To change several items</b>, open <b>Profile → Privacy</b> or <b>Settings → Privacy</b>. Filter the list, select items and choose <b>Review changes</b>. For one post, use <b>Post options → Change audience</b>.</p>
+      <details>
+        <summary>For an hour, a day or a week</summary>
+        <p><b>Change default</b> sets the starting choice for new items. When the time runs out, the old default returns. Saved drafts and anything you’ve already shared keep the audience you chose.</p>
+        <p>For existing items, choose <b>Hide for</b> and a duration. Leave <b>Only me</b> selected or keep some existing readers included. Updated apps hide items in feeds and profiles after they get the change. The list of exceptions is public. This cannot grant anyone new access or stop someone reading a copy. The usual audience returns automatically. To end it early, select the items and choose <b>Show again now</b>.</p>
+      </details>
+      <details>
+        <summary>What stays visible after a change?</summary>
+        <p>Changing the audience replaces the current version. A post starts a fresh discussion. Replies and bookmarks don’t move to it. A change between Public and a smaller audience replaces a pet or community card. Check its photos separately. If someone else lists the card, you can hide it temporarily. For a different agreement, remove the old one and invite them again.</p>
+        <p><b>Earlier copies can survive.</b> Anything shared publicly remains in the signed history. A reader can save or forward what they saw. Old apps and people who haven’t received an update may still show earlier versions.</p>
+        <p>Anyone with the history can see who shared an encrypted item, which devices received it, when and roughly how large it was. Keep sensitive information out of this pilot. Your public profile code, links, blocks, reports and public contributions have separate <a href="#safety">visibility rules</a>.</p>
+      </details>
+      <details>
+        <summary>New phones, large networks and older hosts</summary>
+        <p>When adding a device, include older messages and restricted items. To catch up later, use <a href="#device-sync">Devices → Send update</a>. A changed list of people or devices may need a fresh review. This version can encrypt an item for up to 72 devices, including yours. If the list is too large, choose fewer people.</p>
+        <p>If your shared service needs an update, contact the host. Some changes and photos need the service to save several records together. Keep your original audience and try again after the update.</p>
+      </details>
+    </section>
     <section class="prose" id="relationships">
       <h2>People, pets and communities</h2>
       <p>Go to <b>Profile → Relationships, pets &amp; communities</b>. In the <a href="./">demo</a>, open Alex’s profile and look for Dot and Pip. Maya lists the same two cats.</p>
@@ -241,18 +271,18 @@
       <details>
         <summary>Who sees invitations and profile details?</summary>
         <p>Anyone with a copy of the network can see who invited whom and when. The proposed wording and which card you’re inviting them to are encrypted for the devices you both had when you sent it. Either of you can share what you see. A new device may need a fresh invitation.</p>
-        <p>Home and Profile show invitations for you to review. Agreeing makes the details public. Declining leaves the wording encrypted. If you don’t use a service, share an update when you send an invitation or answer one.</p>
+        <p>Home and Profile show invitations for you to review. Choose <b>Just us</b> for the two of you, agree on specific readers or explicitly make the details public. Check the names before accepting. Declining leaves the wording encrypted. If you don’t use a service, share an update when you send an invitation or answer one.</p>
         <p>Either person can remove a relationship. A member can leave, and the creator can remove a member or the whole card. The card name and description stay as agreed. To change them, start again with fresh invitations. Removing something doesn’t erase earlier copies. Outside follows and exported writer pages don’t include these lists.</p>
       </details>
     </section>
     <section class="prose" id="pets">
       <h2>Share a pet and add photos</h2>
-      <p>Open <b>Profile → Relationships, pets &amp; communities → Add a pet</b>. Enter a name, check the public details and choose <b>Add to my profile</b>.</p>
-      <p>For a photo, open the pet on your profile and choose <b>Add a photo</b>. Pick one of your public posts or select a file. <b>A new photo becomes a public post when you confirm.</b> For a private photo, use <a href="#chat-media">Messages</a>.</p>
-      <p>Invite other caregivers to share this pet. Once they accept, each profile links to the same album. A pet can’t sign in or receive messages.</p>
+      <p>Open <b>Profile → Relationships, pets &amp; communities → Add a pet</b>. Enter a name, choose <a href="#privacy">who can see it</a> and select <b>Add to my profile</b>.</p>
+      <p>Open the pet and choose <b>Add a photo</b>. A new photo becomes a post with its own audience. Choosing an existing photo keeps its original audience, even if the pet is private. Only people who can see both and your role will see them together.</p>
+      <p>Invite a caregiver who can see the pet. You can agree to keep their role between the two of you. Each profile links to the same album. A pet can’t sign in or receive messages.</p>
       <details>
         <summary>Who can change the photos?</summary>
-        <p>Each caregiver can add their own photos. Open a photo and choose <b>Remove from pet</b> to take it off the shared pet. The original post stays. The person who added the pet can also remove photos from the album.</p>
+        <p>Each caregiver can add their own photos. Open a photo you posted and choose <b>Change photo audience</b> or <b>Remove from pet</b>. Removing a photo from the album leaves the post in place. The person who added the pet can also remove public album entries.</p>
         <p>Leaving the pet removes your photos from its album. Hiding a post on your own device hides its preview there. People can keep copies of public photos even if the author later removes the post.</p>
       </details>
     </section>
@@ -267,13 +297,13 @@
       <p>Posts and replies save as you type. Wait for <b>Draft saved privately</b> before closing the browser. To save or discard a draft yourself, open <b>Draft options</b>.</p>
       <p>Pick up where you left off in <b>Home → Drafts</b> or <b>Saved → Drafts</b>. A reply stays with the exact post or comment you were answering. If it disappears, you can still copy your words.</p>
       <p>Text, topic, place and photo description stay in your encrypted profile. Add the photo again before posting. Drafts can travel in a backup or a private update to your other devices. If two copies differ, choose <b>Review drafts</b> and keep the one you want.</p>
-      <p>Only <b>Post publicly</b> or <b>Post reply</b> publishes your words in the discussion. Anyone with a copy can share them. For private conversations use <b>Messages</b>.</p>
+      <p>Check <a href="#privacy">who can see this</a> before you post. Your draft remembers the choice. For a private conversation, use <b>Messages</b>.</p>
     </section>
     <section class="prose" id="places">
       <h2>Find a tip again</h2>
       <p>Try searching the <a href="./">sample network</a> for <b>picnic area</b>. Choose <b>Show matching reply</b> to see the answer and the question that prompted it. Choose <b>Show all replies</b> to read the whole conversation. Start a search with <b>#</b> to look for a topic.</p>
       <p>Try <b lang="es">al río</b> in the sample to find two Spanish translations of the same post. Choose <b>Next</b> to compare the wording. <b>Show matching translation</b> opens the version you chose alongside the original. You can also search translated replies within a place or topic, and translated arguments in <b>Explore → Consensus</b>.</p>
-      <p>Open <b>Explore</b> to browse the topics and places in your network, or tap one on a post. Search within a place and choose <b>Share a tip</b> to write a new public post. Check the place name first. Two places can share a name, and people may use different names for the same place.</p>
+      <p>Open <b>Explore</b> to browse the topics and places in your network, or tap one on a post. Search within a place and choose <b>Share a tip</b> to write a post and choose its audience. Check the place name first. Two places can share a name, and people may use different names for the same place.</p>
       <p><b>Save place</b> and <b>Save topic</b> keep shortcuts under <b>Saved</b>. These can sync privately between your devices. Search terms stay in this browser. Place and topic pages show current posts in your network. A saved name can remain even after a post disappears.</p>
     </section>
     <section class="prose" id="trust">
@@ -285,7 +315,7 @@
       <h2>Following someone from outside</h2>
       <p>Following a writer is a reading choice. Their posts belong in Following, clearly marked as outside your network. It gives neither of you a link. It doesn’t bring their friends into your feed or open your inbox.</p>
       <p><strong>To read</strong>, open a writer link or go to Following → Open a writer page. You can scan a code, paste a link or choose a file. You can read a shared link before creating a profile. A name or photo can be copied. Check the writer’s eight personal words through a source you already trust before choosing Add to Following.</p>
-      <p><strong>To publish</strong>, choose Profile → Share my posts on your original device. Pick up to 20 posts, or none to share just your name and bio. A writer page leaves out replies, links and other people’s posts. Check that your text and photos are safe to share with anyone. Anyone can keep or forward a copy.</p>
+      <p><strong>To publish</strong>, choose Profile → Share my posts on your original device. Pick up to 20 public posts or share just your name. You can include your public bio. A writer page leaves out restricted items, temporarily hidden posts, replies, links and other people’s posts. Anyone can keep or forward a copy.</p>
       <p><strong>To share an ordinary web page</strong>, choose <b>Save reading copy</b>. Send <code>writer.html</code> as an attachment or put it on your site. Readers can open it offline and print it. It includes the selected photos and their descriptions. No account, app or script is needed to read it.</p>
       <p><strong>To check a file</strong>, go to <a href="https://302.social/#read-writer">Read a writer page</a> on a device with JavaScript. Choose the original HTML or JSON file without opening it first. The check runs on your device. A changed page won’t pass. Take care with HTML files from other people, as they can contain code. Compare the writer’s words independently to check who shared it.</p>
       <p><strong>For updates</strong>, a writer can replace the original <code>writer.html</code> or <code>writer.json</code> at the same public HTTPS address. The host must allow cross-origin reading and preserve the file. Paste that address under Open a writer page and review the host. Use Following → Check for updates when you want to visit it again. The host can see your IP address. We check for a newer page signed by the same key. A host can hold back updates.</p>
@@ -435,7 +465,7 @@
     <section class="prose" id="safety">
       <h2>Before you share</h2>
       <p>This is an early experiment. Try it with a spare profile. Keep sensitive details out of it.</p>
-      <p><b>Assume public records can travel.</b> Anyone who receives the shared history can copy profiles, posts, links, reports and blocks. They can also see who messaged whom, when and how large each message was. Removing a post hides it in the app. Copies can survive.</p>
+      <p><b>Assume public records can travel.</b> Anyone who receives the shared history can copy public profiles, public posts, links, reports and blocks. They can see who exchanged messages or received <a href="#privacy">restricted items</a>, when and roughly how large each one was. Removing a post hides it in updated apps. Copies can survive.</p>
       <p>A public profile can include relationships, pets and communities. People can also see who invited whom and <a href="#lock-help">who can request a device lock</a>. Read <a href="#relationships">how profile invitations work</a> before sharing personal details.</p>
       <p><b>Message text is encrypted.</b> Someone who gets your unlocked device or the keys in your backup could still read it. Avoid putting secret information into posts, comments or polls.</p>
       <p><b>Meet again if anything seems off.</b> Recheck a friend’s code after a lost device or unexpected request. You can remove a link on your own. The change is shared when you exchange updates.</p>
@@ -498,8 +528,8 @@
         <p>Check that both devices are open and unlocked. Try the same Wi-Fi. Open to change the connection settings or send an encrypted update by hand.</p>
       </details>
       <details>
-        <summary>Some older messages are missing</summary>
-        <p>In <b>Settings → Devices</b>, choose <b>Send update</b> beside the other device. Choose whether to include older conversations. Open <b>Receive private update</b> on the other device. Send one back for changes in both directions.</p>
+        <summary>Some older messages or restricted items are missing</summary>
+        <p>In <b>Settings → Devices</b>, choose <b>Send update</b> beside the other device. Choose to include older messages and restricted items. Automatic sync alone won’t bring those older keys. Open <b>Receive private update</b> on the other device. Send one back for changes in both directions.</p>
       </details>
       <details>
         <summary>Stop syncing</summary>

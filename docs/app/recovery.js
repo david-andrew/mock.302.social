@@ -263,7 +263,7 @@ export function checkBackup(a, m, signal) {
               changes.join(', ') +
               '. Save a fresh copy if you want to keep changes here.',
           )
-        : fine('Your saved preferences, drafts and earlier message access match.'),
+        : fine('Your preferences, drafts and access to older messages and restricted items match.'),
       current &&
         !m.remembered && [
           fine('You can keep a private reminder here. It won’t be shared with your other devices.'),

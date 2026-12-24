@@ -3984,3 +3984,52 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .testUnlock { display: grid; justify-items: start; gap: 6px; }
 .testUnlock small { display: block; }
 dialog:has(.debugBadge:not([hidden])) { scroll-padding-top: 68px; }
+
+/* Audience controls. Keep the everyday choice on one line where it fits. */
+.readerField, .readerSummary, .privacyItems > div, .peoplePicker, .itemName {
+  display: grid; gap: 6px; min-width: 0;
+}
+.readerField > div:empty, .readerField[hidden], .readerSummary:empty,
+.readerChoices [hidden] { display: none; }
+.readerField > label, .privacyDefault, .privacyTools {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px;
+}
+.dialogBody .readerField select, .dialogBody select[name=kind] {
+  border-radius: 6px; background-color: white; border: 1px solid #bdc6c1;
+  color: var(--ink); min-height: 44px; font-weight: 550; padding: 6px 8px;
+  min-width: 0; font-size: 15px; cursor: pointer;
+}
+.readerField label { font-size: 14px; }
+.readerSummary small { font-size: 14px; }
+.readerInfo { color: var(--muted); font-size: 14px; line-height: 1.5; min-width: 0; }
+.readerInfo summary { color: var(--green); font-weight: 600; padding: 5px 0; cursor: pointer; }
+.readerInfo ul { list-style: none; padding: 0; margin: 4px 0 8px; }
+.readerInfo li { display: flex; gap: 12px; justify-content: space-between; padding-block: 4px; }
+.readerInfo li bdi, .itemName, .profileDetail { overflow-wrap: anywhere; }
+.readerInfo li small { font-variant-numeric: tabular-nums; }
+.readerChoices, .privacyItems, .readerList {
+  max-height: min(34dvh, 320px); overflow: auto; overscroll-behavior: contain;
+}
+.readerChoices .consent, .privacyItems .consent, .privacyTools .consent {
+  min-height: 44px; margin: 0; padding: 8px 0; align-items: center; cursor: pointer;
+  font-size: 16px; color: var(--ink);
+}
+.readerChoices, .privacyItems { border-block: 1px solid var(--line); }
+.readerChoices .consent + .consent, .privacyItems .consent + .consent { border-top: 1px solid var(--line); }
+.readerChoices small, .privacyDefault small { display: block; font-weight: 400; }
+.privacyItems > div { gap: 0; }
+.privacyItems > div > small { padding: 12px 0; }
+.privacyTools { flex-wrap: wrap; }
+.itemName { gap: 2px; }
+.itemName bdi, .itemName b {
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.privacyDefault { padding-block: 4px 14px; border-bottom: 1px solid var(--line); }
+.profileDetail p { white-space: pre-wrap; }
+.profileDetail .more { margin-left: auto; }
+@media (max-width: 420px) {
+  .readerField > label { gap: 4px; }
+  .dialogBody .readerField select { max-width: 100%; flex: 1 1 148px; font-size: 14px; }
+}
+
+.sharingAdvice { display: grid; gap: 8px; }

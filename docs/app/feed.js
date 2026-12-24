@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { pausedFiles } from './service-status.js'
+import { previewShare } from '../protocol/sharing.js'
+import { defaults, pausedUntil, removeRestricted } from './visibility.js'
+import { picker as readerPicker, audienceLabel } from './privacy.js'
 import {
   h,
   div,
@@ -266,7 +269,7 @@ export function feed(a) {
     div(
       'panel composer',
       face(s, a.me, 42),
-      btn('Write a public post', () => a.show('write')),
+      btn('Write a post', () => a.show('write')),
       tool('Add a photo', 'Image', () => a.show('write', { photo: true })),
       tool('Add a place', 'MapPin', () => a.show('write', { place: true })),
       !draftsAtTop && drafts,
@@ -503,7 +506,7 @@ export function post(a, e, expanded = false) {
   const actions = div('postActions')
   const extras = div('row wrapRow extras')
   if (!outside && (e.author === a.me || s.canTalk(e.author))) {
-    actions.append(vote(a, e, 1), vote(a, e, -1))
+    if (!e.access) actions.append(vote(a, e, 1), vote(a, e, -1))
     if (!expanded)
       actions.append(
         btn(replyText, open, '', 'MessageCircle', {
@@ -512,10 +515,10 @@ export function post(a, e, expanded = false) {
         }),
       )
     else actions.append(fine(replyText))
-    const translated = translationLink(a, e.id, expanded)
+    const translated = !e.access && translationLink(a, e.id, expanded)
     if (translated) extras.append(translated)
     if (expanded) extras.append(watchDiscussion(a, e))
-    const claims = attachedClaims(a, e.id)
+    const claims = !e.access && attachedClaims(a, e.id)
     if (claims) extras.append(claims)
   } else if (outside) actions.append(fine('Reading only'))
   actions.append(
@@ -530,6 +533,7 @@ export function post(a, e, expanded = false) {
     'article',
     { class: 'panel post', 'data-post': e.id },
     byline(a, e),
+    audienceLabel(a, e),
     expanded || outside || /https?:\/\//iu.test(e.body.text)
       ? pText(e.body.text)
       : h(
@@ -553,9 +557,21 @@ const pText = (text) => h('p', { class: 'postText' }, webText(text))
 function replyBox(a, m, parent) {
   const editor = editorFor(a, m, 'reply.' + parent.id, { text: '' })
   if (editor.conflict) return writingConflict(a, editor)
-  const text = area('reply', 'Write a public reply…', {
+  const root = a.v.item(m.id)
+  let audience
+  if (root?.access) {
+    const others = root.access.members.filter((id) => id !== a.me)
+    try {
+      audience = previewShare(a.s.net, a.me, others.length ? others : 'self')
+    } catch {
+      return note(
+        'You can no longer reach everyone who could see this post. You can still read it here.',
+      )
+    }
+  }
+  const text = area('reply', audience ? 'Write a reply…' : 'Write a public reply…', {
     rows: parent.id === m.id ? 1 : 2,
-    'aria-label': 'Public reply',
+    'aria-label': audience ? 'Restricted reply' : 'Public reply',
     required: true,
     maxlength: 2000,
     value: editor.value.text,
@@ -565,12 +581,18 @@ function replyBox(a, m, parent) {
     async (d, form) => {
       const value = d.get('reply').trim()
       if (!value) throw Error('Write a reply first.')
-      await editor.publish({ type: 'reply', parent: parent.id, text: value }, form)
+      await editor.publish({ type: 'reply', parent: parent.id, text: value }, form, audience, m.id)
       m.reply = null
       if (a.modal === m) a.renderModal(true)
     },
     parent.id !== m.id && fine('Replying to ', strong(a.s.person(parent.author).name)),
     text,
+    audience &&
+      fine(
+        audience.members.length === 1
+          ? 'Only you can read this.'
+          : 'Your reply goes to the same people as the post.',
+      ),
     writingControls(a, m, editor),
     row(
       submit('Post reply', 'Send'),
@@ -589,7 +611,7 @@ function replyBox(a, m, parent) {
 }
 export function thread(a, m) {
   const { s, v } = a,
-    root = s.net.events.get(m.id)
+    root = v.item(m.id)
   // An autosave must not replace the focused field or interrupt composition.
   // Public changes and private edits from other devices still refresh the thread.
   m.keep = (writing) => writing && m.writing === writing
@@ -690,8 +712,8 @@ export function thread(a, m) {
       comment.append(
         div(
           'ratings row',
-          rate && vote(a, e, 1),
-          rate && vote(a, e, -1),
+          rate && !e.access && vote(a, e, 1),
+          rate && !e.access && vote(a, e, -1),
           rate &&
             btn(
               a.s.prefs.drafts.has('reply.' + e.id) ? 'Continue reply' : 'Reply',
@@ -703,8 +725,8 @@ export function thread(a, m) {
               'text',
               'Reply',
             ),
-          rate && translationLink(a, e.id, true),
-          rate && attachedClaims(a, e.id),
+          rate && !e.access && translationLink(a, e.id, true),
+          rate && !e.access && attachedClaims(a, e.id),
         ),
       )
       if (m.reply === e.id && rate) {
@@ -750,6 +772,7 @@ export function thread(a, m) {
 
 // A deliberate, one-post public export. No script, remote font, key, graph, reaction or reply.
 export function readingCopy(e, name) {
+  if (e.access || e.body.type !== 'post') throw Error('Choose a public post.')
   const doc = document.implementation.createHTMLDocument('A note from ' + name)
   doc.documentElement.lang = 'en'
   doc.head.prepend(
@@ -786,10 +809,11 @@ export function readingCopy(e, name) {
   return '<!doctype html>\n' + doc.documentElement.outerHTML
 }
 export function removeDialog(a, m) {
-  const e = a.s.net.events.get(m.id)
-  if (!e) return warn('That post is unavailable.')
+  const e = a.v.item(m.id)
+  if (!e || !['post', 'reply'].includes(e.body.type)) return warn('That post is unavailable.')
   const reply = e.body.type === 'reply'
   const checkClaim =
+    !e.access &&
     a.v.languages.originals.has(e.id) &&
     (e.author === a.me || a.s.canTalk(e.author)) &&
     btn('Check a claim', () => a.show('related', { id: e.id }), 'secondary', 'MessagesSquare')
@@ -813,7 +837,11 @@ export function removeDialog(a, m) {
   return stack(
     title(e.body.type === 'post' ? 'Your post' : 'Your reply'),
     checkClaim,
-    e.body.type === 'post' &&
+    !reply &&
+      btn('Change audience', () => a.show('changeAudience', { id: e.id }), 'secondary', 'Users'),
+    !reply &&
+      !e.access &&
+      !pausedUntil(a.s, e.id) &&
       btn(
         'Save a reading copy',
         () =>
@@ -825,17 +853,17 @@ export function removeDialog(a, m) {
         'secondary',
         'Download',
       ),
-    e.body.type === 'post' &&
+    !reply &&
+      !e.access &&
       fine(
         'A standalone HTML page with your name, words and photo. You decide who gets the file. No replies, links or JavaScript.',
       ),
-    warn(
-      'Removing this hides it and replies below it. Copies already shared can remain in public history.',
-    ),
+    warn('Removing this hides it and replies below it. People may still have copies.'),
     btn(
       'Hide this in the app',
       async () => {
-        await a.s.send({ type: 'remove', parent: e.id })
+        if (e.access) await removeRestricted(a.s, e.id)
+        else await a.s.send({ type: 'remove', parent: e.id })
         a.back()
         toast('Removed from the conversation.')
       },
@@ -887,6 +915,7 @@ export function compose(a, m) {
     place: m.placeName ?? '',
     photo: false,
     alt: '',
+    audience: defaults(a.s).rule,
   })
   m.keep = () => editor.publishing || editor.saving || editor.dirty || !editor.stale()
   if (editor.conflict) return stack(title('Post draft'), writingConflict(a, editor))
@@ -950,6 +979,8 @@ export function compose(a, m) {
   const place = postTag(editor, 'place', 'Place', 'MapPin', 'e.g. Redwood trail', 80, m.place)
   m.place = false
   const local = a.s.browser && !a.s.prefs.live
+  const postButton = submit('Post publicly', 'Send', 'primary', 'Saving…')
+  const delivery = fine('')
   const invitation =
     a.s.canJoinInvitation &&
     btn(
@@ -961,6 +992,32 @@ export function compose(a, m) {
       },
       'postInvitation',
     )
+  const audience = readerPicker(a, {
+    rule: data.audience ?? 'public',
+    previousSlots: data.slots,
+    hint: 'Anyone with a copy can pass this post on.',
+    changed: (rule, expected, edited) => {
+      postButton.lastChild.textContent =
+        rule === 'public' ? 'Post publicly' : rule === 'self' ? 'Save for me' : 'Share post'
+      postButton.disabled = !expected
+      delivery.hidden = (!local && !invitation) || (rule === 'self' && !invitation)
+      delivery.replaceChildren()
+      if (rule !== 'public' && invitation)
+        delivery.append(
+          'Joining a hosted group? ',
+          invitation,
+          ' first. You can’t move this profile into a group after saving a restricted post.',
+        )
+      else if (local && rule !== 'self') {
+        delivery.append('This stays here until you share updates')
+        if (invitation) delivery.append(' or ', invitation)
+        delivery.append('.')
+      } else if (invitation) delivery.append('You can ', invitation, ' before posting.')
+      const fields = { audience: rule, slots: expected?.slots ?? [] }
+      if (edited) editor.change(fields)
+      else if (!data.slots) Object.assign(data, fields)
+    },
+  })
   if (m.photo) {
     m.photo = false
     queueMicrotask(() => {
@@ -983,6 +1040,7 @@ export function compose(a, m) {
           return a.show('serviceStatus')
         if (data.photo && !editor.image)
           throw Error('Add the photo again or remove it before posting.')
+        const readers = audience.get()
         await editor.publish(
           {
             type: 'post',
@@ -992,6 +1050,7 @@ export function compose(a, m) {
             ...(editor.image ? { image: editor.image, alt: alt.value.trim() } : {}),
           },
           form,
+          readers,
         )
         if (m.returnToGuide && a.modal === m) {
           const parent = a.modals.at(-2)
@@ -1000,11 +1059,13 @@ export function compose(a, m) {
           a.back()
         } else if (a.modal === m) a.go('Home')
         toast(
-          !a.s.browser
-            ? 'Posted.'
-            : a.s.prefs.live
-              ? 'Saved here. Direct connections are on.'
-              : 'Saved here. Exchange updates to share.',
+          readers.rule === 'self'
+            ? 'Saved for you.'
+            : !a.s.browser
+              ? 'Posted.'
+              : a.s.prefs.live
+                ? 'Saved here. Direct connections are on.'
+                : 'Saved here. Exchange updates to share.',
         )
       },
       text,
@@ -1013,16 +1074,9 @@ export function compose(a, m) {
       place.line,
       image,
       writingControls(a, m, editor),
-      fine(
-        local && [
-          'This stays here until you share updates',
-          invitation && [' or ', invitation],
-          '. ',
-        ],
-        'Anyone with a copy can pass this post on.',
-        !local && invitation && [' If you ', invitation, ', the group gets a copy too.'],
-      ),
-      submit('Post publicly', 'Send'),
+      audience.field,
+      delivery,
+      postButton,
     ),
   )
 }

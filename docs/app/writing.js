@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { publishContent } from './visibility.js'
 import { deviceName } from './device-names.js'
 
 import { encode } from '../protocol/fields.js'
@@ -102,7 +103,7 @@ export function editorFor(a, m, key, initial) {
     clearTimeout(editor.timer)
     editor.timer = setTimeout(editor.autosave, 650)
   }
-  editor.publish = async (body, form) => {
+  editor.publish = async (body, form, audience = 'public', root) => {
     if (editor.publishing || editor.conflict) throw Error('Check this draft before publishing.')
     editor.publishing = true
     form.inert = true
@@ -111,7 +112,24 @@ export function editorFor(a, m, key, initial) {
       // A quick tap on Post can beat the autosave timer. Keep the words
       // until the same transaction that saves the signed post or reply.
       await editor.flush(true)
-      await s.send(body, s.me, { key, base: editor.base })
+      const draft = { key, base: editor.base }
+      if (body.type === 'post') {
+        if (audience === 'public' && editor.value.audience && editor.value.audience !== 'public')
+          throw Error('Check who can see this post.')
+        await publishContent(s, { kind: 'post', body }, audience, draft)
+      } else if (audience !== 'public') {
+        const value = { kind: 'reply', parent: body.parent, text: body.text, root }
+        await publishContent(s, value, audience, draft, () => {
+          const post = s.shared.posts.get(root)
+          const parent = s.shared.replies.get(body.parent)
+          if (
+            !post ||
+            (body.parent !== root && parent?.access.value.root !== root) ||
+            post.access.members.join() !== audience.members.join()
+          )
+            throw Error('The discussion changed. Check the post again.')
+        })
+      } else await s.send(body, s.me, draft)
       editor.dirty = false
       m.editors.delete(key)
     } finally {
@@ -166,9 +184,9 @@ export function writingConflict(a, editor) {
 
 function replyTarget(a, key) {
   const { s, v } = a
-  const parent = s.net.events.get(key.slice(6))
-  let root = parent
-  while (root?.body.type === 'reply') root = s.net.events.get(root.body.parent)
+  const parent = v.item(key.slice(6))
+  let root = parent?.access?.value.root ? v.item(parent.access.value.root) : parent
+  while (root?.body.type === 'reply' && !root.access) root = v.item(root.body.parent)
   if (
     !root ||
     !v.posts.includes(root) ||

@@ -3,7 +3,9 @@
 // is an edit (null for a deletion). A row [slot,counter] remembers an
 // observed edit that a later writer has replaced. Keep one row per slot.
 import { canon } from '../protocol/events.js'
-import { id, matches, string } from '../protocol/fields.js'
+import { id, matches, sortedKeys, string } from '../protocol/fields.js'
+import { shareNamespace } from '../protocol/sharing.js'
+import { audienceRule } from './visibility.js'
 
 // Conversation addresses consist entirely of public keys. These prefixes
 // are disjoint from them. The suffix is a random local ID or an exact parent.
@@ -14,17 +16,25 @@ export function validWriting(net, key, value) {
   if (key.startsWith('post.'))
     return (
       value === null ||
-      matches(value, {
-        text: string(4000),
-        topic: string(40),
-        place: string(80),
-        alt: string(200),
-        photo: (value) => typeof value === 'boolean',
-      })
+      matches(
+        value,
+        {
+          text: string(4000),
+          topic: string(40),
+          place: string(80),
+          alt: string(200),
+          photo: (value) => typeof value === 'boolean',
+        },
+        {
+          audience: (v) => audienceRule(v) || (Array.isArray(v) && !v.length),
+          slots: (v) => sortedKeys(v, 0, 72, (k) => k),
+        },
+      )
     )
   const parent = net.events.get(key.slice(6))
   return (
-    ['post', 'reply'].includes(parent?.body.type) &&
+    (['post', 'reply'].includes(parent?.body.type) ||
+      (parent?.body.type === 'app' && parent.body.namespace === shareNamespace)) &&
     (value === null || matches(value, { text: string(2000) }))
   )
 }

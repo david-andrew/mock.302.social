@@ -19,6 +19,8 @@ import {
   writingKey,
 } from './drafts.js'
 import { audienceSlots, checkAudience } from '../protocol/audience.js'
+import { shareNamespace } from '../protocol/sharing.js'
+import { emptyVisibility, readVisibility } from './visibility.js'
 import {
   prepareDelivery,
   openDelivery,
@@ -50,7 +52,7 @@ import {
 import { Network, wireOf } from '../protocol/network.js'
 import { linkStatus } from '../protocol/links.js'
 import { accessOrigin, RelayAccess, RelayDenied } from '../protocol/relay-access.js'
-import { RelayView } from '../protocol/relay-view.js'
+import { RelayView, seriesRequest } from '../protocol/relay-view.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
 import { parseJson, readBounded, TransferLimit } from '../protocol/codec.js'
 import { example } from './demo.js'
@@ -119,6 +121,7 @@ class LockCheckUnavailable extends Error {}
 
 export class Session {
   net = new Network()
+  shared = emptyVisibility()
   listeners = new Set()
   queue = Promise.resolve()
   offline = false
@@ -228,6 +231,18 @@ export class Session {
   person(id) {
     return this.net.people.get(id) ?? this.prefs.cards.get(id)?.profile
   }
+  async refreshContent() {
+    if (
+      this.closed ||
+      (this.contentTip === this.net.tip && this.keyCount === this.prefs.historyKeys.size)
+    )
+      return
+    const next = await readVisibility(this.net, this.me, this.prefs, this.shared)
+    if (this.closed) return
+    this.shared = next
+    this.contentTip = this.net.tip
+    this.keyCount = this.prefs.historyKeys.size
+  }
   serialize(work, signing = false) {
     const ready = () => {
       if (this.closed || (this.locking && signing)) throw Error('This tab is locked.')
@@ -316,6 +331,7 @@ export class Session {
     }
     if (this.net !== net) this.net.replace(net)
     this.prefs = prefs
+    await this.refreshContent()
     this.notify(options)
   }
   changePreferences(change, options) {
@@ -390,6 +406,7 @@ export class Session {
       this.net.replace(net)
       this.prefs = personal(state)
       this.vault = latest
+      await this.refreshContent()
       this.notify()
     } else {
       // Retain the already verified page index for this exact generation.
@@ -642,6 +659,7 @@ export class Session {
         next.net = net
         next.prefs = prefs
         next.serviceAccess = access
+        await next.refreshContent()
         return next
       } catch (error) {
         access?.close()
@@ -817,14 +835,16 @@ export class Session {
   }
   close() {
     this.closed = true
+    this.shared = emptyVisibility()
     this.stopWatching()
   }
-  async post(wire, event, upload) {
+  async post(wire, event, upload, series = false) {
     let response, receipt
     try {
       if (this.closed) throw Error('This profile is locked.')
       const request = this.access?.request ?? fetch
-      response = await request(this.base + (upload ? '/v1/media' : '/v1/events'), {
+      const path = upload ? '/v1/media' : series ? '/v1/events?series=1' : '/v1/events'
+      response = await request(this.base + path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(upload ? { event: wire, ...upload } : wire),
@@ -879,11 +899,18 @@ export class Session {
       ),
     )
   }
+  publishSeries(build, draft) {
+    return traced('publish', () => this.#publish(build, this.me, draft))
+  }
   #publish(build, as = this.me, draft) {
     return this.serialize(async () => {
       await this.load()
       this.requireReady()
-      const { body, upload } = await build()
+      const built = await build()
+      const { upload, review, writing } = built
+      const series = built.series ?? [built.body]
+      const body = series.at(-1)
+      if (!body || (upload && series.length !== 1)) throw Error('Check what you want to share.')
       if (upload && (!this.restricted || this.demo || !this.access))
         throw Error('This file needs an invitation-only service.')
       if (draft) {
@@ -893,6 +920,11 @@ export class Session {
           !(
             (body.type === 'post' && writingKey(key) && key.startsWith('post.')) ||
             (body.type === 'reply' && writingKey(key) && key === 'reply.' + body.parent) ||
+            (body.type === 'app' &&
+              body.namespace === shareNamespace &&
+              writingKey(key) &&
+              ((writing === 'post' && key.startsWith('post.')) ||
+                (writing === 'reply' && key.startsWith('reply.')))) ||
             (body.type === 'mail' && !upload && key === body.members.join('.'))
           )
         )
@@ -900,9 +932,15 @@ export class Session {
         requireDraft(this.prefs, key, this.user, base)
         if (draftChoices(base).length > 1) throw Error('Choose a draft before publishing.')
       }
-      const wire = await this.net.make(as, body)
       const next = this.net.copy()
-      const event = await next.ingest(wire, true)
+      const records = []
+      for (const content of series) {
+        const wire = await next.make(as, content)
+        const event = await next.ingest(wire, true)
+        records.push({ wire, event })
+      }
+      const { event } = records.at(-1)
+      review?.()
       const pending = draft && { id: event.id, key: draft.key, revision: draftStamp(draft.base) }
       const saved = afterPublication(this.me, this.prefs, pending)
       if (!this.browser && !this.demo) {
@@ -914,6 +952,15 @@ export class Session {
           this.state({ ...prefs, exchangeHints: new Map() }),
           this.vault.history,
         )
+        const batch = records.length > 1
+        if (batch && !this.relayView?.series)
+          throw Error('Your host needs an update to save these changes together. Nothing was sent.')
+        const wire = batch
+          ? seriesRequest(
+              this.prefs.transport.get('relayPosition')?.tip ?? this.net.tip,
+              records.map((r) => r.wire),
+            )
+          : records[0].wire
         if (pending) {
           // One serialized sender per device, refreshed before every send.
           // The encrypted local marker contains neither text nor a request
@@ -923,7 +970,8 @@ export class Session {
           await this.persist(this.net, prefs)
         }
         if (this.closed) throw Error('This tab is locked.')
-        return this.post(wire, event, upload)
+        review?.()
+        return this.post(wire, event, upload, batch)
       }
       await this.persist(next, saved)
       return event
@@ -1330,6 +1378,7 @@ export class Session {
     s.demo = demo
     s.net = demo.net
     s.prefs.following = new Set(demo.following)
+    await s.refreshContent()
     return s
   }
   static async create(name, password, address = '') {
@@ -1447,6 +1496,7 @@ export class Session {
         await s.persist(net)
       }
       await s.enforceLocks(net, s.prefs)
+      await s.refreshContent()
     } else if (restore || v.browser) throw Error('This file needs a copy of your network history.')
     if (!s.browser) {
       if (v.relay) relayOrigin(v.relay)

@@ -168,8 +168,8 @@ export function deviceSync(a, m, signal) {
     ),
     fine(
       s.browser
-        ? 'For older messages, use Send update.'
-        : 'Use the same service on both devices for posts and messages.',
+        ? 'For older messages and restricted items, use Send update.'
+        : 'Use the same service on both devices. For older messages and restricted items, use Send update.',
     ),
     fine(
       'Passphrases and unlock keys stay here. Updates are encrypted. The connection service sees your IP address and when you connect.',

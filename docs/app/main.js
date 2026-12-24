@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { trace, traced, traceState } from './diagnostics.js'
+import { privacy, defaultAudience, changeAudience, addDetail, detailOptions } from './privacy.js'
+import { defaults } from './visibility.js'
 import {
   captureState,
   openDiagnostics,
@@ -131,6 +133,11 @@ const nav = [
 ]
 const root = document.getElementById('app')
 const modalViews = {
+  privacy,
+  defaultAudience,
+  changeAudience,
+  addDetail,
+  detailOptions,
   bondDesk,
   bondCard,
   petPhoto,
@@ -343,6 +350,8 @@ class App {
           'letterView',
           'placeCall',
           'profile',
+          'privacy',
+          'detailOptions',
           'bondDesk',
           'bondCard',
           'petPhoto',
@@ -389,6 +398,7 @@ class App {
     s.watch(() => this.lockOnHide())
   }
   disconnect() {
+    clearTimeout(this.visibilityTimer)
     this.pageLifetime?.abort()
     this.observeCalls?.()
     this.calls.close()
@@ -460,6 +470,10 @@ class App {
         'withdrawLink',
         'write',
         'edit',
+        'addDetail',
+        'detailOptions',
+        'changeAudience',
+        'defaultAudience',
         'idea',
         'offer',
         'report',
@@ -567,6 +581,12 @@ class App {
     this.pageLifetime?.abort()
     this.pageLifetime = new AbortController()
     const s = this.s
+    clearTimeout(this.visibilityTimer)
+    const now = Date.now()
+    let next = defaults(s, now).until ?? Infinity
+    for (const { until } of s.shared.paused.values()) if (until > now) next = Math.min(next, until)
+    if (Number.isFinite(next))
+      this.visibilityTimer = setTimeout(() => s.notify(), Math.min(2147483647, next - now + 1))
     this.v = view(s)
     this.threads = activeThreads(s)
     captureState(this)

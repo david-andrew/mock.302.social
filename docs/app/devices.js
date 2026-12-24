@@ -758,7 +758,7 @@ export function devices(a) {
   )
 }
 const historyChoice = () =>
-  check('history', 'Include older encrypted conversations I can open.', { checked: true })
+  check('history', 'Include older messages and restricted items I can read.', { checked: true })
 const invalidLabel = (value) => /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(value)
 export function addDevice(a, m, signal) {
   const { s } = a
@@ -805,7 +805,7 @@ export function addDevice(a, m, signal) {
         ),
         m.problem && p(m.problem),
         btn(
-          'Try without older messages',
+          'Try without older messages and restricted items',
           async () => {
             m.sent = await s.privateUpdate(m.grant, {
               request: m.invite.code,
