@@ -477,36 +477,39 @@ export function conversationStatus(a, m, signal) {
   if (a.s.demo) return null
   const { s, live } = a
   const others = m.members.filter((id) => id !== s.user)
+  // Hosted conversations still need direct connections for calls. The
+  // latest outgoing message already shows whether the service saved it.
+  if (s.prefs.live) {
+    for (const id of others) live.reach(id, true)
+  }
+  if (!s.browser) return null
+  const label = h('span', null, 'Direct connections')
+  const manage = btn(label, () => a.show('live'), 'text', 'Radio')
   if (!s.prefs.live)
     return div(
       'chatPresence',
       fine(
-        s.browser
-          ? syncEnabled(s.prefs)
-            ? 'Your devices can sync. Exchange updates to reach other people.'
-            : 'New messages stay here until you share them.'
-          : 'Messages use your shared service.',
+        syncEnabled(s.prefs)
+          ? 'Your devices can sync. Exchange updates to reach other people.'
+          : 'New messages stay here until you share them.',
       ),
-      btn('Direct connections', () => a.show('live'), 'text', 'Radio'),
+      manage,
     )
   const text = h('small')
-  for (const id of others) live.reach(id, true)
   status(live, signal, () => {
     const connected = others.filter((id) => live.connected(id).length > 0)
-    text.textContent = !s.browser
-      ? 'Messages use your shared service.'
-      : connected.length === others.length
-        ? 'Connected now · Sharing updates directly.'
-        : connected.length
-          ? connected.length +
-            ' of ' +
-            others.length +
-            ' connected. Send an update to reach the others.'
-          : 'No direct connection yet. Messages stay here until an update reaches them.'
+    const ready = connected.length === others.length
+    label.textContent = ready ? 'Connected now' : 'Direct connections'
+    manage.title = ready ? 'Manage direct connections' : 'Direct connections'
+    text.hidden = ready
+    text.textContent = ready
+      ? ''
+      : connected.length
+        ? connected.length +
+          ' of ' +
+          others.length +
+          ' connected. Send an update to reach the others.'
+        : 'No direct connection yet. Messages stay here until an update reaches them.'
   })
-  return div(
-    'chatPresence',
-    text,
-    btn('Direct connections', () => a.show('live'), 'text', 'Radio'),
-  )
+  return div('chatPresence', text, manage)
 }

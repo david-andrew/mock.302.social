@@ -1090,13 +1090,7 @@ export function chat(a, m, signal) {
     m,
     signal,
     body,
-    div(
-      'chatInfo',
-      !access.changed && access.info,
-      fine(
-        'Messages are encrypted. Anyone with the shared history can see participants, times and message sizes.',
-      ),
-    ),
+    div('chatInfo', !access.changed && access.info, access.privacy),
     !handoff && !firstConnection && delivery,
     (events.length > 0 || !s.demo) &&
       div(

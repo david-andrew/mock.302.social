@@ -29,6 +29,13 @@ import {
 
 const deviceCount = (n) => n + (n === 1 ? ' device' : ' devices')
 const contains = (rows, slot) => rows.some((d) => d.slot === slot)
+const privacyNote = (s) =>
+  fine(
+    s.browser || s.demo
+      ? 'Messages are encrypted. '
+      : 'Your shared service carries encrypted messages. ',
+    'Anyone with the shared history can see who chatted, when and the size of each message.',
+  )
 
 export function chatDevices(a, chat, messages) {
   const { s } = a
@@ -36,12 +43,21 @@ export function chatDevices(a, chat, messages) {
   const previous = messages.findLast((e) => e.author === s.user && e.body.type === 'mail')
   // A copy of a previous envelope is only a baseline for this reminder.
   // Use the current graph to select recipients every time.
-  chat.reviewed ??= previous?.body.box.keys.map((k) => k.slot)
+  const sentTo = previous?.body.box.keys.map((k) => k.slot).sort()
+  chat.reviewed ??= sentTo
   const view = deviceDelta(s.net, members, chat.reviewed)
   chat.reviewed ??= view.slots
   const added = view.added.filter((d) => d.slot !== s.slot)
   const review = () => a.show('audience', { chat })
   const changed = added.length > 0
+  // A review alone doesn't dismiss the reminder. Only shorten the header
+  // if this device has already sent to this exact set of receiving devices.
+  const repeat =
+    previous &&
+    (previous.grant ?? previous.author) === s.slot &&
+    !changed &&
+    sentTo.length === view.slots.length &&
+    sentTo.every((slot, i) => slot === view.slots[i])
   const people = new Set(added.map((d) => d.owner))
   const names = [...people].map((k) => (k === s.user ? 'you' : s.person(k).name)).join(', ')
   const info = changed
@@ -59,7 +75,7 @@ export function chatDevices(a, chat, messages) {
         'ShieldCheck',
         { 'aria-label': 'Who can read this?' },
       )
-  return { info, slots: view.slots, changed, review }
+  return { info, privacy: !repeat && privacyNote(s), slots: view.slots, changed, review }
 }
 
 function card(a, device, added) {
@@ -148,6 +164,7 @@ export function audience(a, m) {
           ? 'Messages, letters and media go to every active device listed here, including yours.'
           : 'These devices can receive new messages for this profile.',
     ),
+    chat && !m.invitation && privacyNote(s),
     changed &&
       warn(
         strong(deviceCount(added.length) + ' added. '),
