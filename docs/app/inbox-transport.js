@@ -30,6 +30,9 @@ export async function exchange(method, address, signal, { tag, data, receipt } =
     headers['If-Match'] = tag
     headers['X-Receipt'] = receipt
   }
+  // Every reply from this endpoint carries Cache-Control: no-store. Use
+  // the browser's normal fetch mode so it can reuse CORS permission for
+  // reads. Forcing a reload also repeats the preflight on every poll.
   const response = await fetch(inboxURL, {
     method,
     headers,
@@ -37,7 +40,6 @@ export async function exchange(method, address, signal, { tag, data, receipt } =
     credentials: 'omit',
     redirect: 'error',
     referrerPolicy: 'no-referrer',
-    cache: 'no-store',
     signal: AbortSignal.any([
       signal,
       AbortSignal.timeout(method === 'PUT' || method === 'GET' ? 90000 : 15000),

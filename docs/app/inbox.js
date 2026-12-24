@@ -286,7 +286,7 @@ export class DeviceInbox {
     this.last = value
     this.dirty = true
     this.report('sending')
-    this.schedule(immediate ? 0 : 1200)
+    if (!this.running) this.schedule(immediate ? 0 : 1200)
   }
   schedule(delay) {
     clearTimeout(this.timer)
@@ -366,7 +366,12 @@ export class DeviceInbox {
     }
     // The local user can keep writing while requests are in flight. Do
     // not show a receipt for an earlier post as covering a newer one.
+    check(s, null, signal)
     const outgoing = version(s)
+    // A merge can wake changed() during the reads above. This same pass
+    // already sends the merged version. Only repeat for a missed removal,
+    // a new peer, or an edit made while sending.
+    this.dirty = removals(s).some((slot) => !details.has(slot))
     for (const slot of slots(s)) {
       check(s, null, signal)
       if (!routes.has(slot) || details.has(slot)) continue
