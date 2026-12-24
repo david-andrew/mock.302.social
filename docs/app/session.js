@@ -30,7 +30,15 @@ import {
   changesPrefix,
 } from '../protocol/delivery.js'
 import { historyTips } from '../protocol/changes.js'
-import { canConnect, syncEnabled, setDeviceSync } from './device-sync.js'
+import {
+  canConnect,
+  syncEnabled,
+  setDeviceSync,
+  setAutomatic,
+  trackInbox,
+  automaticSync,
+  canOfferInbox,
+} from './device-sync.js'
 import { reconcile } from '../protocol/channel.js'
 import {
   ownsKeys,
@@ -174,7 +182,7 @@ export class Session {
     return (this.serviceAccess ??= new RelayAccess(this.base, this.me))
   }
   get frozen() {
-    return this.restoring || !canSign(this.net, this.me)
+    return this.restoring || this.vault?.lockReason === 'revoked' || !canSign(this.net, this.me)
   }
   get restoring() {
     return this.prefs.recovery.has('restoring')
@@ -187,6 +195,7 @@ export class Session {
   }
   requireReady() {
     if (this.closed || this.locking) throw Error('This tab is locked.')
+    if (this.vault?.lockReason === 'revoked') throw Error('This device no longer has access.')
     if (this.restoring) throw Error('Finish restoring before signing or sharing changes.')
   }
   get slot() {
@@ -271,10 +280,10 @@ export class Session {
       output[key] = typeof value === 'boolean' ? value : [...value]
     return output
   }
-  async enforceLocks(net, prefs, move = {}) {
+  async enforceLocks(net, prefs, move = {}, retired = false) {
     if (this.demo || this.fresh) return
     const prior = this.vault
-    const locked = pendingLock(net, this.me, prior)
+    const locked = pendingLock(net, this.me, prior, retired)
     if (!locked) return
     trace('remoteLock')
     try {
@@ -616,6 +625,7 @@ export class Session {
         const prefs = afterBlocks(net, this.me, personal(this.state()))
         prefs.live = false
         setDeviceSync(prefs, false)
+        setAutomatic(prefs, false)
         prefs.transport.delete('confirmSaves')
         prefs.transport.delete('joining')
         if (access) prefs.transport.set('authorizedOrigin', base)
@@ -1191,9 +1201,15 @@ export class Session {
     this.requireReady()
     return pack(this.net, this.me)
   }
-  async grant(invite, label, authorization, signal) {
+  async grant(invite, label, authorization, signal, automatic) {
     const event = await this.signedControl(authorization, () => grantFor(invite), signal)
-    if (label) await this.changePreferences((prefs) => prefs.labels.set(event.id, label))
+    if (label || automatic !== undefined)
+      await this.changePreferences((prefs) => {
+        if (label) prefs.labels.set(event.id, label)
+        if (automatic !== undefined && canOfferInbox(this) && !automaticSync(this))
+          setAutomatic(prefs, automatic)
+        if (automaticSync(this) || (automatic && canOfferInbox(this))) trackInbox(prefs, event.id)
+      })
     return event.id
   }
   revoke(grant, authorization, signal) {
@@ -1226,7 +1242,17 @@ export class Session {
         service,
         accessSummary(this.vault),
       )
-      return deviceFile(this.net, this.me, target, content, request)
+      // Only the reviewed new-device screen can accept this suggestion.
+      // Never put a service URL or a standing permission in a synced setting.
+      const offer =
+        request && automaticSync(this)
+          ? JSON.stringify({
+              format: '302.approval/2',
+              automatic: true,
+              preferences: JSON.parse(content),
+            })
+          : content
+      return deviceFile(this.net, this.me, target, offer, request)
     })
   }
   acceptPrivate(raw, expectedSlot = null) {
@@ -1396,7 +1422,7 @@ export class Session {
     await s.send({ type: 'profile', kind: 'person', name, box: me.box, bio: '' })
     return s
   }
-  static async install(approval, password, address = '', signal, restricted = false) {
+  static async install(approval, password, address = '', signal, restricted = false, automatic) {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const { me, net, applicationData } = approval
     const relay = relayOrigin(address)
@@ -1410,6 +1436,8 @@ export class Session {
     try {
       signal?.throwIfAborted()
       const { prefs } = await importPrivate(net, me, s.prefs, applicationData, approval.from, net)
+      if (!relay && automatic !== undefined && approval.automatic === true)
+        setAutomatic(prefs, automatic)
       if (relay) {
         signal?.throwIfAborted()
         if (restricted) {
@@ -1485,6 +1513,7 @@ export class Session {
         s.prefs.exchangeHints.clear()
         s.prefs.live = false
         setDeviceSync(s.prefs, false)
+        setAutomatic(s.prefs, false)
         s.prefs.transport.delete('confirmSaves')
         s.prefs.transport.delete('relayPosition')
         s.prefs.transport.delete('authorizedOrigin')

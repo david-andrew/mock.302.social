@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { deviceName, publicDeviceName, distinctName } from './device-names.js'
 import { trace, traced } from './diagnostics.js'
-import { syncEnabled, hasOtherDevice } from './device-sync.js'
+import { syncEnabled, hasOtherDevice, automaticSync, canOfferInbox } from './device-sync.js'
+import { inboxURL } from './inbox-service.js'
 import { startPairing, inspectDevice, inspectApproval, maxDeviceFile } from '../protocol/pairing.js'
 import { devicesFor, maxDevices } from '../protocol/devices.js'
 import { lockStatus } from '../protocol/locks.js'
@@ -333,6 +334,16 @@ function directReturn(a, m, signal, automatic = false) {
   idle()
   return pane
 }
+function automaticChoice(checked) {
+  return div(
+    'autoReturn',
+    check('automatic', 'Keep my devices in sync', { checked }),
+    fine(
+      'Encrypted updates wait up to 7 days for your other devices. You can turn this off in Devices.',
+    ),
+  )
+}
+
 // Older approvals and profiles without a service keep the manual option.
 function deliveryChoice(service) {
   if (!service) return optionalRelay({ linked: true })
@@ -454,13 +465,25 @@ export function enrollment(a, m, newPassphrase) {
           throw Error('Compare the words first.')
         const { address, restricted } = deliverySettings(d, approved.service, delivery)
         const session = await traced('install', () =>
-          Session.install(approved, d.get('password'), address, signal, restricted),
+          Session.install(
+            approved,
+            d.get('password'),
+            address,
+            signal,
+            restricted,
+            approved.automatic && inboxURL ? d.has('automatic') : undefined,
+          ),
         )
         if (signal.aborted) return session.close()
         a.open(session)
-        toast('Device linked. For sync, see Settings → Devices.')
+        toast(
+          automaticSync(session)
+            ? 'Device linked. Sync is on.'
+            : 'Device linked. For sync, see Settings → Devices.',
+        )
       },
       devicePassphrase(newPassphrase),
+      approved.automatic && inboxURL && automaticChoice(true),
       delivery,
       submit('Finish linking', 'Check', 'primary', 'Linking device…'),
       checkAgain(a, m),
@@ -732,13 +755,15 @@ export function devices(a) {
           (present.length < maxDevices
             ? btn('Add device', () => a.show('addDevice'), 'primary', 'Plus')
             : note('Remove a device before adding another.')),
-        (hasOtherDevice(s) || syncEnabled(s.prefs)) &&
+        (hasOtherDevice(s) || syncEnabled(s.prefs) || automaticSync(s)) &&
           btn('Sync my devices', () => a.show('deviceSync'), 'secondary', 'RefreshCw'),
       ),
     !s.frozen &&
       hasOtherDevice(s) &&
-      syncEnabled(s.prefs) &&
-      fine('Device sync is on here. Both devices need to be open and unlocked.'),
+      (automaticSync(s)
+        ? fine('Automatic sync is on here.')
+        : syncEnabled(s.prefs) &&
+          fine('Device sync is on here. Both devices need to be open and unlocked.')),
     div(
       'deviceList',
       current && oneDevice(a, current),
@@ -906,6 +931,7 @@ export function addDevice(a, m, signal) {
       until(invite.request),
     )
   const offer = s.serviceOffer
+  const suggestSync = canOfferInbox(s) && !automaticSync(s)
   const confirm = confirmDevice(s, 'Your current passphrase')
   return div(
     'stack pairStep',
@@ -920,7 +946,15 @@ export function addDevice(a, m, signal) {
         try {
           distinctName(s, null, label)
           m.service = d.get('includeService') ? offer : null
-          m.grant = await traced('grant', () => s.grant(m.invite, label, confirm.read(d), signal))
+          m.grant = await traced('grant', () =>
+            s.grant(
+              m.invite,
+              label,
+              confirm.read(d),
+              signal,
+              suggestSync ? d.has('automatic') : undefined,
+            ),
+          )
           if (!signal.aborted)
             m.sent = await s.privateUpdate(m.grant, {
               request: m.invite.code,
@@ -947,6 +981,9 @@ export function addDevice(a, m, signal) {
         input('label', 'For example, my laptop', { maxlength: 48, required: true }),
       ),
       historyChoice(),
+      suggestSync && automaticChoice(!s.prefs.transport.has('inbox')),
+      automaticSync(s) &&
+        fine('Automatic sync is on. Encrypted updates can wait up to 7 days for this device.'),
       canReturn() &&
         div(
           'autoReturn',
@@ -1039,9 +1076,11 @@ export function removeDevice(a, m, signal) {
     return stack(
       title('Device removed'),
       note(
-        s.browser
-          ? 'Send the new public history to your contacts and other devices. They can enforce the removal once they receive it.'
-          : 'Your service has the change. Other people will stop sending to this device when they get the update. Copies already on it can’t be erased here.',
+        automaticSync(s)
+          ? 'Sync will try to tell the removed device to lock. Share the removal with your contacts so they stop sending to it. Earlier copies may remain.'
+          : s.browser
+            ? 'Send the new public history to your contacts and other devices. They can enforce the removal once they receive it.'
+            : 'Your service has the change. Other people will stop sending to this device when they get the update. Copies already on it can’t be erased here.',
       ),
       s.browser && btn('Exchange updates', () => a.show('transfer'), 'primary', 'RefreshCw'),
       btn(

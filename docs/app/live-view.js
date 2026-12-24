@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { enableLive, endpoints } from './live.js'
 import { deviceName } from './device-names.js'
-import { syncEnabled, enableDeviceSync, hasOtherDevice } from './device-sync.js'
+import {
+  syncEnabled,
+  enableDeviceSync,
+  hasOtherDevice,
+  canOfferInbox,
+  automaticSync,
+} from './device-sync.js'
+import { inboxSettings } from './inbox-view.js'
 import {
   h,
   btn,
@@ -112,6 +119,8 @@ const useIce = (checked) =>
 
 export function deviceSync(a, m, signal) {
   const { s, live } = a
+  if (canOfferInbox(s) && !m.direct) return inboxSettings(a, m, signal)
+  const heading = m.direct ? 'Direct device sync' : 'Sync my devices'
   const active = syncEnabled(s.prefs)
   const panel = h('div', { class: 'notice syncDevices', role: 'status' })
   const nextStep = p()
@@ -121,15 +130,15 @@ export function deviceSync(a, m, signal) {
     if (a.modal === m) a.renderModal()
   }
   if (s.demo || s.frozen)
-    return stack(title('Sync my devices'), p('Open an active profile to sync your devices.'))
+    return stack(title(heading), p('Open an active profile to sync your devices.'))
   if (!hasOtherDevice(s)) {
     if (active)
       return stack(
-        title('Sync my devices'),
+        title(heading),
         p('There are no other active devices. Sync can resume if you add another one.'),
         btn('Turn off device sync', () => change(false), 'secondary', 'CircleStop'),
       )
-    return stack(title('Sync my devices'), p('Link another device first.'))
+    return stack(title(heading), p('Link another device first.'))
   }
   if (active)
     status(live, signal, () => {
@@ -145,7 +154,9 @@ export function deviceSync(a, m, signal) {
       })
       nextStep.textContent = peers.some((peer) => peer.privateSync)
         ? 'Keep both screens open and unlocked to exchange changes.'
-        : 'On your other device, open Settings → Devices → Sync my devices. Turn it on there too and keep both screens open.'
+        : m.direct
+          ? 'On your other device, choose Other ways to sync → Connect while both devices are open. Keep both screens open.'
+          : 'On your other device, open Settings → Devices → Sync my devices. Turn it on there too and keep both screens open.'
       panel.replaceChildren(
         strong(
           {
@@ -205,7 +216,7 @@ export function deviceSync(a, m, signal) {
     ),
   )
   return stack(
-    title('Sync my devices'),
+    title(heading),
     active && panel,
     active ? nextStep : p('Turn on sync on both devices. Keep 302 open and unlocked.'),
     !s.prefs.live && fine('Only your own devices connect.'),
@@ -329,9 +340,11 @@ export function liveSettings(a, m, signal) {
           ),
           paired &&
             note(
-              syncEnabled(s.prefs)
-                ? 'Private sync with your devices is on.'
-                : 'Private sync with your devices is off.',
+              automaticSync(s)
+                ? 'Automatic sync with your devices is on.'
+                : syncEnabled(s.prefs)
+                  ? 'Private sync with your devices is on.'
+                  : 'Private sync with your devices is off.',
               hasOtherDevice(s) && btn('Sync my devices', () => a.show('deviceSync'), 'text'),
             ),
           label('Who can call this device?', calls),
@@ -345,7 +358,7 @@ export function liveSettings(a, m, signal) {
             'secondary danger',
             'CircleStop',
           ),
-          settings.get('deviceSync') &&
+          (automaticSync(s) || settings.get('deviceSync')) &&
             fine('Turning off direct connections leaves device sync on.'),
         ]
       : [
@@ -399,7 +412,9 @@ export function liveSettings(a, m, signal) {
                   paired &&
                     check(
                       'devices',
-                      'Privately sync drafts, saved posts, settings and sign-in method names with my devices. Sync stays on until I turn it off in Devices.',
+                      automaticSync(s)
+                        ? 'Also sync directly with my devices while both are open.'
+                        : 'Privately sync drafts, saved posts, settings and sign-in method names with my devices. Sync stays on until I turn it off in Devices.',
                       { checked: syncEnabled(s.prefs) },
                     ),
                 ),
@@ -489,7 +504,7 @@ export function conversationStatus(a, m, signal) {
     return div(
       'chatPresence',
       fine(
-        syncEnabled(s.prefs)
+        automaticSync(s) || syncEnabled(s.prefs)
           ? 'Your devices can sync. Exchange updates to reach other people.'
           : 'New messages stay here until you share them.',
       ),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { archiveCard, endBond, openBond } from '../protocol/bonds.js'
 import { endAgreement } from '../protocol/agreements.js'
+import { automaticSync } from './device-sync.js'
 import { profileBook } from './pet-photos.js'
 import { includeRestricted, removeRestricted } from './visibility.js'
 import { agreementReaders, audienceLabel } from './privacy.js'
@@ -68,7 +69,9 @@ export function withProfiles(a, signal, render, quiet = false) {
 export function savedHere(a) {
   if (!a.s.demo && a.s.browser)
     return note(
-      'Saved here. Share an update to get it to other people.',
+      automaticSync(a.s)
+        ? 'Your devices sync automatically. Exchange updates to share with other people.'
+        : 'Saved here. Share an update to get it to other people.',
       btn('Exchange updates', () => a.show('transfer'), 'text', 'RefreshCw'),
     )
 }

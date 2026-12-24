@@ -154,6 +154,17 @@ const serviceShape = (value) =>
 
 export function openApprovalData(raw) {
   const data = parseJson(raw, maxBundleBytes)
+  if (data?.format === '302.approval/2') {
+    if (
+      !matches(data, {
+        format: literal('302.approval/2'),
+        automatic: literal(true),
+        preferences: isRecord,
+      })
+    )
+      invalid()
+    return { applicationData: JSON.stringify(data.preferences), service: null, automatic: true }
+  }
   if (data?.format !== '302.approval/1') return { applicationData: raw, service: null }
   if (
     !matches(data, {

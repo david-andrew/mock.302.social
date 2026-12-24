@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { endpoint, permitted, freshNonce } from '../protocol/live.js'
 import { devicesFor } from '../protocol/devices.js'
+import { inboxURL } from './inbox-service.js'
 
 // Legacy clients remembered the checkbox when direct connections was turned off.
 // That preference alone is never consent to start a background connection.
@@ -38,5 +39,44 @@ export function enableDeviceSync(s, active, ice = false) {
     if (!active) return
     if (!p.transport.has('room')) p.transport.set('room', freshNonce())
     if (!p.live) p.transport.set('ice', ice === true)
+  })
+}
+
+// Separate consent for temporary store-and-forward. An earlier choice to
+// meet online, a relay address or a restored backup never turns this on.
+export function canOfferInbox(s) {
+  return !!inboxURL && s.browser && !s.demo && !s.frozen && !s.closed && !!s.vault
+}
+
+export function automaticSync(s) {
+  return canOfferInbox(s) && s.prefs.transport.get('inbox') === inboxURL
+}
+
+export const inboxKey = (slot) => 'inbox:' + slot
+
+// Remember recipients even when a grant is removed before the first send,
+// or while offline. A later reconnect can still replace a waiting copy.
+export function trackInbox(prefs, slot) {
+  const key = inboxKey(slot)
+  if (!prefs.transport.has(key)) prefs.transport.set(key, {})
+}
+
+export function setAutomatic(prefs, enabled) {
+  if (enabled && !inboxURL) throw Error('Automatic sync isn’t available here.')
+  for (const key of prefs.transport.keys()) {
+    if (typeof key === 'string' && key.startsWith('inbox:')) prefs.transport.delete(key)
+  }
+  prefs.transport.set('inbox', enabled ? inboxURL : false)
+  if (enabled) prefs.transport.set('inbox:welcome', freshNonce())
+}
+
+export function chooseAutomatic(s, enabled) {
+  return s.changePreferences((prefs) => {
+    if (!canOfferInbox(s) || (enabled && !hasOtherDevice(s)))
+      throw Error('Link an active device first.')
+    setAutomatic(prefs, enabled)
+    if (enabled && s.primary)
+      for (const device of devicesFor(s.net, s.user))
+        if (device.state === 'active') trackInbox(prefs, device.grant)
   })
 }

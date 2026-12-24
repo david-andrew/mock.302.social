@@ -2,7 +2,7 @@
 import { publicDeviceName as visibleName, deviceName as ownName } from './device-names.js'
 import { confirmDevice } from './unlock-settings.js'
 import { methodName } from './access-methods.js'
-import { syncEnabled } from './device-sync.js'
+import { syncEnabled, automaticSync } from './device-sync.js'
 import { lockStatus, allowLock, cancelLock, requestLock, lockDevice } from '../protocol/locks.js'
 import {
   h,
@@ -44,9 +44,11 @@ function shareChange(a, op) {
   return a.s.browser
     ? [
         note(
-          a.s.prefs.live || (op === 'remote' && syncEnabled(a.s.prefs))
-            ? 'Saved here. Connected devices can exchange the update while both are open. You can also send it by hand.'
-            : 'Saved in this browser. Share the update so it reaches the other device.',
+          op === 'remote' && automaticSync(a.s)
+            ? 'Saved here. Automatic sync will try to reach your other device. It needs to open 302 with sync on.'
+            : a.s.prefs.live || (op === 'remote' && syncEnabled(a.s.prefs))
+              ? 'Saved here. Connected devices can exchange the update while both are open. You can also send it by hand.'
+              : 'Saved in this browser. Share the update so it reaches the other device.',
         ),
         btn('Exchange updates', () => a.show('transfer'), 'secondary', 'RefreshCw'),
       ]

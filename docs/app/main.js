@@ -57,10 +57,12 @@ import {
   accessPaused,
 } from './service-status.js'
 import { Live } from './live.js'
+import { DeviceInbox } from './inbox.js'
+import { inboxLabel, inboxOffer } from './inbox-view.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
 import { liveSettings, sharingLabel, deviceSync, syncLabel } from './live-view.js'
-import { syncEnabled, hasOtherDevice } from './device-sync.js'
+import { syncEnabled, hasOtherDevice, automaticSync, canOfferInbox } from './device-sync.js'
 import { view } from './views.js'
 import {
   start,
@@ -266,6 +268,7 @@ class App {
   constructor(s) {
     this.s = s
     this.live = new Live(s)
+    this.inbox = new DeviceInbox(s)
     this.audio = div('audioRack')
     this.dock = div('callDock')
     this.calls = new Calls(this.live, this.audio)
@@ -320,8 +323,13 @@ class App {
       const sync = this.main.querySelector('.deviceSummary')
       if (sync) sync.textContent = syncLabel(this.live)
     })
+    this.observeInbox = this.inbox.subscribe(() => {
+      const label = this.main.querySelector('.inboxSummary')
+      if (label) label.textContent = inboxLabel(this.inbox)
+    })
     this.lastLevel = s.serviceAccess?.service?.level
-    this.unsubscribe = s.subscribe(({ revealPosts, writing, serviceChanged }) => {
+    this.unsubscribe = s.subscribe(({ revealPosts, writing, serviceChanged, inboxOnly }) => {
+      if (inboxOnly) return
       if (serviceChanged) return updateService(this)
       if (revealPosts) this.reading = null
       const restore = !this.modal ? readingPosition(this.main) : null
@@ -404,6 +412,8 @@ class App {
     this.calls.close()
     this.observeLive?.()
     this.live.close()
+    this.observeInbox?.()
+    this.inbox.close()
     this.unsubscribe?.()
   }
   async lockOnHide() {
@@ -674,6 +684,33 @@ class App {
     // Before a first friendship, the relevant exchange is with your own
     // devices. A public history file wouldn't sync private drafts or settings.
     const ownOnly = s.browser && !s.net.edges.get(s.user)?.size && hasOtherDevice(s)
+    const automatic = automaticSync(s) && hasOtherDevice(s)
+    const offer =
+      canOfferInbox(s) &&
+      hasOtherDevice(s) &&
+      !s.prefs.transport.has('inbox') &&
+      this.page === 'Home'
+    if (offer) notices.push(inboxOffer(this))
+    if (automatic)
+      notices.push(
+        div(
+          'syncLink ownSync',
+          btn(
+            h(
+              'span',
+              { id: 'inboxStatus', class: 'inboxSummary', role: 'status' },
+              inboxLabel(this.inbox),
+            ),
+            () => this.show('deviceSync'),
+            'text',
+            'RefreshCw',
+            { 'aria-label': 'Sync my devices', 'aria-describedby': 'inboxStatus' },
+          ),
+          !ownOnly &&
+            !s.prefs.live &&
+            btn('Exchange updates ↗', () => this.show('transfer'), 'text'),
+        ),
+      )
     if (s.prefs.live && !s.demo)
       notices.push(
         btn(
@@ -683,7 +720,14 @@ class App {
           'Radio',
         ),
       )
-    else if (!s.demo && !s.frozen && syncEnabled(s.prefs) && hasOtherDevice(s))
+    else if (
+      !automatic &&
+      !offer &&
+      !s.demo &&
+      !s.frozen &&
+      syncEnabled(s.prefs) &&
+      hasOtherDevice(s)
+    )
       notices.push(
         div(
           'syncLink ownSync',
@@ -697,7 +741,13 @@ class App {
           s.browser && !ownOnly && btn('Exchange updates ↗', () => this.show('transfer'), 'text'),
         ),
       )
-    else if (s.browser && !s.frozen && !(s.canJoinInvitation && s.net.events.size === 1))
+    else if (
+      !automatic &&
+      !offer &&
+      s.browser &&
+      !s.frozen &&
+      !(s.canJoinInvitation && s.net.events.size === 1)
+    )
       notices.push(
         btn(
           [

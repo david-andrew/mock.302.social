@@ -2,9 +2,9 @@
 import { lockStatus } from '../protocol/locks.js'
 import { quickMethods, removeMethod } from './access-methods.js'
 
-// Only signed events from verified history can request a lock. A receipt is
-// local to this browser. Reopening an old update cannot consume a new method.
-export function pendingLock(net, me, vault) {
+// A signed primary stop notice can disable THIS device before the rest of
+// the history arrives. It never changes the graph or any other device.
+export function pendingLock(net, me, vault, retired = false) {
   const slot = me.grant ?? me.id
   const done = new Set(vault.handledLocks)
   const methods = new Set()
@@ -19,7 +19,11 @@ export function pendingLock(net, me, vault) {
     } else reason = request.helper ? 'helper' : 'original'
     done.add(receipt)
   }
-  if (me.grant && net.devices.get(me.grant)?.state === 'revoked' && !done.has(me.grant)) {
+  if (
+    me.grant &&
+    (retired || net.devices.get(me.grant)?.state === 'revoked') &&
+    !done.has(me.grant)
+  ) {
     reason = 'revoked'
     done.add(me.grant)
   }

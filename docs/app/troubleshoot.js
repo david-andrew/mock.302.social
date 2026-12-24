@@ -44,7 +44,7 @@ import {
 } from './diagnostic-channel.js'
 import { freshNonce } from '../protocol/live.js'
 import { id } from '../protocol/fields.js'
-import { syncEnabled } from './device-sync.js'
+import { syncEnabled, automaticSync } from './device-sync.js'
 import { quickMethods } from './access-methods.js'
 import { profiles } from './profile-items.js'
 import { qr } from './qr.js'
@@ -54,8 +54,7 @@ let app, active, status, badge, dialog
 const until = (n) => new Date(n).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const iceChoice = () =>
   check('ice', 'Use Google to help connect across networks. It sees my network address.')
-const privacy =
-  'The helper and the connection service can see your network address.'
+const privacy = 'The helper and the connection service can see your network address.'
 const summary =
   'Includes the app version, browser family, steps, error types, timings, device settings and account counts. No names, passwords, keys, contacts, message text or photos.'
 const statusLine = () => h('small', { role: 'status', class: 'debugStatus' }, status)
@@ -78,7 +77,7 @@ export function captureState(a) {
     idleMinutes: v.idleMinutes || 0,
     savedLogin: Number(!!v.loginId),
     live: Number(!!s.prefs.live),
-    deviceSync: Number(syncEnabled(s.prefs)),
+    deviceSync: Number(automaticSync(s) || syncEnabled(s.prefs)),
     connected: a.live.peers.size,
     pendingSends: Number(s.prefs.transport.has('publication')),
     links: [...a.v.paths.values()].filter((path) => path.length === 2).length,

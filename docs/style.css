@@ -1373,6 +1373,17 @@ dialog .toast {
 }
 .syncLink.ownSync { flex-wrap: wrap; gap: 3px 10px; padding-block: 5px; }
 .ownSync button.text { font-size: inherit; min-height: 32px; }
+.syncLink.syncOffer {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  padding: 14px 16px;
+  line-height: 1.45;
+}
+.syncOffer b { font-size: 16px; }
+.syncOffer p { margin: 0; }
+.syncOffer .row { flex-wrap: wrap; gap: 6px 14px; margin-top: 3px; }
+.syncOffer button { font-size: 14px; }
 .localSetup {
   border: 1px solid var(--line);
   border-radius: 6px;

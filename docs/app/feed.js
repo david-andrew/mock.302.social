@@ -40,7 +40,7 @@ import { subscriptions } from './authors.js'
 import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
 import { guideKey, replyContext, fold } from './discovery.js'
 import { watchDiscussion, catchUpButton, readingWindow } from './activity.js'
-import { syncEnabled } from './device-sync.js'
+import { syncEnabled, automaticSync } from './device-sync.js'
 import {
   editorFor,
   newPostKey,
@@ -141,7 +141,7 @@ function firstConversation(a, people) {
         : s.browser
           ? s.prefs.live
             ? 'Keep both screens open to catch up. Send a file if you miss each other.'
-            : syncEnabled(s.prefs)
+            : syncEnabled(s.prefs) || automaticSync(s)
               ? 'Your own devices can sync. To reach friends, exchange updates or turn on direct connections.'
               : 'To deliver posts and messages, turn on direct connections or send an update through another app.'
           : 'The group’s service keeps messages for friends who open the app later.',
@@ -216,6 +216,10 @@ export function feed(a) {
   const tab = saved ? 'Saved' : q ? 'Search' : a.tab
   const entries = a.v.results(tab, q)
   const home = !q && !saved
+  // My own posts can arrive from another device while I am reading. Admit
+  // them immediately without releasing the rest of a finite reading window.
+  if (home && a.reading?.size)
+    for (const { post } of entries) if (post.author === s.user) a.reading.add(post.id)
   const held = home ? readingWindow(a.reading, entries, ({ post }) => post.id) : null
   const items = held?.items ?? entries
   a.reading = held?.ids
@@ -1012,7 +1016,11 @@ export function compose(a, m) {
           ' before saving this post.',
         )
       else if (local && rule !== 'self') {
-        delivery.append('This stays here until you share updates')
+        delivery.append(
+          automaticSync(a.s)
+            ? 'Your devices sync automatically. To reach other people, exchange updates'
+            : 'This stays here until you share updates',
+        )
         if (invitation) delivery.append(' or ', invitation)
         delivery.append('.')
       } else if (invitation) delivery.append('You can ', invitation, ' before posting.')
@@ -1068,7 +1076,9 @@ export function compose(a, m) {
               ? 'Posted.'
               : a.s.prefs.live
                 ? 'Saved here. Direct connections are on.'
-                : 'Saved here. Exchange updates to share.',
+                : automaticSync(a.s)
+                  ? 'Saved. Check sync at the top of your feed.'
+                  : 'Saved here. Exchange updates to share.',
         )
       },
       text,

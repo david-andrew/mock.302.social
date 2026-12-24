@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { automaticSync } from './device-sync.js'
 import { leaveAlerts } from './alerts.js'
 
 import {
@@ -156,6 +157,10 @@ export function relaySettings(a, m, signal) {
             p(
               'New posts and updates will go through this relay. The check so far only downloaded records.',
             ),
+            automaticSync(s) &&
+              fine(
+                'Switching turns off automatic device sync here. Set up the same relay on your other devices for new posts and messages.',
+              ),
             privacy(),
             otherTabs(),
           ],
@@ -201,7 +206,7 @@ export function relaySettings(a, m, signal) {
       ? p('Use the address of a relay that already has your signed history.')
       : [
           note(
-            strong('Saved in this browser'),
+            strong(automaticSync(s) ? 'Syncing your own devices' : 'Saved in this browser'),
             p(
               'You can keep exchanging updates directly. A shared relay lets you publish and get updates automatically.',
             ),

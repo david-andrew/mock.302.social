@@ -440,7 +440,7 @@
     </section>
     <section class="prose" id="relays">
       <h2>Use a shared relay or leave one</h2>
-      <p><b>Creating a profile?</b> Leave the relay address blank unless you’ve agreed to use a public relay. The built-in connection service helps open browsers find each other for chats or device sync. It doesn’t hold messages for later. You never need to enter its address.</p>
+      <p><b>Creating a profile?</b> Leave the relay address blank unless you’ve agreed to use a public relay. The built-in connection service helps open browsers find each other for chats. <a href="#device-sync">Syncing your own devices</a> needs no address.</p>
       <p>For a new private group, <a href="host.html">choose how to host it</a> or <a href="host.html#volunteer">ask a volunteer</a>. If you run an existing group, see <a href="host.html#care">how to check delivery, keep backups and move to a different computer</a>.</p>
       <p>A relay keeps updates until you next open the site. It’s useful when friends are online at different times. Agree on a service and its audience together. <b>Anyone with access can download the public history</b>, including old posts, links, reports, blocks and who messaged whom. Private message text stays encrypted. Keep a separate backup of your profile.</p>
       <p>Have an invitation? Follow the <a href="#group">group setup instructions</a>. When adding a device or checking a backup, enter the original service address, then select <b>invitation-only</b>. This identifies your profile to that service without a new invitation. Check the address first.</p>
@@ -490,7 +490,7 @@
         <li>On the new device, confirm the match. Enter a passphrase, check any service address and choose <b>Finish linking</b>.</li>
       </ol>
       <p>If you don’t finish, choose <b>Remove unfinished device</b> on the original. Cancelling the transfer alone leaves permission in place.</p>
-      <p><a href="#device-sync">Keep both devices in sync</a>.</p>
+      <p>Leave <b>Keep my devices in sync</b> checked on both screens for <a href="#device-sync">automatic updates</a>.</p>
       <details>
         <summary>Use Wi-Fi after one scan</summary>
         <p>After checking the first words, choose <b>Use Wi-Fi instead → Receive directly</b> on the new device. On the original, check <b>Send approval automatically over Wi-Fi</b> before you approve, or choose <b>Use Wi-Fi instead → Send directly</b> afterward. When the transfer finishes, check the new words on both screens.</p>
@@ -517,16 +517,19 @@
     </section>
     <section class="prose" id="device-sync">
       <h2>Keep my devices in sync</h2>
-      <p>On each device, choose <b>Settings → Devices → Sync my devices → Turn on device sync</b>. Keep 302 open and unlocked on both. Look for <b>Private update received</b>.</p>
-      <p>This works with <a href="#live">direct connections</a> off. Passphrases and unlock keys stay on each device.</p>
+      <p>Linked a phone and a computer? Open 302 on either one to catch up. You can use them at different times.</p>
+      <p><b>Already linked before automatic sync?</b> Choose <b>Turn on sync</b> on Home once on each device, or go to <b>Settings → Devices → Sync my devices</b>. Keep your existing profiles. No address or new pairing needed.</p>
+      <p>After posting, leave 302 open and unlocked until you see <b>Ready for your other device</b>. Now you can close it. <b>Saved on both devices</b> means your other device confirmed saving those changes.</p>
       <details>
         <summary>What gets shared?</summary>
-        <p>The two devices share saved posts, drafts, follows, reading progress, preferences and a list of ways to sign in. Each keeps its own passphrase and unlock keys. If you use a shared service, use the same one on both devices. Otherwise they’ll also exchange signed history, including posts and encrypted messages.</p>
-        <p>You can leave <b>Direct connections</b> off. Device sync alone connects only to other devices on your profile. Each device keeps its own settings for sharing with friends. The connection service sees your network address and timing. If you enable Google’s connection help across networks, it sees your network address too.</p>
+        <p>Your active devices share posts, pets, profile changes, network history, new messages, drafts, saved items, follows, reading progress, some preferences and a list of ways to sign in. Each keeps its own passphrase and unlock keys.</p>
+        <p>Only your linked devices can open the encrypted updates. The service sees network addresses, update sizes and timing. It removes each waiting update after pickup or seven days. This isn’t a backup. Keep a <a href="#recovery">separate backup</a>.</p>
+        <p>Sharing with friends is separate. A group’s shared service already delivers your posts and messages. If you use one, choose that same service on each device and use direct sync for drafts and settings.</p>
       </details>
       <details>
-        <summary>My devices can’t connect</summary>
-        <p>Check that both devices are open and unlocked. Try the same Wi-Fi. Open to change the connection settings or send an encrypted update by hand.</p>
+        <summary>A change hasn’t arrived</summary>
+        <p>Open the device where you made the change, unlock it and get online. Open <b>Sync my devices</b> to see who has a copy. Choose <b>Check now</b> to retry. If you closed the tab too soon or an update expired, the sending device can send it again.</p>
+        <p>For a direct exchange choose <b>Other ways to sync → Connect while both devices are open</b>. Turn on device sync there on both devices. Keep both open and unlocked until you see <b>Private update received</b>. This works best on shared Wi-Fi.</p>
       </details>
       <details>
         <summary>Some older messages or restricted items are missing</summary>
@@ -534,7 +537,7 @@
       </details>
       <details>
         <summary>Stop syncing</summary>
-        <p>Use <b>Turn off device sync</b> to stop syncing here. If you leave direct connections on, your devices can still exchange public updates. To stop a lost device from getting new messages, <a href="#recovery">remove it</a>.</p>
+        <p>Choose <b>Turn off automatic sync here</b> on each device you want to pause. Earlier uploads can still be picked up. Your other devices can keep sending updates for active devices. Direct sync and <a href="#live">direct connections</a> have separate switches. To stop a lost device from receiving new updates, <a href="#recovery">remove it</a>.</p>
       </details>
     </section>
     <section class="prose" id="unlock">
