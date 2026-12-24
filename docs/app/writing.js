@@ -134,13 +134,18 @@ export function writingControls(a, m, editor) {
     if (discard) a.show('writingReview', { key, discard: true })
     else {
       a.back()
-      toast('Draft saved. Find it in Saved → Drafts.')
+      toast('Saved to Drafts.')
     }
   }
-  editor.actions = div(
-    'row wrapRow',
-    btn('Save draft', () => finish(false), 'text', 'FileText'),
-    btn('Discard draft', () => finish(true), 'text danger'),
+  editor.actions = h(
+    'details',
+    { class: 'writingActions' },
+    h('summary', null, 'Draft options'),
+    div(
+      'row wrapRow',
+      btn('Save draft', () => finish(false), 'text', 'FileText'),
+      btn('Discard draft', () => finish(true), 'text danger'),
+    ),
   )
   editor.actions.hidden =
     !hasWords(editor.value) || (!editor.dirty && !editor.saving && !a.s.prefs.drafts.has(key))

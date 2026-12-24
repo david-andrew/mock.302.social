@@ -219,6 +219,11 @@ export function feed(a) {
   a.waitingPosts = held?.waiting ?? 0
   const result = div('feed')
   const heading = q ? 'Search results' : saved ? 'Saved posts' : 'Your feed'
+  const catchUp = home && (a.v.posts.length || a.waitingPosts)
+  // With an empty feed the composer follows the first meeting steps.
+  // Keep a saved draft within reach even when those fill the screen.
+  const drafts = (home || saved) && writingButton(a)
+  const draftsAtTop = home && !items.length && !catchUp
   const sort = btn(
     a.latestFirst ? 'Latest' : 'Oldest',
     () => {
@@ -235,13 +240,13 @@ export function feed(a) {
       'feedHead',
       h('h1', null, heading),
       row(
-        home && (a.v.posts.length || a.waitingPosts) ? catchUpButton(a, a.waitingPosts) : null,
+        catchUp ? catchUpButton(a, a.waitingPosts) : null,
+        draftsAtTop && drafts,
         items.length > 1 && sort,
       ),
     ),
   )
   if (saved) {
-    const drafts = writingButton(a)
     if (drafts) result.append(drafts)
     result.append(savedGuides(a))
   }
@@ -264,7 +269,7 @@ export function feed(a) {
       btn('Write a public post', () => a.show('write')),
       tool('Add a photo', 'Image', () => a.show('write', { photo: true })),
       tool('Add a place', 'MapPin', () => a.show('write', { place: true })),
-      writingButton(a),
+      !draftsAtTop && drafts,
     )
   if (home) {
     if (!start) result.append(composer)
@@ -839,6 +844,41 @@ export function removeDialog(a, m) {
     ),
   )
 }
+// An optional tag is either in view or absent from the submitted form. This
+// also applies when starting in a guide or returning to a saved draft.
+function postTag(editor, name, title, symbol, placeholder, maxlength, requested = false) {
+  const field = input(name, placeholder, {
+    maxlength,
+    autocomplete: 'off',
+    autofocus: requested,
+    value: editor.value[name],
+    oninput: () => editor.change({ [name]: field.value }),
+  })
+  const add = btn(
+    title,
+    () => {
+      show(true)
+      field.focus()
+    },
+    'text',
+    symbol,
+    { 'aria-label': 'Add a ' + name },
+  )
+  const remove = tool('Remove ' + name, 'X', () => {
+    field.value = ''
+    editor.change({ [name]: '' })
+    show(false)
+    add.focus()
+  })
+  const line = div('postTag', label(title, field), remove)
+  function show(visible) {
+    add.hidden = visible
+    line.hidden = field.disabled = !visible
+  }
+  show(requested || !!field.value)
+  return { add, line }
+}
+
 export function compose(a, m) {
   m.key ??= newPostKey()
   const editor = editorFor(a, m, m.key, {
@@ -851,7 +891,7 @@ export function compose(a, m) {
   m.keep = () => editor.publishing || editor.saving || editor.dirty || !editor.stale()
   if (editor.conflict) return stack(title('Post draft'), writingConflict(a, editor))
   const data = editor.value
-  const image = div('stack'),
+  const image = div('stack postImage'),
     alt = input('alt', 'Describe the image for someone who can’t see it', {
       maxlength: 200,
       value: data.alt,
@@ -868,70 +908,68 @@ export function compose(a, m) {
     image.replaceChildren(
       editor.image
         ? h('img', { src: editor.image, alt: 'New photo', class: 'preview' })
-        : warn('Photos stay out of drafts. Add the photo again or remove it before posting.'),
+        : warn('Photos stay out of drafts. Choose Photo to add it again or remove it below.'),
       label('Image description', alt),
-      editor.image &&
-        fine('Photos stay out of drafts. Posting removes the file’s camera and location details.'),
-      btn('Remove photo', remove, 'text'),
     )
+    if (editor.image)
+      image.append(
+        fine('Photos stay out of drafts. Posting removes the file’s camera and location details.'),
+      )
+    image.append(btn('Remove photo', remove, 'text'))
   }
   renderPhoto()
-  const picker = fileButton('Add a photo', 'image/jpeg,image/png,image/webp', async (file) => {
-    editor.preparing = true
-    try {
-      const result = await photo(file)
-      if (a.modal !== m || m.editors.get(m.key) !== editor || editor.publishing) return
-      editor.image = result
-      editor.change({ photo: true })
-      renderPhoto()
-    } finally {
-      editor.preparing = false
-    }
-  })
+  const picker = fileButton(
+    'Photo',
+    'image/jpeg,image/png,image/webp',
+    async (file) => {
+      editor.preparing = true
+      try {
+        const result = await photo(file)
+        if (a.modal !== m || m.editors.get(m.key) !== editor || editor.publishing) return
+        editor.image = result
+        editor.change({ photo: true })
+        renderPhoto()
+      } finally {
+        editor.preparing = false
+      }
+    },
+    'Image',
+  )
+  picker.className = 'file text'
+  picker.querySelector('input').setAttribute('aria-label', 'Add a photo')
   const text = area('text', 'What would you like to share?', {
     'aria-label': 'Post text',
-    rows: 6,
+    rows: 5,
     maxlength: 4000,
     required: true,
     autofocus: !m.place,
     value: data.text,
     oninput: (e) => editor.change({ text: e.target.value }),
   })
-  const topic = input('topic', 'e.g. Outdoors', {
-    maxlength: 40,
-    value: data.topic,
-    oninput: (e) => editor.change({ topic: e.target.value }),
-  })
-  const place = input('place', 'e.g. Redwood trail', {
-    maxlength: 80,
-    autofocus: m.place,
-    value: data.place,
-    oninput: (e) => editor.change({ place: e.target.value }),
-  })
+  const topic = postTag(editor, 'topic', 'Topic', 'Hash', 'e.g. Outdoors', 40)
+  const place = postTag(editor, 'place', 'Place', 'MapPin', 'e.g. Redwood trail', 80, m.place)
+  m.place = false
+  const local = a.s.browser && !a.s.prefs.live
+  const invitation =
+    a.s.canJoinInvitation &&
+    btn(
+      'use a group invitation',
+      async () => {
+        if (editor.publishing || editor.preparing) return
+        await editor.flush()
+        if (a.modal === m && !editor.stale()) a.show('openInvitation')
+      },
+      'postInvitation',
+    )
   if (m.photo) {
     m.photo = false
     queueMicrotask(() => {
       if (picker.isConnected) picker.querySelector('input').click()
     })
   }
-  return stack(
+  return div(
+    'stack postEditor',
     title(m.resuming ? 'Continue post' : 'New post'),
-    a.s.canJoinInvitation &&
-      div(
-        'joinFirst',
-        fine(
-          'Joining a group? Use your invitation before you publish. Joining later shares earlier posts too.',
-        ),
-        btn(
-          'I have a group invitation',
-          async () => {
-            if (editor.publishing || editor.preparing) return
-            await editor.flush()
-            if (a.modal === m && !editor.stale()) a.show('openInvitation')
-          },
-          'text',
-        ),
-      ),
     !m.resuming && writingButton(a, m.key),
     form(
       async (d, form) => {
@@ -949,8 +987,8 @@ export function compose(a, m) {
           {
             type: 'post',
             text: t,
-            topic: d.get('topic').trim().replace(/^#/, ''),
-            place: d.get('place').trim(),
+            topic: d.get('topic')?.trim().replace(/^#/, '') ?? '',
+            place: d.get('place')?.trim() ?? '',
             ...(editor.image ? { image: editor.image, alt: alt.value.trim() } : {}),
           },
           form,
@@ -970,15 +1008,19 @@ export function compose(a, m) {
         )
       },
       text,
+      div('postTools', picker, topic.add, place.add),
+      topic.line,
+      place.line,
       image,
-      label('Topic (optional)', topic),
-      label('Place (optional)', place),
-      picker,
       writingControls(a, m, editor),
       fine(
-        a.s.browser && !a.s.prefs.live
-          ? 'This post stays here until you share updates. Anyone with a copy can pass it on.'
-          : 'Anyone with a copy can pass this post on.',
+        local && [
+          'This stays here until you share updates',
+          invitation && [' or ', invitation],
+          '. ',
+        ],
+        'Anyone with a copy can pass this post on.',
+        !local && invitation && [' If you ', invitation, ', the group gets a copy too.'],
       ),
       submit('Post publicly', 'Send'),
     ),

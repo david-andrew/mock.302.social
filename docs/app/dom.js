@@ -217,7 +217,7 @@ export function download(name, data, type = 'application/json') {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
-export function fileButton(text, accept, open) {
+export function fileButton(text, accept, open, symbol = 'FileUp') {
   const field = input('file', '', {
     type: 'file',
     accept,
@@ -228,7 +228,7 @@ export function fileButton(text, accept, open) {
       if (file) void act(e.target, () => open(file))
     },
   })
-  return h('label', { class: 'file secondary' }, icon('FileUp'), text, field)
+  return h('label', { class: 'file secondary' }, icon(symbol), text, field)
 }
 export async function copyText(text) {
   try {
