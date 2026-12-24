@@ -2023,7 +2023,7 @@ button:disabled {
 .firstLinks button { min-height: 44px; }
 .joinFirst { display: grid; justify-items: start; }
 .joinFirst button { min-height: 40px; }
-.meetOffline[open] summary, .directOptions[open] summary { margin-bottom: 12px; }
+.meetOffline[open] summary, .directOptions[open] summary, .cardExtras[open] summary { margin-bottom: 12px; }
 .feed > .empty, .peopleList > .empty, .reader main > .post, .feed > .post {
   padding: 12px 0;
   border-radius: 0;
@@ -3718,6 +3718,15 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   border-radius: 3px;
 }
 .bondRow b { color: var(--link); font-weight: 600; }
+.petCover { width: 48px; height: 48px; flex: none; object-fit: cover; border-radius: 6px; }
+.petCover + div { flex: 1; }
+.petAlbum { display: grid; gap: 8px; }
+.petAlbum .row { justify-content: space-between; }
+.petGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.petPicture { padding: 0; border: 0; border-radius: 6px; overflow: hidden; aspect-ratio: 1; width: 100%; }
+.petPicture img { width: 100%; height: 100%; object-fit: cover; }
+.petPicture:hover img { opacity: .85; }
+.petPreview { object-fit: contain; max-height: min(32dvh, 320px); width: 100%; border-radius: 6px; }
 .bondRow svg { color: var(--muted); flex: 0 0 auto; }
 .bondRow + .bondRow, .cardPeople > div + div { border-top: 1px solid var(--line); }
 .bondRow small, .bondPreview small { display: block; margin: 1px 0; font-weight: 400; }

@@ -23,8 +23,6 @@ import {
 
 const unavailable = () =>
   note('This invitation is no longer available. Check the profile for changes.')
-const networkCopy =
-  'Anyone with a copy of the network can read this. Removing it later can’t erase old copies.'
 const roleField = (name, value = '') =>
   input(name, 'Your own wording is fine', { maxlength: 40, required: true, value })
 const name = (s, id) => s.person(id)?.name ?? 'Unknown profile'
@@ -38,12 +36,14 @@ export function bondCreate(a, m, signal) {
   const { s } = a
   const pet = m.type === 'pet'
   const action = pet ? 'Add a pet' : 'Start a community'
+  const defaultRole = pet ? 'Caregiver' : 'Member'
+  const summary = h('summary', null, 'Description and role · ' + defaultRole)
   return stack(
     title(action),
     p(
       pet
-        ? 'Add your pet once. Then invite the other people who care for them to show the same pet on their profiles.'
-        : 'Start with a name. Invite people to list this community on their profiles. You can message the people who join.',
+        ? 'You can add photos and invite other caregivers next.'
+        : 'Invite people to list this community on their profiles and chat together.',
     ),
     form(
       async (d) => {
@@ -53,7 +53,7 @@ export function bondCreate(a, m, signal) {
           kind: m.type,
           name: read('cardName'),
           about: read('about'),
-          role: read('role'),
+          role: read('role') || defaultRole,
         }
         const record = await s.send(() => {
           signal.throwIfAborted()
@@ -68,22 +68,30 @@ export function bondCreate(a, m, signal) {
           maxlength: 64,
         }),
       ),
-      label(
-        'Description (optional)',
-        input('about', pet ? 'For example, a tortoiseshell cat' : 'What brings you together?', {
-          maxlength: 240,
-        }),
+      h(
+        'details',
+        { class: 'localSetup cardExtras' },
+        summary,
+        stack(
+          label(
+            'Description (optional)',
+            input('about', pet ? 'For example, a tortoiseshell cat' : 'What brings you together?', {
+              maxlength: 240,
+            }),
+          ),
+          label(
+            'Your role',
+            input('role', defaultRole, {
+              value: defaultRole,
+              maxlength: 40,
+              oninput: (e) =>
+                (summary.textContent =
+                  'Description and role · ' + (e.target.value.trim() || defaultRole)),
+            }),
+          ),
+        ),
       ),
-      label('Your role', roleField('role', pet ? 'Caregiver' : 'Member')),
-      fine(
-        pet
-          ? 'Pets don’t have accounts or receive messages.'
-          : 'Everyone speaks for themselves. A community has no login or inbox.',
-      ),
-      warn(networkCopy),
-      fine(
-        'Check the name and description. Changing them later means starting again with fresh invitations.',
-      ),
+      fine('These details are public. Changes require starting over. People can keep copies.'),
       submit(pet ? 'Add to my profile' : 'Create community', 'Plus', 'primary', 'Adding…'),
     ),
   )

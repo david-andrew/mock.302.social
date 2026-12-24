@@ -33,6 +33,7 @@ import {
   profileNotice,
   bondDesk,
   bondCard,
+  petPhoto,
   bondDetail,
   bondGroups,
   bondRecipients,
@@ -132,6 +133,7 @@ const root = document.getElementById('app')
 const modalViews = {
   bondDesk,
   bondCard,
+  petPhoto,
   bondDetail,
   bondRecipients,
   bondGroups,
@@ -343,6 +345,7 @@ class App {
           'profile',
           'bondDesk',
           'bondCard',
+          'petPhoto',
           'bondDetail',
           'bondGroups',
           'bondRecipients',
@@ -540,7 +543,7 @@ class App {
     const body = modalViews[m.kind](this, m, signal)
     if (
       this.s.restricted &&
-      ['chat', 'attachment', 'invitePerson', 'write', 'newGroup'].includes(m.kind)
+      ['chat', 'attachment', 'invitePerson', 'write', 'petPhoto', 'newGroup'].includes(m.kind)
     )
       body.querySelector('h2')?.after(serviceNotice(this, true))
     this.dialog.replaceChildren(div('dialogBody', tools, body))

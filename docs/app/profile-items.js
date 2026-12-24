@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { bondBook, archiveCard, endBond, openBond } from '../protocol/bonds.js'
+import { archiveCard, endBond, openBond } from '../protocol/bonds.js'
+import { profileBook } from './pet-photos.js'
+import { album, cover, photoPanel } from './pet-album.js'
 import { conversationId, roster, maxMembers } from '../protocol/mail.js'
 import {
   h,
@@ -30,7 +32,7 @@ export function profiles(a) {
   const { net, user } = a.s
   const cached = books.get(net)
   if (cached?.tip === net.tip && cached.user === user) return cached.promise
-  const promise = bondBook(net, user)
+  const promise = profileBook(net, user)
   books.set(net, { tip: net.tip, user, promise })
   return promise
 }
@@ -103,10 +105,19 @@ const go = (text, description, action, attrs = {}) =>
     'aria-label': 'Open ' + text + ' · ' + description,
     ...attrs,
   })
-const cardRow = (a, c, id) =>
-  go(c.name, c.people.get(id).role, () => a.show('bondCard', { id: c.id, name: c.name }), {
-    'data-card': c.id,
-  })
+const cardRow = (a, c, id) => {
+  const row = go(
+    c.name,
+    c.people.get(id).role,
+    () => a.show('bondCard', { id: c.id, name: c.name }),
+    {
+      'data-card': c.id,
+    },
+  )
+  const thumbnail = c.kind === 'pet' && cover(a, c)
+  if (thumbnail) row.prepend(thumbnail)
+  return row
+}
 const message = 'Relationships and shared cards don’t change who can message you.'
 const openDesk = (a) => a.show('bondDesk')
 function rows(a, book, id, full) {
@@ -366,6 +377,14 @@ export function bondDetail(a, m, signal) {
   )
 }
 
+export function petPhoto(a, m, signal) {
+  m.keep = () => m.busy === true
+  return stack(
+    title(m.entry ? m.name : 'Add a photo of ' + m.name),
+    withProfiles(a, signal, (book) => photoPanel(a, m, signal, book.cards.get(m.id))),
+  )
+}
+
 export function bondCard(a, m, signal) {
   return stack(
     title(m.name || 'Shared card'),
@@ -381,6 +400,7 @@ export function bondCard(a, m, signal) {
         !m.name && sub(c.name),
         c.about && p(c.about),
         fine((pet ? 'Pet' : 'Community') + ' · Added by ' + display(a, c.owner)),
+        pet && album(a, m, c),
         m.created && savedHere(a),
         owner &&
           !a.s.frozen &&
