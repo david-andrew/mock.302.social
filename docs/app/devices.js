@@ -7,6 +7,7 @@ import { devicesFor, maxDevices } from '../protocol/devices.js'
 import { lockStatus } from '../protocol/locks.js'
 import { receiveApproval, sendApproval } from '../protocol/device-return.js'
 import { service, stun } from './live.js'
+import { optionalRelay } from './relay-settings.js'
 import { Session } from './session.js'
 import { methodSummary, testUnlock, confirmDevice } from './unlock-settings.js'
 import { accessSummary, quickMethods } from './access-methods.js'
@@ -45,11 +46,12 @@ import {
 
 const until = (request) =>
   fine('Use by ' + new Date(request.until).toLocaleTimeString() + '. Keep both screens open.')
-function showCode(code, what, signal) {
+function showCode(code, what, signal, next) {
   const fileName = '302-' + what.toLowerCase().replaceAll(' ', '-') + '.302device'
   return div(
     'exchange stack',
     updateQr(signal, code, what),
+    next,
     h(
       'details',
       { class: 'localSetup' },
@@ -75,7 +77,7 @@ function showCode(code, what, signal) {
     ),
   )
 }
-function receive(signal, what, apply, { scan = false, limit = maxDeviceFile } = {}) {
+function receive(signal, what, apply, { scan = false, limit = maxDeviceFile, alternative } = {}) {
   let active = false
   const read = async (value) => {
     if (signal.aborted || active) return
@@ -106,6 +108,7 @@ function receive(signal, what, apply, { scan = false, limit = maxDeviceFile } = 
   return div(
     'stack deviceInput',
     scanner,
+    alternative,
     h(
       'details',
       { class: 'localSetup' },
@@ -128,17 +131,48 @@ function receive(signal, what, apply, { scan = false, limit = maxDeviceFile } = 
     ),
   )
 }
-function compareStep(m, signal, print, button) {
-  const ok = check('wordsMatch', 'All eight words or five code groups match on both screens.', {
-    required: true,
-  })
-  const words = comparison(print, (m.words ??= {}), signal, {
-    ready: (ready) => {
-      button.disabled = !ready
-      ok.querySelector('input').checked = false
+// A check applies only to the exact request or approval in front of us.
+// Advancing never grants access. The next screen has its own explicit submit.
+function checkWords(a, m, packet, signal) {
+  let available = false
+  const match = btn(
+    'All eight words match',
+    () => {
+      if (signal.aborted || !visibleCheck()) return
+      m.checked = packet
+      a.renderModal()
+    },
+    'primary pairMatch',
+  )
+  const words = comparison(packet.print, (m.words ??= {}), signal, {
+    ready(ok) {
+      available = ok
+      if (ok) reflect()
+      else match.disabled = true
     },
   })
-  return [words, ok]
+  const alternate = words.querySelector('.wordAlternate')
+  function visibleCheck() {
+    return available && (alternate.open || words.querySelectorAll('.wordList b').length === 8)
+  }
+  function reflect() {
+    match.disabled = !visibleCheck()
+    match.textContent = alternate.open ? 'All five groups match' : 'All eight words match'
+  }
+  alternate.addEventListener('toggle', reflect, { signal })
+  return [words, match]
+}
+
+function checkAgain(a, m) {
+  return btn(
+    'Check words again',
+    () => {
+      delete m.checked
+      a.renderModal()
+    },
+    'text',
+    'ArrowLeft',
+  )
 }
 export async function newDevice(a, m) {
   const signal = a.signal
@@ -148,19 +182,35 @@ export async function newDevice(a, m) {
   a.renderModal()
 }
 
-function wordJump(words, label) {
+// Each device keeps its original request or approval when switching views.
+// Redrawing aborts any scanner, transfer or rotating codes on the old view.
+function pairView(a, m, comparing) {
+  if (comparing) trace('compare')
+  delete m.wifi
+  m.comparing = comparing
+  a.renderModal()
+}
+
+function focusWords(m, signal, print, label) {
+  const words = comparison(print, (m.words ??= {}), signal)
   words.tabIndex = -1
   words.setAttribute('role', 'group')
   words.setAttribute('aria-label', label)
+  words.setAttribute('autofocus', '')
+  return words
+}
+
+function wifiChoice(a, m) {
+  if (!canReturn() && !m.wifi) return null
   return btn(
-    label,
+    m.wifi ? 'Use a code or file instead' : 'Use Wi-Fi instead',
     () => {
-      trace('compare')
-      words.focus({ preventScroll: true })
-      words.scrollIntoView({ block: 'start' })
+      if (!m.wifi && !canReturn()) throw Error('Check your connection and try again.')
+      m.wifi = !m.wifi
+      a.renderModal()
     },
-    'secondary pairJump',
-    'ArrowDown',
+    'text wifiChoice',
+    m.wifi ? 'ArrowLeft' : 'Wifi',
   )
 }
 
@@ -237,10 +287,10 @@ function directReturn(a, m, signal, automatic = false) {
           await traced('sendApproval', () =>
             sendApproval(a.s.net, a.s.me, m.grant, m.invite.code, m.sent.file, options),
           )
-          if (!signal.aborted)
-            pane.replaceChildren(
-              note('Approval received. Compare the new words, then finish on your other screen.'),
-            )
+          if (!signal.aborted && !stop.signal.aborted) {
+            m.received = true
+            pairView(a, m, true)
+          }
         } else {
           const approved = await traced('receiveApproval', () =>
             receiveApproval(m.pending, options),
@@ -272,7 +322,7 @@ function directReturn(a, m, signal, automatic = false) {
         fine(
           sending
             ? 'Choose Receive directly on your new device first.'
-            : 'Prefer one scan? Receive the approval over Wi-Fi.',
+            : 'Choose Send directly on your original device after approving.',
         ),
         fine('Sloppy helps connect your devices and sees their network addresses.'),
         check('stun', 'Let Google help across networks. It sees my network address.'),
@@ -285,24 +335,7 @@ function directReturn(a, m, signal, automatic = false) {
 }
 // Older approvals and profiles without a service keep the manual option.
 function deliveryChoice(service) {
-  if (!service)
-    return h(
-      'details',
-      { class: 'localSetup' },
-      h('summary', null, 'Using a shared relay?'),
-      p(
-        'If you use a shared service, enter the address from your original device. Otherwise leave this blank.',
-      ),
-      label(
-        'Relay address',
-        input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' }),
-      ),
-      check('restricted', 'My relay is invitation-only. Sign in with this linked device.'),
-      check(
-        'publish',
-        'I checked this address in Settings. Anyone with relay access can see profiles, public posts, links and who messaged whom.',
-      ),
-    )
+  if (!service) return optionalRelay({ linked: true })
   return h(
     'fieldset',
     { class: 'deviceDelivery' },
@@ -329,13 +362,14 @@ function deliveryChoice(service) {
     fine('You can change this in Settings → Chats and sharing → Shared relay.'),
   )
 }
-function deliverySettings(data, service) {
+function deliverySettings(data, service, choicePanel) {
   if (service) {
     const choice = data.get('delivery')
     if (choice === 'local') return { address: '', restricted: false }
     if (choice !== 'connect') throw Error('Choose whether to use the service or stay offline.')
     return { address: service.origin, restricted: service.restricted }
   }
+  if (!choicePanel.open) return { address: '', restricted: false }
   const address = data.get('relay').trim()
   if (address && !data.get('publish'))
     throw Error('Confirm the relay address on your original device.')
@@ -351,51 +385,87 @@ export function enrollment(a, m, newPassphrase) {
     signal = a.signal
   const cancel = btn('Start over', () => a.restart(), 'text')
   if (!approved) {
-    const words = comparison(pending.print, (m.words ??= {}), signal)
-    return stack(
-      title('Link this device'),
-      p(
-        'On your original device, choose ',
-        strong('Settings → Devices → Add device'),
-        ' and scan this code.',
+    if (!m.comparing)
+      return div(
+        'stack pairStep',
+        title('Link this device'),
+        p(
+          'On your original device, choose ',
+          strong('Settings → Devices → Add device'),
+          ' and scan this code.',
+        ),
+        showCode(
+          pending.code,
+          'Device request',
+          signal,
+          btn('Compare words', () => pairView(a, m, true), 'primary pairJump', 'ArrowRight'),
+        ),
+        until(pending.request),
+        cancel,
+      )
+    if (m.wifi)
+      return div(
+        'stack pairStep',
+        title('Receive approval'),
+        directReturn(a, m, signal) ?? warn('Check your connection or use the code instead.'),
+        wifiChoice(a, m),
+        until(pending.request),
+        cancel,
+      )
+    return div(
+      'stack pairStep',
+      title('Check both screens'),
+      focusWords(m, signal, pending.print, 'Compare words'),
+      p('If they match, approve on your original device. Then scan its code here.'),
+      receive(
+        signal,
+        'approval',
+        async (raw) => {
+          const approved = await traced('receiveApproval', () => inspectApproval(raw, pending))
+          if (signal.aborted) return
+          m.approved = { ...approved, ...openApprovalData(approved.applicationData) }
+          a.renderModal()
+        },
+        { alternative: wifiChoice(a, m) },
       ),
-      wordJump(words, 'Compare words'),
-      showCode(pending.code, 'Device request', signal),
+      btn('Show my code again', () => pairView(a, m, false), 'text', 'ArrowLeft'),
       until(pending.request),
-      words,
-      p('If the words match, approve this device on the original screen. Then scan its code here.'),
-      receive(signal, 'approval', async (raw) => {
-        const approved = await traced('receiveApproval', () => inspectApproval(raw, pending))
-        if (signal.aborted) return
-        m.approved = { ...approved, ...openApprovalData(approved.applicationData) }
-        a.renderModal()
-      }),
-      directReturn(a, m, signal),
       cancel,
     )
   }
-  const finish = submit('Finish linking', 'Check', 'primary', 'Linking device…')
-  return stack(
-    title('Is this your profile?'),
-    note(approved.net.people.get(approved.me.id).name),
-    p('Compare the new words with your original device. Stop if anything differs.'),
-    until(pending.request),
+  const name = h('bdi', null, approved.net.people.get(approved.me.id).name)
+  if (m.checked !== approved)
+    return div(
+      'stack pairStep',
+      title('Is this your profile?'),
+      p(strong(name), ' · Stop if the name or the new words differ.'),
+      checkWords(a, m, approved, signal),
+      until(pending.request),
+      cancel,
+    )
+  const delivery = deliveryChoice(approved.service)
+  return div(
+    'stack pairStep',
+    title('Finish linking'),
+    p('Set up ', strong(name), ' on this device.'),
     form(
       async (d) => {
-        if (!d.get('wordsMatch')) throw Error('Compare the words first.')
-        const { address, restricted } = deliverySettings(d, approved.service)
+        if (signal.aborted || m.checked !== approved || m.approved !== approved)
+          throw Error('Compare the words first.')
+        const { address, restricted } = deliverySettings(d, approved.service, delivery)
         const session = await traced('install', () =>
           Session.install(approved, d.get('password'), address, signal, restricted),
         )
         if (signal.aborted) return session.close()
         a.open(session)
-        toast('Device linked. You can sync again in Settings → Devices.')
+        toast('Device linked. For sync, see Settings → Devices.')
       },
-      compareStep(m, signal, approved.print, finish),
       devicePassphrase(newPassphrase),
-      deliveryChoice(approved.service),
-      finish,
+      delivery,
+      submit('Finish linking', 'Check', 'primary', 'Linking device…'),
+      checkAgain(a, m),
     ),
+    until(pending.request),
     cancel,
   )
 }
@@ -412,7 +482,7 @@ function oneDevice(a, d) {
   const count = report?.methods.length
   return h(
     'section',
-    { class: 'deviceItem', 'aria-label': name },
+    { class: 'deviceItem', 'aria-label': name, 'data-current': here },
     div(
       'row',
       icon('MonitorSmartphone'),
@@ -422,9 +492,10 @@ function oneDevice(a, d) {
         fine(
           [
             here && 'This device',
-            !!s.prefs.labels.get(slot) && publicDeviceName(s, s.user, slot),
+            !here && !!s.prefs.labels.get(slot) && publicDeviceName(s, s.user, slot),
             original && 'Manages access',
             !original &&
+              !here &&
               (d.state === 'conflict'
                 ? 'Paused'
                 : d.state === 'revoked'
@@ -452,7 +523,7 @@ function oneDevice(a, d) {
       'row wrapRow',
       live &&
         btn(
-          'Sign-in methods',
+          here ? 'Sign-in methods' : 'View sign-in methods',
           () => a.show('deviceAccess', { slot }),
           'secondary compact',
           'KeyRound',
@@ -643,6 +714,9 @@ export function devices(a) {
   const rows = devicesFor(s.net, s.user)
   const present = rows.filter((d) => d.state !== 'revoked')
   const removed = rows.filter((d) => d.state === 'revoked')
+  const original = { grant: s.user, state: 'active' }
+  const available = [original, ...present]
+  const current = available.find((d) => d.grant === s.slot)
   return stack(
     title('Devices'),
     btn('Lost a device?', () => a.show('lostDevice', { id: s.user }), 'text', 'Smartphone'),
@@ -650,7 +724,7 @@ export function devices(a) {
       ? btn('Finish restoring', () => a.show('recovery'), 'secondary', 'History')
       : s.frozen
         ? warn('Access is paused on this device. Check your original device.')
-        : !s.primary && fine('Use your original device to edit your profile or manage access.'),
+        : null,
     !s.frozen &&
       div(
         'row wrapRow',
@@ -667,8 +741,8 @@ export function devices(a) {
       fine('Device sync is on here. Both devices need to be open and unlocked.'),
     div(
       'deviceList',
-      oneDevice(a, { grant: s.user, state: 'active' }),
-      present.map((d) => oneDevice(a, d)),
+      current && oneDevice(a, current),
+      available.filter((d) => d !== current).map((d) => oneDevice(a, d)),
     ),
     present.length > 0 &&
       !s.frozen &&
@@ -745,38 +819,42 @@ export function addDevice(a, m, signal) {
         ),
         remove,
       )
-    const words = comparison(m.sent.print, (m.words ??= {}), signal)
-    const automatic = m.sendOnce && canReturn()
-    delete m.sendOnce
-    const direct = directReturn(a, m, signal, automatic)
-    const code = showCode(m.sent.file, 'Approval', signal)
-    return stack(
-      title('Open this approval'),
-      !automatic && wordJump(words, 'Compare new words'),
-      automatic
-        ? direct
-        : [
-            p(
-              code.querySelector('.qrChoice, canvas')
-                ? 'On your new device, choose Scan approval. Keep the camera pointed here until the new words appear.'
-                : 'This approval is too large to scan. Use a direct transfer or send the file.',
-            ),
-            code,
-            direct,
-          ],
-      automatic && wordJump(words, 'Compare new words'),
-      until(m.invite.request),
-      words,
-      fine(
-        'The new device already has permission. If you don’t finish, remove it here or in Settings → Devices.',
-      ),
-      automatic &&
-        h(
-          'details',
-          { class: 'localSetup' },
-          h('summary', null, 'Scan or send a file instead'),
-          code,
-        ),
+    const unfinished = fine('The new device already has permission. Remove it if you don’t finish.')
+    if (!m.comparing) {
+      const automatic = m.sendOnce && canReturn()
+      delete m.sendOnce
+      if (automatic) m.wifi = true
+      if (m.wifi)
+        return div(
+          'stack pairStep',
+          title('Send approval'),
+          directReturn(a, m, signal, automatic) ??
+            warn('Check your connection or use the code instead.'),
+          wifiChoice(a, m),
+          until(m.invite.request),
+          unfinished,
+          remove,
+        )
+      const code = showCode(m.sent.file, 'Approval', signal)
+      const scan = code.querySelector('.qrChoice, canvas')
+      return div(
+        'stack pairStep',
+        title('Open this approval'),
+        scan && p('On your new device, choose ', strong('Scan approval'), ' and point it here.'),
+        code,
+        wifiChoice(a, m),
+        btn('Compare new words', () => pairView(a, m, true), 'secondary pairJump', 'ArrowRight'),
+        until(m.invite.request),
+        unfinished,
+        remove,
+      )
+    }
+    return div(
+      'stack pairStep',
+      title('Check the new words'),
+      m.received && note('Approval received.'),
+      focusWords(m, signal, m.sent.print, 'Compare new words'),
+      p('If they match, finish linking on the new device.'),
       m.service
         ? note(
             'On your new device, check that the service address is ',
@@ -785,6 +863,9 @@ export function addDevice(a, m, signal) {
           )
         : !s.browser && note('For automatic updates, enter ' + s.base + ' on the new device.'),
       btn('Done', () => a.back(), 'primary', 'Check'),
+      btn('Show approval again', () => pairView(a, m, false), 'text', 'ArrowLeft'),
+      until(m.invite.request),
+      unfinished,
       remove,
     )
   }
@@ -815,16 +896,25 @@ export function addDevice(a, m, signal) {
           fine('Use it before adding a device. It won’t work afterward.'),
         ),
     )
+  const { invite } = m
+  if (m.checked !== invite)
+    return div(
+      'stack pairStep',
+      title('Check both screens'),
+      p('Tap ', strong('Compare words'), ' on your new device. Stop if anything differs.'),
+      checkWords(a, m, invite, signal),
+      until(invite.request),
+    )
   const offer = s.serviceOffer
-  const approve = submit('Approve my device', 'ShieldCheck', 'primary', 'Approving device…')
-  const confirm = confirmDevice(s)
-  return stack(
-    title('Check both screens'),
-    until(m.invite.request),
-    p('Tap Compare words on your new device. It will be able to post and message as you.'),
+  const confirm = confirmDevice(s, 'Your current passphrase')
+  return div(
+    'stack pairStep',
+    title('Approve this device?'),
+    p('It can post and message as you. Only add a device you control.'),
     form(
       async (d) => {
-        if (!d.get('wordsMatch')) throw Error('Compare the words first.')
+        if (signal.aborted || m.checked !== invite || m.invite !== invite)
+          throw Error('Compare the words first.')
         const label = d.get('label').trim()
         if (!label || invalidLabel(label)) throw Error('Choose a short name for this device.')
         try {
@@ -852,7 +942,6 @@ export function addDevice(a, m, signal) {
         else if (!s.closed)
           toast('Device approved. Remove it under Settings → Devices if you didn’t finish.')
       },
-      compareStep(m, signal, m.invite.print, approve),
       label(
         'Private device name',
         input('label', 'For example, my laptop', { maxlength: 48, required: true }),
@@ -863,7 +952,7 @@ export function addDevice(a, m, signal) {
           'autoReturn',
           check('sendOnce', 'Send approval automatically over Wi-Fi'),
           fine(
-            'Choose Receive directly on the new device first. Sloppy sees both network addresses.',
+            'On the new device, choose Use Wi-Fi instead → Receive directly first. Sloppy sees both network addresses.',
           ),
         ),
       offer &&
@@ -878,10 +967,14 @@ export function addDevice(a, m, signal) {
           ),
           { checked: true },
         ),
-      fine('Private settings and drafts go to this device. Adding it is public.'),
+      fine(
+        'This device gets your drafts and settings. Others can see you added it, but its name stays private.',
+      ),
       confirm.fields,
-      approve,
+      submit('Approve my device', 'ShieldCheck', 'primary', 'Approving device…'),
+      checkAgain(a, m),
     ),
+    until(invite.request),
   )
 }
 export function sendDevice(a, m, signal) {

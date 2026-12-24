@@ -651,6 +651,9 @@ class App {
           this.startButton(),
         ),
       )
+    // Before a first friendship, the relevant exchange is with your own
+    // devices. A public history file wouldn't sync private drafts or settings.
+    const ownOnly = s.browser && !s.net.edges.get(s.user)?.size && hasOtherDevice(s)
     if (s.prefs.live && !s.demo)
       notices.push(
         btn(
@@ -671,15 +674,20 @@ class App {
             'RefreshCw',
             { 'aria-label': 'Sync my devices' },
           ),
-          s.browser && btn('Exchange updates ↗', () => this.show('transfer'), 'text'),
+          s.browser && !ownOnly && btn('Exchange updates ↗', () => this.show('transfer'), 'text'),
         ),
       )
     else if (s.browser && !s.frozen && !(s.canJoinInvitation && s.net.events.size === 1))
       notices.push(
         btn(
-          [h('span', null, 'Saved in this browser'), 'Exchange updates ↗'],
-          () => this.show('transfer'),
+          [
+            h('span', null, 'Saved in this browser'),
+            ownOnly ? 'Sync my devices ↗' : 'Exchange updates ↗',
+          ],
+          () => this.show(ownOnly ? 'deviceSync' : 'transfer'),
           'syncLink',
+          null,
+          ownOnly ? { 'aria-label': 'Sync my devices' } : {},
         ),
       )
     if (s.offline)

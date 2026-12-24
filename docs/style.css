@@ -2850,6 +2850,29 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
 .exchange .localSetup .transferActions, .exchange textarea { margin-top: 12px; }
 .deviceInput .localSetup[open] summary { margin-bottom: 10px; }
 .pairJump { flex-direction: row-reverse; }
+.pairStep, .pairStep > form { gap: 12px; }
+.pairStep .comparison { gap: 7px; }
+.pairStep .compareHead { gap: 4px; }
+.pairStep .compareHead b { font-size: 15px; }
+.pairStep .compareHead select { max-width: 100%; }
+.pairStep .deviceInput { gap: 9px; }
+.pairStep .deviceInput .wifiChoice { align-self: center; }
+/* Give the check and the next action room on a narrow phone. Keep the
+   numbered order down each column. At high zoom use the usual single list. */
+@container (min-width: 15rem) and (max-width: 265px) {
+  .pairStep .wordList ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, auto);
+    grid-auto-flow: column;
+    gap: 5px;
+  }
+  .pairStep .wordList button {
+    grid-template-columns: 17px minmax(0, 1fr);
+    gap: 4px;
+    padding: 5px;
+  }
+  .pairStep .wordList button b { font-size: 15px; }
+}
 .comparison[tabindex] { scroll-margin-top: 14px; }
 .comparison[tabindex]:focus {
   outline: 2px solid var(--green);

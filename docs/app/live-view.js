@@ -162,14 +162,18 @@ export function deviceSync(a, m, signal) {
     })
   const about = stack(
     p(
-      'Sync drafts, saved posts, preferences and sign-in method names. Passphrases and unlock keys stay put.',
+      s.browser
+        ? 'Sync posts, new messages, drafts, saved posts, settings and sign-in method names.'
+        : 'Sync drafts, saved posts, settings and sign-in method names.',
     ),
     fine(
       s.browser
-        ? 'Public posts and encrypted messages come too. Use Send update for older conversations.'
+        ? 'For older messages, use Send update.'
         : 'Use the same service on both devices for posts and messages.',
     ),
-    fine('Sloppy sees your network address and when you connect. Updates are encrypted.'),
+    fine(
+      'Passphrases and unlock keys stay here. Updates are encrypted. Sloppy sees your IP address and connection time.',
+    ),
   )
   const fallback = h(
     'details',
@@ -203,7 +207,7 @@ export function deviceSync(a, m, signal) {
   return stack(
     title('Sync my devices'),
     active && panel,
-    active ? nextStep : p('Enable sync on both devices and keep 302 open and unlocked.'),
+    active ? nextStep : p('Turn on sync on both devices. Keep 302 open and unlocked.'),
     !s.prefs.live && fine('Only your own devices connect.'),
     active
       ? h('details', { class: 'localSetup' }, h('summary', null, 'What gets shared?'), about)

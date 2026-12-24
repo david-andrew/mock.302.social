@@ -2,6 +2,7 @@
 import { openDiagnostics } from './troubleshoot.js'
 import { traced } from './diagnostics.js'
 import { inviteButton } from './service-invite.js'
+import { optionalRelay } from './relay-settings.js'
 import { quickMethods, unlockLabel } from './access-methods.js'
 import { lockExplanation } from './remote-lock.js'
 import { duration } from './session-lock.js'
@@ -299,6 +300,13 @@ export function start(a, m) {
     autofocus: true,
   })
   const problem = h('div', { class: 'warning', role: 'alert', hidden: true })
+  const advanced =
+    !m.invited &&
+    optionalRelay({
+      onClose: () => {
+        problem.hidden = true
+      },
+    })
   const signup = form(
     async (d) => {
       problem.hidden = true
@@ -307,7 +315,7 @@ export function start(a, m) {
         const displayName = d.get('name').trim()
         if (!displayName) throw Error('Enter a name your friends will recognize.')
         if (!d.get('consent')) throw Error('Confirm this is your personal profile.')
-        const relay = m.invited ? '' : d.get('relay').trim()
+        const relay = advanced?.open ? d.get('relay').trim() : ''
         if (relay && !d.get('publish')) throw Error('Review the sharing terms for this relay.')
         session = await Session.create(displayName, d.get('password'), relay)
       } catch (e) {
@@ -325,24 +333,7 @@ export function start(a, m) {
     check('consent', 'This profile is mine. Others can copy my profile, links and public posts.', {
       required: true,
     }),
-    !m.invited &&
-      h(
-        'details',
-        { class: 'localSetup signupSetup' },
-        h('summary', null, 'Using a public relay?'),
-        p(
-          'Leave this blank unless your group uses a public relay. Linking up, direct connections and device sync work without a relay address.',
-        ),
-        p('Have a group invitation? Open it before linking a person or adding a device.'),
-        label(
-          'Public relay address',
-          input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' }),
-        ),
-        check(
-          'publish',
-          'I understand anyone can download my profile, posts, links, reports and blocks from this relay and see who messaged whom.',
-        ),
-      ),
+    advanced,
     problem,
     submit('Create profile', 'ArrowRight', 'primary', 'Creating profile…'),
   )

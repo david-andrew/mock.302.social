@@ -80,6 +80,7 @@
           <a href="#lock-help">Choose who can lock a lost device</a>
           <a href="#storage">Check storage</a>
           <a href="#recovery">Lost device or forgotten passphrase</a>
+          <a href="#troubleshooting">Get help with a problem</a>
           <a href="#app-updates">Update the app</a>
           <a href="#offline">Get ready to go offline</a>
         </div>
@@ -362,17 +363,18 @@
       <h3 id="devices">One profile on two devices</h3>
       <ol>
         <li>On the new device, choose <b>I have a profile → Link this device</b>. Keep the screen open.</li>
-        <li>On the original device, open <b>Settings → Devices → Add device</b>. Scan the code on your new screen, then tap <b>Compare words</b> there. Check all eight words in order. Approve only if you own that device and everything matches.</li>
+        <li>On the original device, open <b>Settings → Devices → Add device</b>. Scan the code on your new screen, then tap <b>Compare words</b> there. Read the eight words in order. You can tap them to keep your place.</li>
+        <li>On the original, choose <b>All eight words match</b> only if they do. Name your new device and choose <b>Approve my device</b>. Only approve a device you control.</li>
         <li>On the new device, choose <b>Scan approval</b>. Point it at the original. If the original offers several codes, choose to show them and keep the camera still as they change.</li>
-        <li>Choose <b>Compare new words</b> on the original. Stop if the name or words differ. Use your saved 302 passphrase on the new device or choose a different one. Each browser sets its own copy and can’t check or change what you use elsewhere.</li>
+        <li>Choose <b>Compare new words</b> on the original. Stop if the profile name or new words differ. On the new device, confirm the match and enter your saved 302 passphrase or choose a different one. Each browser sets its own copy.</li>
         <li>If a service address appears, check it on both screens. Choose whether to get messages through that service or keep the new device offline. Choose <b>Finish linking</b>. You don’t need another invitation.</li>
       </ol>
-      <p><b>Prefer a single scan?</b> On the same Wi-Fi, choose <b>Receive directly</b> on the new device. On the original, check <b>Send approval automatically over Wi-Fi</b> before you approve, or choose <b>Send directly</b> afterward. Check both sets of words as usual.</p>
+      <p><b>Prefer a single scan?</b> After checking the first words, choose <b>Use Wi-Fi instead → Receive directly</b> on the new device. On the original, check <b>Send approval automatically over Wi-Fi</b> before you approve, or choose <b>Use Wi-Fi instead → Send directly</b> afterward. When the transfer finishes, check the new words on both screens.</p>
       <p><b>Without a camera</b>, choose <b>Copy text or send a file</b> on one screen. Open the file or paste the text on the other. You can do this in either direction.</p>
       <p>If you don’t finish, choose <b>Remove unfinished device</b> on the original. Cancelling the transfer alone leaves permission in place.</p>
       <details>
         <summary>I don’t see the service address</summary>
-        <p>Open <b>Using a shared relay?</b> and enter the address from Settings on your original device. If you joined by invitation, select <b>My relay is invitation-only</b>. If both devices only exchange files or use direct connections, leave this blank.</p>
+        <p>On the new device, open <b>Advanced setup</b> and enter the address from Settings on your original device. If you joined by invitation, select <b>My relay is invitation-only</b>. If both devices only exchange files or use direct connections, leave this blank.</p>
         <p>For an older version that can’t read this approval, update both devices. You can also remove the unfinished device, start over and leave the service address unchecked on the original.</p>
       </details>
       <p>Only add a device you control. It can write and send messages as you. To meet a friend, use <b>Link up</b>. Keep your original device for profile changes, blocks, removing links and managing devices.</p>
@@ -398,9 +400,9 @@
         <p id="unlockResult" role="status">See what this browser supports. No profile needed. This check stays here and won’t create a login.</p>
       </div>
       <p><a href="#automatic-lock">Choose when to lock</a> separately on each phone or computer. A screen lock can save you typing your passphrase even if you prefer to unlock every time.</p>
-      <p>Open <b>Settings → Devices → Sign-in methods</b> under a device to see how you can get in. Choose <b>Try it now</b> to test a saved method without signing out. You can change the lock time, add another way to unlock or remove one. This leaves the saved login in your password manager or on the key. You can delete it there too.</p>
+      <p>Open <b>Settings → Devices</b>. This device comes first. Choose <b>Sign-in methods</b> to see how you can get in. Choose <b>Try it now</b> to test a saved method without signing out. You can change the lock time, add another way to unlock or remove one. This leaves the saved login in your password manager or on the key. You can delete it there too.</p>
       <p>Each browser has its own copy. Give it a name you’ll recognize under <b>Rename device</b>. Your devices can share that name in a private update. Other people see <b>Original device</b> or a number such as <b>Linked device 2</b>. The number stays the same even if you remove another device.</p>
-      <p>When you look at another device, you see the last list it sent in a private update. Send a fresh update to check for changes. To stop a linked device from getting new messages, <a href="#recovery">remove that device</a> on the original.</p>
+      <p>On another device’s row, <b>View sign-in methods</b> shows the last list it sent in a private update. Send a fresh update to check for changes. To stop a linked device from getting new messages, <a href="#recovery">remove that device</a> on the original.</p>
       <details>
         <summary>What can my device check?</summary>
         <p>Your browser checks your screen lock or security key. Your face, fingerprint and PIN stay with the device. Some providers can copy the login across devices. For one that stays on a single device or key, choose <b>Only accept a login that can’t sync</b> during setup.</p>
@@ -419,9 +421,9 @@
       <p>On the device you want to protect, choose <b>Settings → Devices → Sign-in methods → Who can lock this device?</b> Pick someone you’ve linked with in person, then review and confirm. Anyone with a copy of the network can see who you chose and which device they can lock. They can use this permission once, even if you didn’t ask. You can withdraw it here. Ending the direct link also ends it.</p>
       <p>Choose <b>Keep instructions for later</b> and save the note somewhere else. It lists your helpers and the device name they see. Update it when you change helpers. You still need a separate backup.</p>
       <p><b>If you lose it,</b> call the person you chose or speak to them in person. They can open your profile and choose <b>Help lock a device</b>. They should check with you another way and confirm the device number before acting. They confirm with their own screen lock, security key or passphrase. Never give them yours. On a second device, <b>Settings → Devices → Lost a device?</b> shows who to ask and which name they see.</p>
-      <p><b>Still have your original?</b> From a linked device’s <b>Sign-in methods</b> you can request a lock yourself. To turn off just one method, choose <b>Remove this method</b> under its name. This leaves any others working. <b>Remove device</b> is stronger. It also tells your contacts to stop sending new messages to that device.</p>
+      <p><b>Still have your original?</b> Choose <b>View sign-in methods</b> under a linked device to request a lock. To turn off just one method, choose <b>Remove this method</b> under its name. This leaves any others working. <b>Remove device</b> is stronger. It also tells your contacts to stop sending new messages to that device.</p>
       <p>The request is public. Your private device and login names stay private. When a device receives a lock request, 302 locks its tabs and turns off both quick unlock and staying signed in. You can open the saved copy again with its passphrase. Your helper can’t sign in for you. A lock can’t erase old data or stop someone who copied your keys.</p>
-      <p><b>Delivery matters.</b> Without a service, share an update. A lost device may never receive it. <b>Sign-in methods</b> shows if a private update from that device included the request. Even then, you can’t know for sure that it locked.</p>
+      <p><b>Delivery matters.</b> Without a service, share an update. A lost device may never receive it. <b>View sign-in methods</b> shows if a private update from that device included the request. Even then, you can’t know for sure that it locked.</p>
       <p>With a service, quick unlock checks for changes first. If that check fails, use your passphrase to open the saved copy. If the service stops accepting a linked device, 302 locks the open session. Check its status on the original device.</p>
       <h3 id="storage">How much can I keep?</h3>
       <p>An invitation-only service can show the space left for <b>everyone using that service</b> in Settings → Privacy and storage → Storage and backups. The counts come from the last update. At 80% the app asks you to contact the organizer. Leaving the service has no effect on existing records.</p>

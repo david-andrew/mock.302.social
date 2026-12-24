@@ -111,9 +111,7 @@ export function comparison(
     h('code', { class: 'selectable', dir: 'ltr' }),
   )
   const reminder = fine(
-    personal
-      ? 'Read these to find this profile.'
-      : 'Use the same language. Tap each word as you go.',
+    personal ? 'Read these to find this profile.' : 'Read 1 to 8 in the same language.',
   )
   const panel = div(
     'comparison',

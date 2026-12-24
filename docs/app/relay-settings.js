@@ -23,6 +23,39 @@ import {
   toast,
 } from './dom.js'
 
+// A collapsed optional setup must never cause a new profile or linked device
+// to publish. The submit handlers check .open as well as the consent field.
+export function optionalRelay({ linked = false, onClose } = {}) {
+  const url = input('relay', 'https://relay.example.org', { type: 'url', autocomplete: 'off' })
+  return h(
+    'details',
+    {
+      class: 'localSetup signupSetup',
+      ontoggle: ({ currentTarget }) => {
+        if (currentTarget.open) return
+        url.value = ''
+        for (const box of currentTarget.querySelectorAll('[type=checkbox]')) box.checked = false
+        onClose?.()
+      },
+    },
+    h('summary', null, 'Advanced setup'),
+    p(
+      linked
+        ? 'Leave this blank unless your original device uses a shared relay. Check its address in Settings.'
+        : 'Leave this blank unless someone gave you a public relay address.',
+    ),
+    !linked && p('Have a group invitation? Open it before linking a person or adding a device.'),
+    label(linked ? 'Relay address' : 'Public relay address', url),
+    linked && check('restricted', 'My relay is invitation-only. Sign in with this linked device.'),
+    check(
+      'publish',
+      linked
+        ? 'I checked this address in Settings. Anyone with relay access can see profiles, public posts, links, reports, blocks and who messaged whom.'
+        : 'I understand anyone can download my profile, posts, links, reports and blocks from this relay and see who messaged whom.',
+    ),
+  )
+}
+
 const guide = () => link('guide.html#relays', 'How shared relays work')
 const count = (n) => n.toLocaleString() + (n === 1 ? ' signed change' : ' signed changes')
 const address = (value) => h('bdi', { dir: 'ltr', class: 'selectable' }, value)
