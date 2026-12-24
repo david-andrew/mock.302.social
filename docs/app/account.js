@@ -231,6 +231,7 @@ export function gate(v, open, restore = false, notice) {
           () => unlock(undefined, item.credential),
           i ? 'secondary' : 'primary',
           'Fingerprint',
+          { 'data-progress': 'Unlocking…' },
         ),
       ),
     !restore &&

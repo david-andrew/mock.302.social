@@ -50,7 +50,7 @@ button {
     background 0.15s,
     box-shadow 0.15s;
 }
-button:hover,
+button:where(:enabled):hover,
 a:hover {
   color: var(--rust);
 }
@@ -1648,7 +1648,22 @@ main:focus {
   cursor: progress;
 }
 button[data-progress][aria-busy='true'] {
+  cursor: progress;
   opacity: 1;
+}
+@keyframes unlockSpin {
+  to { transform: rotate(1turn); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gate button[data-progress][aria-busy='true']::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: unlockSpin 0.8s linear infinite;
+  }
 }
 .foot a {
   display: flex;

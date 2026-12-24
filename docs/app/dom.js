@@ -79,8 +79,11 @@ export function toast(message, problem = false) {
 export async function act(control, action) {
   if (!control || control.disabled || control.getAttribute('aria-busy') === 'true') return
   const disabled = control.disabled
+  const pending = control.dataset.progress
+  const content = pending && [...control.childNodes]
   try {
     control.setAttribute('aria-busy', 'true')
+    if (pending) control.textContent = pending
     const result = action()
     if (result?.then) {
       control.disabled = true
@@ -90,6 +93,7 @@ export async function act(control, action) {
     traceFailure('action', error)
     toast(errorText(error), true)
   } finally {
+    if (pending) control.replaceChildren(...content)
     control.removeAttribute('aria-busy')
     if (disabled !== undefined) control.disabled = disabled
   }
@@ -121,21 +125,15 @@ export const check = (name, text, attrs = {}) =>
 async function runForm(f, button, action) {
   if (f.getAttribute('aria-busy')) return
   const data = new FormData(f)
-  const pending = button.dataset.progress
-  const content = pending && [...button.childNodes]
-  const fields = pending ? [...f.elements].filter((el) => el !== button && !el.disabled) : []
+  const fields = button.dataset.progress
+    ? [...f.elements].filter((el) => el !== button && !el.disabled)
+    : []
   f.setAttribute('aria-busy', 'true')
   try {
-    if (pending) {
-      for (const el of fields) el.disabled = true
-      button.textContent = pending
-    }
+    for (const el of fields) el.disabled = true
     await act(button, () => action(data, f))
   } finally {
-    if (pending) {
-      button.replaceChildren(...content)
-      for (const el of fields) el.disabled = false
-    }
+    for (const el of fields) el.disabled = false
     f.removeAttribute('aria-busy')
   }
 }
