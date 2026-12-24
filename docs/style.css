@@ -14,6 +14,7 @@
   --book: Georgia, 'Times New Roman', serif;
   --link: #154ca0;
   --title: 'Space Grotesk Variable', sans-serif;
+  --bottom-inset: env(safe-area-inset-bottom, 0px);
   font-synthesis: none;
 }
 * {
@@ -1142,8 +1143,15 @@ dialog .toast {
     margin: auto;
   }
 }
+/* A Firefox tab on Android can report the system bar even though the
+   page already ends above it. Installed and fullscreen apps can overlap it. */
+@supports (-moz-appearance: none) {
+  @media (max-width: 720px) and (display-mode: browser) and (any-pointer: coarse) {
+    html:has(.wrap.layout) { --bottom-inset: 0px; }
+  }
+}
 @media (max-width: 720px) {
-  html:has(.wrap.layout) { scroll-padding-block: 72px calc(82px + env(safe-area-inset-bottom)); }
+  html:has(.wrap.layout) { scroll-padding-block: 72px calc(82px + var(--bottom-inset)); }
   .wrap {
     width: 100%;
     display: flex;
@@ -1186,7 +1194,7 @@ dialog .toast {
     max-height: 32px;
   }
   .layout {
-    padding: 0 0 calc(110px + env(safe-area-inset-bottom));
+    padding: 0 0 calc(110px + var(--bottom-inset));
   }
   .left {
     position: fixed;
@@ -1200,7 +1208,7 @@ dialog .toast {
   }
   nav {
     display: flex;
-    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+    padding: 8px 6px calc(8px + var(--bottom-inset));
     gap: 0;
   }
   nav button {
@@ -1227,7 +1235,7 @@ dialog .toast {
     display: block;
   }
   .toast {
-    bottom: calc(90px + env(safe-area-inset-bottom));
+    bottom: calc(90px + var(--bottom-inset));
   }
   h1 {
     font-size: 27px;
@@ -3199,7 +3207,7 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
     height: 100%;
     display: flex;
     flex-direction: column;
-    padding: max(19px, env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));
+    padding: max(19px, env(safe-area-inset-top)) 16px max(14px, var(--bottom-inset));
   }
   .dialogBody:has(.chatPane) .dialogTools { margin-right: -4px; flex-shrink: 0; }
   .chatPane { flex: 1; min-height: 0; max-height: none; gap: 6px; }
