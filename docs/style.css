@@ -3586,6 +3586,31 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   min-height: 44px;
 }
 .manual:not(.hosting) summary:hover { color: var(--link); }
+.manual .guideFind input {
+  width: 100%;
+  max-width: 100%;
+  font: 1rem var(--ui);
+  padding: 11px 13px;
+  border: 1px solid #929e96;
+  border-radius: 5px;
+  background: white;
+}
+.manual .guideFind small:not(:empty) {
+  display: block;
+  margin-top: .6rem;
+  font: .95rem/1.4 var(--ui);
+}
+.manual :is(.guideStart, .guideFind nav) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 0 1.5rem;
+  margin: .5em 0 1em;
+  font: 1rem/1.35 var(--ui);
+}
+.manual main .guideCaution { font-size: 1.05rem; }
+.manual :is(.guideIndex, .guideBook) { border-top: 1px solid var(--line); }
+.manual .guideBook[open] > summary { color: var(--muted); }
+.manual .guideBook :target { scroll-margin-top: 86px; }
 .manual #contents {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
@@ -3617,7 +3642,9 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 }
 @media print {
   .manual { --measure: 100%; }
-  .manual .guideIndex, .manual #unlockCheck, .manual footer { display: none; }
+  .manual :is(.guideIndex, .guideFind, .guideStart, .guideCaution, #unlockCheck, footer),
+  .manual .guideBook > summary { display: none; }
+  .manual details::details-content { display: block; content-visibility: visible; }
 }
 /* A public guide that a volunteer can use before creating a profile. */
 .hostAside { margin: 20px 0 28px; }

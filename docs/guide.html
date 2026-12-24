@@ -13,6 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app/guide-unlock.js"></script>
+  <script type="module" src="app/guide-search.js"></script>
   <!-- HTTP 302 Found. A temporary redirect. We're still finding out whether we can make it stick. -->
 </head>
 <body>
@@ -29,29 +30,48 @@
     </nav>
   </div></header>
   <main id="main" tabindex="-1">
-    <h1>How 302.social works</h1>
-      <p>Have a group invitation? <a href="#join">Use it first</a>. Once you’ve linked up with someone or added another device, you can’t use a group invitation with that profile. Otherwise, <a href="#links">start with a friend</a>.</p>
+    <h1>302.social guide</h1>
+    <div class="guideFind" hidden>
+      <input type="search" aria-label="Find a topic" placeholder="Find a topic" autocomplete="off" spellcheck="false" maxlength="120">
+      <small role="status"></small>
+      <nav aria-label="Search results" hidden></nav>
+    </div>
+    <nav class="guideStart" aria-label="Common tasks">
+      <a href="#links">Link up with a friend</a>
+      <a href="#invite">Invite someone</a>
+      <a href="#group">Start a group chat</a>
+      <a href="#messages">Send a message</a>
+      <a href="#devices">Add a phone or computer</a>
+      <a href="#device-sync">Sync my devices</a>
+      <a href="#unlock">Remember this device</a>
+      <a href="#recovery">Get back into my profile</a>
+    </nav>
+    <p class="guideCaution">Have a group invitation? <a href="#join">Use it before you link up or add a device.</a></p>
     <details class="guideIndex">
       <summary>All topics in this guide</summary>
       <nav id="contents" aria-label="Guide contents">
         <div>
           <h3>Getting started</h3>
-          <a href="#group">Start a group chat</a>
-          <a href="#join">Join a group</a>
-          <a href="#links">Link in person</a>
-          <a href="#codes">Link without a camera</a>
-          <a href="#paths">See who connects you</a>
-          <a href="#relationships">People, pets and communities</a>
-          <a href="#writers">Follow a writer</a>
-          <a href="#about">Why 302?</a>
+          <a href="#create" data-find="create account register password start signup sign up name new">Make a profile</a>
+          <a href="#links" data-find="meet friend scan qr code eight words connect verify">Link up in person</a>
+          <a href="#invite" data-find="invitation send link share website">Invite a friend</a>
+          <a href="#group" data-find="create messaging add people">Start a group chat</a>
+          <a href="#join" data-find="invitation accept join friend paste code">Use a group invitation</a>
+          <a href="#codes" data-find="offline qr scan broken code file manual text">Link without a camera</a>
+          <a href="#paths" data-find="network path block remove links">See who connects you</a>
+          <a href="#relationships" data-find="profile family relationship partner spouse add community">People, pets and communities</a>
+          <a href="#pets" data-find="cat dog pet photo picture album add share profile public">Share a pet and add photos</a>
+          <a href="#writers" data-find="news public posts follow outside network">Follow a writer</a>
+          <a href="#about" data-find="name bot human xkcd llap open source">Why 302?</a>
         </div>
         <div>
           <h3>Conversations</h3>
-          <a href="#messages">Messages and letters</a>
-          <a href="#calls">Voice and video calls</a>
-          <a href="#alerts">Chat alerts</a>
-          <a href="#delivery">Send a file</a>
-          <a href="#live">Direct connections</a>
+          <a href="#messages" data-find="text send message group chat email letter unread history find draft">Messages and letters</a>
+          <a href="#chat-media" data-find="send voice audio recording microphone attachment share picture image private chat message">Send a photo or voice note</a>
+          <a href="#calls" data-find="group camera microphone audio call">Voice and video calls</a>
+          <a href="#alerts" data-find="push notification mute phone">Chat alerts</a>
+          <a href="#delivery" data-find="offline send message delivery exchange updates saved here">Send a file</a>
+          <a href="#live" data-find="live sharing online chat calls message delivery saved here">Direct connections</a>
           <a href="#status">If messages slow down</a>
         </div>
         <div>
@@ -65,7 +85,7 @@
         </div>
         <div>
           <h3>Privacy and trust</h3>
-          <a href="#safety">What people can see</a>
+          <a href="#safety" data-find="private privacy public share encryption">What people can see</a>
           <a href="#device-words">Who can read a chat</a>
           <a href="#trust">Review a connection</a>
           <a href="#reports">Reports and blocks</a>
@@ -73,32 +93,45 @@
         </div>
         <div>
           <h3>Your devices</h3>
-          <a href="#devices">Use two devices</a>
-          <a href="#device-sync">Keep my devices in sync</a>
-          <a href="#unlock">Remember this device</a>
-          <a href="#automatic-lock">Stay signed in or lock when you leave</a>
+          <a href="#devices" data-find="link add pair new phone laptop computer tablet log in scan qr code">Use two devices</a>
+          <a href="#device-sync" data-find="phone laptop computer transfer private update draft message setting">Keep my devices in sync</a>
+          <a href="#unlock" data-find="fingerprint login sign in quick unlock face id biometric passkey bitwarden password manager phone">Remember this device</a>
+          <a href="#automatic-lock" data-find="automatic logout timeout idle stay logged in lock phone sign out">Stay signed in or lock when you leave</a>
           <a href="#lock-help">Choose who can lock a lost device</a>
           <a href="#storage">Check storage</a>
-          <a href="#recovery">Lost device or forgotten passphrase</a>
-          <a href="#troubleshooting">Get help with a problem</a>
-          <a href="#app-updates">Update the app</a>
+          <a href="#recovery" data-find="forgot password reset restore backup phone stolen revoke access recover profile login remove lost">Lost device or forgotten passphrase</a>
+          <a href="#troubleshooting" data-find="debug record diagnostics troubleshooting support report problem">Get help with a problem</a>
+          <a href="#app-updates" data-find="refresh cache old version">Update the app</a>
           <a href="#offline">Get ready to go offline</a>
         </div>
         <div>
           <h3>Hosting and development</h3>
-          <a href="host.html">Host a group</a>
-          <a href="#relays">Join or leave a relay</a>
+          <a href="host.html" data-find="server relay setup volunteer offline">Host a group</a>
+          <a href="#relays" data-find="server invitation address port advanced setup">Join or leave a relay</a>
           <a href="#tools">Make a tool</a>
           <a href="#my-app">Build an app</a>
           <a href="source.html">Source and licenses</a>
         </div>
       </nav>
     </details>
+    <details class="guideBook">
+      <summary>Read the full guide</summary>
+    <section class="prose" id="create">
+      <h2>Make a profile</h2>
+      <p>Choose <b>Create a profile</b>. Use a name friends will recognize and save a passphrase of at least 16 characters. A nickname is fine. You can leave <b>Advanced setup</b> closed.</p>
+      <p>Save a backup somewhere separate. Your profile lives in this browser. Clearing its data can erase your only copy. <a href="#safety">Check what people can see</a> before you share.</p>
+      <p>If you have a <a href="#join">group invitation</a>, use it before you link up or add a device. Otherwise you can <a href="#links">start with a friend</a>.</p>
+      <p>Already use 302 on another device? <a href="#devices">Bring your profile here</a>.</p>
+    </section>
+    <section class="prose" id="invite">
+      <h2>Invite a friend</h2>
+      <p>Choose <b>My network → Invite someone</b>. Send your friend the link to 302.social. They can make a profile right away. When you meet, <a href="#links">link up in person</a>.</p>
+      <p>If a volunteer keeps your group’s messages while people are away, ask the organizer for a <a href="#join">group invitation</a> first. Only the group invitation gives access to that service.</p>
+    </section>
     <section class="prose" id="group">
       <h2>Start a group chat</h2>
-      <p><b>Just want to invite a friend?</b> Choose <b>My network → Invite someone</b> to send them the website. They can make a profile on their own. Choose <b>Link up</b> when you meet. Nobody needs an invitation for this.</p>
-      <p>You need at least three people, including you. You don’t have to meet all at once. For example, if you meet each of two friends separately, the three of you can chat.</p>
-      <p><b>Already connected?</b> Choose <b>Messages → New group</b>, pick your friends and send a message. Everyone in the chat needs to be able to message everyone else.</p>
+      <p>Choose <b>Messages → New group</b>, pick two to seven friends and send a message.</p>
+      <p>Can’t see <b>New group</b>? You need at least two friends in your network. You can <a href="#links">meet each one separately</a>. Everyone in the chat needs to be able to message everyone else.</p>
       <p><b>All online together?</b> You can <a href="#links">link up in person</a> and use <a href="#live">direct connections</a> while the app is open. Nobody needs to run a server.</p>
       <p><b>Want to pick up messages later?</b> Start with a <a href="#join">group invitation</a>. One volunteer keeps a computer online. Everyone else just needs a browser.</p>
       <div class="hostOptions">
@@ -111,11 +144,13 @@
       </ol>
       <p>Each invitation works once and lasts 24 hours. Whoever uses it can download public history, including links, posts, reports, blocks and who messaged whom. Message contents stay encrypted.</p>
 
-      <h3 id="join">Join your friends</h3>
+    </section>
+    <section class="prose" id="join">
+      <h2>Join your friends</h2>
       <p>Joining lets the host hold messages for you. It doesn’t add you to a conversation.</p>
       <ol>
         <li>Open your invitation in the browser you’ll keep using. You can also choose <b>I have a group invitation</b> and paste it. Create or open your profile. Check the service address with your friend before choosing <b>Join this group</b>.</li>
-        <li>Meet in person. Choose <b>Link up</b> on both phones. Scan a code or find each other by words, compare all eight words and both confirm. An invitation alone doesn’t make a link.</li>
+        <li>Meet in person. Choose <b>Link up</b> on both phones. Scan a code, compare all eight words and both confirm. An invitation alone doesn’t make a link.</li>
         <li>Start a conversation in <b>Messages</b>. When at least three of you are connected, choose <b>New group</b> to chat together.</li>
       </ol>
       <details>
@@ -147,19 +182,31 @@
       <p>Keep a way to reach one another outside the app. A sleeping or disconnected computer can’t send a warning. If you can’t reconnect, check with the friend who invited you.</p>
     </section>
     <section class="prose" id="links">
-      <h2>Two people make a link</h2>
-      <p>Meet a friend in person. You can use your phone or any other active device. If you’ve both joined the same group, use the <a href="#join">group steps</a>.</p>
+      <h2>Link up in person</h2>
+      <p>Start when you’re together. Use any <a href="#join">group invitation</a> first.</p>
       <ol>
-        <li>One person chooses <b>Link up → Show or scan a code</b>. The other scans the screen with their phone camera. Check the website address before unlocking a profile or making a new one. Choose <b>Connect screens</b> only if you’re together.</li>
-        <li>When both screens say <b>Compare together</b>, choose the same language. Take turns reading the eight words in order. Tap each as you go. If even one differs, stop. You can also compare the five groups under <b>Use letters and numbers</b>.</li>
-        <li>Only when the words match, both tap <b>Words match · Link and share</b> before the five-minute code expires. Your devices exchange public history and sign the link. Keep the screens open until both say <b>You’re linked!</b></li>
+        <li>Choose <b>Link up → Show or scan a code</b>. One person scans the other’s screen. Check the website address before unlocking.</li>
+        <li>Choose the same language and compare the eight words in order. <b>Stop if any differ.</b></li>
+        <li>Both choose <b>Words match · Link and share</b> within five minutes. This shares your public history. Keep both screens open until both say <b>You’re linked!</b></li>
       </ol>
-      <p><b>Try a first message.</b> Without a group service, choose <b>Set up direct connections</b> on both screens. Review what you’ll share. When you see the other person’s name next to <b>Connected to</b>, send a greeting and have them reply.</p>
-      <p><b>Keeping direct connections off?</b> Choose <b>Save to chat</b>, then <b>Send via another app</b> in your conversation. A message marked <b>Saved here</b> may still be on your device alone.</p>
-      <p><b>Already have the app?</b> Choose <b>Show or scan a code</b> on both devices. Only one of you needs to scan. This also works if your usual browser opens a different profile.</p>
-      <p>Your scanner or browser may keep a copy of a meeting code. On a linked device, the code includes its public permission and the time you linked it. When you connect, the other person can see your name, public keys and IP address. Sloppy’s meeting service sees your IP address, a room identifier it can recognize again and when you connect. Google’s optional connection helper (STUN) sees your IP address. This doesn’t turn on direct connections.</p>
-      <p><b>Using a linked phone?</b> Your new link will appear on your other devices after you <a href="#device-sync">sync them</a>. If either phone doesn’t recognize the code, update 302 on both devices or use the offline option below.</p>
-      <h3 id="codes">Link without a camera</h3>
+      <p><a href="#messages">Send your first message</a> or <a href="#codes">link without a camera</a>.</p>
+      <details>
+        <summary>How do we compare the words?</summary>
+        <p>Read down one column, then the other. You can tap each word to keep your place. For a code instead, both choose <b>Use letters and numbers</b> and compare all five groups.</p>
+      </details>
+      <details>
+        <summary>Which screen should I use?</summary>
+        <p>If you open a code with your phone camera, check the address before opening or creating a profile. Choose <b>Connect screens</b> only if you’re together.</p>
+        <p><b>Already have the app?</b> Choose <b>Show or scan a code</b> on both devices. Only one of you needs to scan. This also works if your usual browser opens a different profile.</p>
+        <p><b>Using a linked phone?</b> Your new link will appear on your other devices after you <a href="#device-sync">sync them</a>. If either phone doesn’t recognize the code, update 302 on both devices or use the offline option below.</p>
+      </details>
+      <details>
+        <summary>Who can see the meeting?</summary>
+        <p>Your scanner or browser may keep a copy of a meeting code. On a linked device, the code includes its public permission and the time you linked it. When you connect, the other person can see your name, public keys and IP address. Sloppy’s meeting service sees your IP address, a room identifier it can recognize again and when you connect. Google’s optional connection helper (STUN) sees your IP address. This doesn’t turn on direct connections.</p>
+      </details>
+    </section>
+    <section class="prose" id="codes">
+      <h2>Link without a camera</h2>
       <p>Only one camera works? Use it to scan the other screen. If neither camera works, open <b>No camera? Use text</b> on both screens. Copy one meeting code, paste it on the other device and choose <b>Connect screens</b>. Ask for a fresh code if it expires. Stay together to compare words.</p>
       <p><b>Can’t connect?</b> Choose <b>Use offline exchange</b>. If you’re online, look under <b>Meeting offline?</b> Both people need this option. Your code or file contains public history right away. Only show it to the person you intend. Scan each other’s updates or exchange files. Compare words and both confirm within ten minutes. Never share your backup.</p>
       <p><b>Check both screens.</b> If one person is still waiting, they need to scan the other person’s latest code or open their new file. Once both screens say <b>Check both screens</b> or <b>You’re linked!</b>, choose <b>Both screens are ready</b> where offered.</p>
@@ -185,13 +232,7 @@
       <h2>People, pets and communities</h2>
       <p>Go to <b>Profile → Relationships, pets &amp; communities</b>. In the <a href="./">demo</a>, open Alex’s profile and look for Dot and Pip. Maya lists the same two cats.</p>
       <p><b>Describe a relationship.</b> Choose someone you can message, or open their profile and select <b>Add a relationship</b>. Pick a starting point or write your own labels. You might list someone as your daughter and have her list you as her dad. Check both previews before sending.</p>
-      <p><b>Share a pet.</b> One person chooses <b>Add a pet</b>, checks the public details and invites the other caregivers. When they accept, each profile points to the same pet. A pet can’t log in, make links or receive messages.</p>
-      <p><b>Add a photo.</b> Open the pet on your profile and choose <b>Add a photo</b>. Choose one of your public posts or select a file. A new photo becomes a public post when you confirm. Everyone listing this pet shares the album. For a private photo, use Messages.</p>
-      <details>
-        <summary>Who can change the photos?</summary>
-        <p>Each caregiver can add their own photos. Open a photo and choose <b>Remove from pet</b> to take it off the shared pet. The original post stays. The person who added the pet can also remove photos from the album.</p>
-        <p>Leaving the pet removes your photos from its album. Hiding a post on your own device hides its preview there. People can keep copies of public photos even if the author later removes the post.</p>
-      </details>
+      <p><a href="#pets">Add a pet or share its photos</a>.</p>
       <p><b>Start a community.</b> Choose a name and invite each person. Members can open it and choose <b>Message members</b>. Review the recipients and open a conversation to write, send a letter or call. You can choose up to seven other people. For a private group, use <b>Messages → New group</b> without creating a public community.</p>
       <p>Membership never changes who can contact you. Only people in your network appear here. Each set of recipients has its own conversation. Choosing the same people opens their existing chat, even if you started it somewhere else. Joining or leaving a community won’t change an earlier chat or pass its history to new members.</p>
       <details>
@@ -199,6 +240,17 @@
         <p>Anyone with a copy of the network can see who invited whom and when. The proposed wording and which card you’re inviting them to are encrypted for the devices you both had when you sent it. Either of you can share what you see. A new device may need a fresh invitation.</p>
         <p>Home and Profile show invitations for you to review. Agreeing makes the details public. Declining leaves the wording encrypted. If you don’t use a service, share an update when you send an invitation or answer one.</p>
         <p>Either person can remove a relationship. A member can leave, and the creator can remove a member or the whole card. The card name and description stay as agreed. To change them, start again with fresh invitations. Removing something doesn’t erase earlier copies. Outside follows and exported writer pages don’t include these lists.</p>
+      </details>
+    </section>
+    <section class="prose" id="pets">
+      <h2>Share a pet and add photos</h2>
+      <p>Open <b>Profile → Relationships, pets &amp; communities → Add a pet</b>. Enter a name, check the public details and choose <b>Add to my profile</b>.</p>
+      <p>For a photo, open the pet on your profile and choose <b>Add a photo</b>. Pick one of your public posts or select a file. <b>A new photo becomes a public post when you confirm.</b> For a private photo, use <a href="#chat-media">Messages</a>.</p>
+      <p>Invite other caregivers to share this pet. Once they accept, each profile links to the same album. A pet can’t sign in or receive messages.</p>
+      <details>
+        <summary>Who can change the photos?</summary>
+        <p>Each caregiver can add their own photos. Open a photo and choose <b>Remove from pet</b> to take it off the shared pet. The original post stays. The person who added the pet can also remove photos from the album.</p>
+        <p>Leaving the pet removes your photos from its album. Hiding a post on your own device hides its preview there. People can keep copies of public photos even if the author later removes the post.</p>
       </details>
     </section>
     <section class="prose" id="catch-up">
@@ -224,7 +276,9 @@
       <h2>Who do you trust?</h2>
       <p>You decide who to link with. You can start a whole network with your friends without knowing anyone who runs this site. Your view changes as people link, unlink or block someone.</p>
       <p>If the only route to Leila goes through Maya, losing that link cuts off the conversation. A second route can keep it open. A block stops contact even if other routes exist.</p>
-      <h3 id="writers">Following someone from outside</h3>
+    </section>
+    <section class="prose" id="writers">
+      <h2>Following someone from outside</h2>
       <p>Following a writer is a reading choice. Their posts belong in Following, clearly marked as outside your network. It gives neither of you a link. It doesn’t bring their friends into your feed or open your inbox.</p>
       <p><strong>To read</strong>, open a writer link or go to Following → Open a writer page. You can scan a code, paste a link or choose a file. You can read a shared link before creating a profile. A name or photo can be copied. Check the writer’s eight personal words through a source you already trust before choosing Add to Following.</p>
       <p><strong>To publish</strong>, choose Profile → Share my posts on your original device. Pick up to 20 posts, or none to share just your name and bio. A writer page leaves out replies, links and other people’s posts. Check that your text and photos are safe to share with anyone. Anyone can keep or forward a copy.</p>
@@ -232,7 +286,9 @@
       <p><strong>To check a file</strong>, go to <a href="https://302.social/#read-writer">Read a writer page</a> on a device with JavaScript. Choose the original HTML or JSON file without opening it first. The check runs on your device. A changed page won’t pass. Take care with HTML files from other people, as they can contain code. Compare the writer’s words independently to check who shared it.</p>
       <p><strong>For updates</strong>, a writer can replace the original <code>writer.html</code> or <code>writer.json</code> at the same public HTTPS address. The host must allow cross-origin reading and preserve the file. Paste that address under Open a writer page and review the host. Use Following → Check for updates when you want to visit it again. The host can see your IP address. We check for a newer page signed by the same key. A host can hold back updates.</p>
       <p>Links and files carry one edition. To replace it, open a newer one. Only the newest selection stays in Following, so an older bookmark can disappear. Unfollow to forget the page. The signed copy can sync to your paired devices. Each device chooses which addresses to check.</p>
-      <h3 id="reports">What a report means</h3>
+    </section>
+    <section class="prose" id="reports">
+      <h2>What a report means</h2>
       <p>To stop messages, open the person’s profile on your original device and choose <b>Block</b> or <b>Unlink or block</b>. You don’t have to make a report. Blocks are visible in the network history.</p>
       <p>To warn others about behavior you’ve seen, choose <b>Report</b> on a connected profile and pick a reason, such as <b>Suspected bot</b>. Reports are public and carry your name. If you want to do both, report first. Blocking closes the connection you need to make a new report.</p>
       <p>Take time to check before you act. A direct friend’s report weighs more than a distant one. Reports through the same first friend count together. A report reachable only through the person under review gets no weight.</p>
@@ -243,19 +299,42 @@
       <p>If you want a pause before seeing posts or message previews, choose how many separate paths to new reports of the same kind you want to see first. This is off by default. You can still read a post or open a conversation. A new report can bring a reminder back.</p>
     </section>
     <section class="prose" id="messages">
-      <h2>Messages, letters, voice notes and photos</h2>
-      <p>Open <b>Messages</b> and choose a person or <b>New group</b>. Switch from <b>Message</b> to <b>Letter</b> to add a subject or keep writing past 2,000 characters. Switch back for a quick reply. Your draft stays in the same conversation. Let “Draft saved” appear before closing the browser.</p>
-      <p>With private sync, you can start a message on one device and continue on another. If both devices edited their own copies before syncing, choose <b>Review drafts</b>. Keep one version or, when the subject, group and reply agree, combine the text in the editor. Check the result before sending. Choose <b>Decide later</b> to keep both versions private.</p>
-      <p>A group can include up to eight people, counting you. Check the names above the conversation before sending. Everyone must have a path to everyone else. To include someone who just linked up, open the list of people above the chat and choose <b>Add people</b>. Check the new names. You can keep the group name or change it. The earlier conversation stays separate and new people won’t get its messages or drafts. If the chosen group has talked before, you’ll see its own history.</p>
-      <p>The number on <b>Messages</b> counts unread messages in active conversations. Muted people and paused previews don’t call for your attention there. The inbox still shows each conversation’s count. The app marks messages seen after they appear on screen. A message you scrolled past quickly may stay unread. Tap the number next to <b>Find</b> to go back to the first one. This stays private, including when you sync it to your own devices.</p>
-      <p>Paste a complete web address starting with <b>https://</b> to share news. Links open in a new tab when you choose them. The app skips automatic previews so the linked site doesn’t need to hear from you just because someone sent a link.</p>
-      <p>Choose <b>Find</b> in a conversation to look for a name, words, or an address. Pick <b>Links</b> for articles or <b>Photos</b> to search captions and descriptions. This searches only messages you can open on this device. Use <b>Search earlier messages</b> to go farther back. Open a match to read it in context. Tap a quoted reply to go to the original, then choose <b>Back to reply</b>.</p>
-      <p>Choose <b>Voice note</b> to record up to 30 seconds. Tap <b>Start recording</b>, keep this screen open, then stop and listen back. A note may stop sooner if it gets too large. Add a transcript for someone who can’t listen. Leave the screen or cancel to stop the microphone.</p>
+      <h2>Send a message</h2>
+      <p>Choose <b>Messages</b>, then a person or <a href="#group">New group</a>. Check the names above the conversation.</p>
+      <p><b>Both online?</b> Without a group service, choose <b>Set up direct connections</b> on both screens. Wait for <b>Connected to</b> and the other person’s name.</p>
+      <p><b>See “Save to chat”?</b> That saves the message here. Choose <a href="#delivery">Send via another app</a> to deliver it.</p>
+      <p>Message text, subjects and group names are encrypted. Anyone with the public history can see who messaged whom, when and the approximate size. Recipients can keep or share copies.</p>
+      <p><a href="#chat-media">Send a photo or voice note</a> · <a href="#calls">Start a call</a></p>
+      <details>
+        <summary>Write a letter or resume a draft</summary>
+        <p>Switch from <b>Message</b> to <b>Letter</b> for a subject or more than 2,000 characters. Switch back for a short reply. Wait for “Draft saved” before closing the browser.</p>
+        <p>With private sync, you can start a message on one device and continue on another. If both devices edited their own copies before syncing, choose <b>Review drafts</b>. Keep one version or, when the subject, group and reply agree, combine the text in the editor. Check the result before sending. Choose <b>Decide later</b> to keep both versions private.</p>
+      </details>
+      <details>
+        <summary>Add someone to a conversation</summary>
+        <p>A group can include up to eight people, counting you. Check the names above the conversation before sending. Everyone must have a path to everyone else. To include someone who just linked up, open the list of people above the chat and choose <b>Add people</b>. Check the new names. You can keep the group name or change it. The earlier conversation stays separate and new people won’t get its messages or drafts. If the chosen group has talked before, you’ll see its own history.</p>
+      </details>
+      <details>
+        <summary>Catch up on unread messages</summary>
+        <p>The number on <b>Messages</b> counts unread messages in active conversations. Muted people and paused previews don’t call for your attention there. The inbox still shows each conversation’s count. The app marks messages seen after they appear on screen. A message you scrolled past quickly may stay unread. Tap the number next to <b>Find</b> to go back to the first one. This stays private, including when you sync it to your own devices.</p>
+      </details>
+      <details>
+        <summary>Share a link or find an earlier message</summary>
+        <p>Paste a complete web address starting with <b>https://</b> to share news. Links open in a new tab when you choose them. The app skips automatic previews so the linked site doesn’t need to hear from you just because someone sent a link.</p>
+        <p>Choose <b>Find</b> in a conversation to look for a name, words, or an address. Pick <b>Links</b> for articles or <b>Photos</b> to search captions and descriptions. This searches only messages you can open on this device. Use <b>Search earlier messages</b> to go farther back. Open a match to read it in context. Tap a quoted reply to go to the original, then choose <b>Back to reply</b>.</p>
+      </details>
+    </section>
+    <section class="prose" id="chat-media">
+      <h2>Send a photo or voice note</h2>
       <p>Choose <b>Photo</b>, or paste or drop a screenshot into the message box. Review the preview. Describe the picture for people who can’t see it, then add a caption if you like. Your browser makes a smaller copy and leaves out the original file’s camera and location information. Check the picture itself for things you’d like to keep private.</p>
-      <p>Some invitation-only services offer two ways to send files. <b>Load on request</b> saves room. The picture or recording stays encrypted on that service for the period shown. It sees when you open a file and can lose the file sooner. Searching or reading a caption doesn’t load it. Captions and descriptions stay in the chat after expiry. Use <b>Save a copy</b> for a file you want to keep.</p>
-      <p><b>Keep with chat history</b> puts the encrypted file in every copy of the network and its backups, using more space. This is how files travel when the service offers no choice. A backup of a temporary file includes its description and key only. Switching services can leave those files behind.</p>
+      <p>Choose <b>Voice note</b> to record up to 30 seconds. Tap <b>Start recording</b>, keep this screen open, then stop and listen back. A note may stop sooner if it gets too large. Add a transcript for someone who can’t listen. Leave the screen or cancel to stop the microphone.</p>
       <p>Review the names and tap <b>Send voice note</b> or <b>Send photo</b>. If the button says <b>Save to chat</b>, you still need to share the message. Your separate text draft stays put. Leaving the attachment screen discards unsent media. Choose <b>Show photo</b>, then tap the picture to enlarge it. Use <b>Zoom in</b> for small print. Some browsers can’t play every recording.</p>
-      <p>Contents, subjects and group names are encrypted for the participants’ devices. Anyone with the public history can see the participants, sender, time and approximate size. Recipients can keep or share copies. Use <b>Exchange updates</b> to deliver messages unless direct connections or a shared relay is carrying them. Saving a copy outside the app removes its message encryption.</p>
+      <p>Saving a copy outside the app removes its message encryption.</p>
+      <details>
+        <summary>How long are files kept?</summary>
+        <p>Some invitation-only services offer two ways to send files. <b>Load on request</b> saves room. The picture or recording stays encrypted on that service for the period shown. It sees when you open a file and can lose the file sooner. Searching or reading a caption doesn’t load it. Captions and descriptions stay in the chat after expiry. Use <b>Save a copy</b> for a file you want to keep.</p>
+        <p><b>Keep with chat history</b> puts the encrypted file in every copy of the network and its backups, using more space. This is how files travel when the service offers no choice. A backup of a temporary file includes its description and key only. Switching services can leave those files behind.</p>
+      </details>
     </section>
     <section class="prose" id="delivery">
       <h2>When you’re online at different times</h2>
@@ -356,59 +435,105 @@
       <p>A public profile can include relationships, pets and communities. People can also see who invited whom and <a href="#lock-help">who can request a device lock</a>. Read <a href="#relationships">how profile invitations work</a> before sharing personal details.</p>
       <p><b>Message text is encrypted.</b> Someone who gets your unlocked device or the keys in your backup could still read it. Avoid putting secret information into posts, comments or polls.</p>
       <p><b>Meet again if anything seems off.</b> Recheck a friend’s code after a lost device or unexpected request. You can remove a link on your own. The change is shared when you exchange updates.</p>
-      <h3 id="device-words">Who can read a conversation?</h3>
+    </section>
+    <section class="prose" id="device-words">
+      <h2>Who can read a conversation?</h2>
       <p>Open a conversation and choose <b>Who can read this?</b> to see which devices can receive new messages. A new device since your last outgoing message prompts a review. Check unexpected additions with the person another way. Choosing <b>Use these devices</b> only returns to the draft. You decide when to send.</p>
       <p>For a closer check, open their profile and choose <b>Receiving devices → Compare words</b>. On that device, they choose <b>Settings → Devices → Compare this device</b>. Use the same language. Read the numbers in order, down each column. Stop if a word differs. These words identify a device’s recorded keys. Anyone with a copy of the public record can show them.</p>
       <p>Your list reflects the updates you have. A missing update can leave an old device on the list. Backups and other copies of keys might open messages, too. Someone who can read a message can also share it.</p>
-      <h3 id="devices">One profile on two devices</h3>
+    </section>
+    <section class="prose" id="devices">
+      <h2>One profile on two devices</h2>
+      <p>Only add a device you control. It can post and message as you. If you have a <a href="#join">group invitation</a>, use it first.</p>
       <ol>
-        <li>On the new device, choose <b>I have a profile → Link this device</b>. Keep the screen open.</li>
-        <li>On the original device, open <b>Settings → Devices → Add device</b>. Scan the code on your new screen, then tap <b>Compare words</b> there. Read the eight words in order. You can tap them to keep your place.</li>
-        <li>On the original, choose <b>All eight words match</b> only if they do. Name your new device and choose <b>Approve my device</b>. Only approve a device you control.</li>
-        <li>On the new device, choose <b>Scan approval</b>. Point it at the original. If the original offers several codes, choose to show them and keep the camera still as they change.</li>
-        <li>Choose <b>Compare new words</b> on the original. Stop if the profile name or new words differ. On the new device, confirm the match and enter your saved 302 passphrase or choose a different one. Each browser sets its own copy.</li>
-        <li>If a service address appears, check it on both screens. Choose whether to get messages through that service or keep the new device offline. Choose <b>Finish linking</b>. You don’t need another invitation.</li>
+        <li>On the new device, choose <b>I have a profile → Link this device</b>.</li>
+        <li>On the original, choose <b>Settings → Devices → Add device</b> and scan the new screen.</li>
+        <li>Tap <b>Compare words</b> on the new device. If all eight match, confirm on the original, name the device and approve it.</li>
+        <li>Choose <b>Scan approval</b> on the new device. Keep the camera still as the codes change.</li>
+        <li>Choose <b>Compare new words</b> on the original. Stop if the name or words differ.</li>
+        <li>On the new device, confirm the match. Enter a passphrase, check any service address and choose <b>Finish linking</b>.</li>
       </ol>
-      <p><b>Prefer a single scan?</b> After checking the first words, choose <b>Use Wi-Fi instead → Receive directly</b> on the new device. On the original, check <b>Send approval automatically over Wi-Fi</b> before you approve, or choose <b>Use Wi-Fi instead → Send directly</b> afterward. When the transfer finishes, check the new words on both screens.</p>
-      <p><b>Without a camera</b>, choose <b>Copy text or send a file</b> on one screen. Open the file or paste the text on the other. You can do this in either direction.</p>
       <p>If you don’t finish, choose <b>Remove unfinished device</b> on the original. Cancelling the transfer alone leaves permission in place.</p>
+      <p><a href="#device-sync">Keep both devices in sync</a>.</p>
+      <details>
+        <summary>Use Wi-Fi after one scan</summary>
+        <p>After checking the first words, choose <b>Use Wi-Fi instead → Receive directly</b> on the new device. On the original, check <b>Send approval automatically over Wi-Fi</b> before you approve, or choose <b>Use Wi-Fi instead → Send directly</b> afterward. When the transfer finishes, check the new words on both screens.</p>
+        <p>Direct transfer works best on shared Wi-Fi. Sloppy’s meeting service sees network addresses and room activity. On separate networks you can allow Google STUN on both screens. It sees your network addresses too. Only the one-time approval travels between devices. Your setting for direct connections won’t change.</p>
+      </details>
+      <details>
+        <summary>Use text or a file instead</summary>
+        <p>Choose <b>Copy text or send a file</b>. On the other screen, open the file or paste the text. Do this in both directions. Compare both sets of words.</p>
+      </details>
+      <details>
+        <summary>Can I use the same passphrase?</summary>
+        <p>Yes. Your password manager can fill your 302 passphrase on the new device. Each browser sets its own copy. Changing it in one place won’t update the others.</p>
+      </details>
+      <details>
+        <summary>What happens after approval?</summary>
+        <p>Keep the original device for profile changes, blocks, removing links and managing devices. If a service address appears, check it on both screens. You can choose whether to connect the new device. You don’t need another invitation.</p>
+        <p>Share the update with your friends so they know where to send messages. If you use a shared service, it takes care of that.</p>
+      </details>
       <details>
         <summary>I don’t see the service address</summary>
         <p>On the new device, open <b>Advanced setup</b> and enter the address from Settings on your original device. If you joined by invitation, select <b>My relay is invitation-only</b>. If both devices only exchange files or use direct connections, leave this blank.</p>
         <p>For an older version that can’t read this approval, update both devices. You can also remove the unfinished device, start over and leave the service address unchecked on the original.</p>
       </details>
-      <p>Only add a device you control. It can write and send messages as you. To meet a friend, use <b>Link up</b>. Keep your original device for profile changes, blocks, removing links and managing devices.</p>
-      <p>Direct transfer works best on shared Wi-Fi. Sloppy’s meeting service sees network addresses and room activity. On separate networks you can allow Google STUN on both screens. It sees your network addresses too. Only the one-time approval travels between devices. Your setting for direct connections won’t change.</p>
-      <p>Share the update with your friends so they know where to send messages. If you use a shared service, it takes care of that.</p>
-      <h3 id="device-sync">Keep my devices in sync</h3>
-      <p>On both devices, open <b>Settings → Devices → Sync my devices</b> and choose <b>Turn on device sync</b>. Keep both screens open and unlocked. Look for <b>Private update received</b> under each device name.</p>
-      <p>The two devices share saved posts, drafts, follows, reading progress, preferences and a list of ways to sign in. Each keeps its own passphrase and unlock keys. If you use a shared service, use the same one on both devices. Otherwise they’ll also exchange signed history, including posts and encrypted messages.</p>
-      <p>You can leave <b>Direct connections</b> off. Device sync alone connects only to other devices on your profile. Each device keeps its own settings for sharing with friends. Sloppy’s connection service sees your network address and timing. If you enable Google’s connection help across networks, it sees your network address too.</p>
-      <p>Use <b>Turn off device sync</b> to stop syncing here. If you leave direct connections on, your devices can still exchange public updates. To stop a lost device from getting new messages, <a href="#recovery">remove it</a>.</p>
-      <p><b>Can’t connect?</b> Check that both devices are open and unlocked. Try the same Wi-Fi. Open <b>Can’t connect?</b> to change the connection settings or send an encrypted update by hand.</p>
-      <p><b>Need older messages?</b> In <b>Settings → Devices</b>, choose <b>Send update</b> beside the other device. Choose whether to include older conversations. Open <b>Receive private update</b> on the other device. Send one back for changes in both directions.</p>
-      <h3 id="unlock">Remember this device</h3>
-      <p>On your own phone or computer, choose <b>Settings → Remember this device</b>. You may be asked to confirm twice. Wait for <b>Device remembered</b>, then tap <b>Try it now</b>. On the lock screen, tap <b>Unlock with this device</b> or the name you gave the method. Your phone or password manager chooses whether to ask for a fingerprint, face or PIN. Anyone who can pass that check can open your profile here. Keep your passphrase and a separate backup.</p>
+    </section>
+    <section class="prose" id="device-sync">
+      <h2>Keep my devices in sync</h2>
+      <p>On each device, choose <b>Settings → Devices → Sync my devices → Turn on device sync</b>. Keep 302 open and unlocked on both. Look for <b>Private update received</b>.</p>
+      <p>This works with <a href="#live">direct connections</a> off. Passphrases and unlock keys stay on each device.</p>
+      <details>
+        <summary>What gets shared?</summary>
+        <p>The two devices share saved posts, drafts, follows, reading progress, preferences and a list of ways to sign in. Each keeps its own passphrase and unlock keys. If you use a shared service, use the same one on both devices. Otherwise they’ll also exchange signed history, including posts and encrypted messages.</p>
+        <p>You can leave <b>Direct connections</b> off. Device sync alone connects only to other devices on your profile. Each device keeps its own settings for sharing with friends. Sloppy’s connection service sees your network address and timing. If you enable Google’s connection help across networks, it sees your network address too.</p>
+      </details>
+      <details>
+        <summary>My devices can’t connect</summary>
+        <p>Check that both devices are open and unlocked. Try the same Wi-Fi. Open to change the connection settings or send an encrypted update by hand.</p>
+      </details>
+      <details>
+        <summary>Some older messages are missing</summary>
+        <p>In <b>Settings → Devices</b>, choose <b>Send update</b> beside the other device. Choose whether to include older conversations. Open <b>Receive private update</b> on the other device. Send one back for changes in both directions.</p>
+      </details>
+      <details>
+        <summary>Stop syncing</summary>
+        <p>Use <b>Turn off device sync</b> to stop syncing here. If you leave direct connections on, your devices can still exchange public updates. To stop a lost device from getting new messages, <a href="#recovery">remove it</a>.</p>
+      </details>
+    </section>
+    <section class="prose" id="unlock">
+      <h2>Remember this device</h2>
+      <ol>
+        <li>Choose <b>Settings → Remember this device</b>. You may need to confirm twice.</li>
+        <li>Wait for <b>Device remembered</b>, then choose <b>Try it now</b>.</li>
+        <li>Next time, choose <b>Unlock with this device</b> or the name you gave it.</li>
+      </ol>
+      <p>Your phone or password manager chooses the check. Anyone who can pass it can open your profile here. Keep your passphrase and a separate backup.</p>
+      <p><a href="#automatic-lock">Choose when to lock</a> on each device.</p>
       <details>
         <summary>I used my fingerprint, but 302 still asks for my passphrase</summary>
         <p>Check <b>Settings → Devices → Sign-in methods</b> for this browser. If it says <b>No quick unlock methods set up</b>, use <b>Remember this device</b> here. A password manager can save a login before 302 finishes checking whether it can open the encrypted profile. Keep your passphrase. You don’t need to link the phone again.</p>
         <p>If the provider can check you but can’t supply an encryption key, you can choose another provider or a security key. You may also see <b>Save a browser key</b>. This requires your permission and a fresh device check. It gives less protection because the key lives alongside the encrypted profile. Someone controlling this browser or running code on this site could use the key without that check. Only do this on a device you trust.</p>
         <p>To ask for a check whenever you leave the app, choose <b>Settings → Automatic lock → Lock when I switch away</b>. If you use a shared service, 302 checks for lost-device requests first. You may still need the passphrase offline.</p>
       </details>
-      <div id="unlockCheck" hidden>
-        <button class="secondary" type="button" aria-controls="unlockResult">Check this browser</button>
-        <p id="unlockResult" role="status">See what this browser supports. No profile needed. This check stays here and won’t create a login.</p>
-      </div>
-      <p><a href="#automatic-lock">Choose when to lock</a> separately on each phone or computer. A screen lock can save you typing your passphrase even if you prefer to unlock every time.</p>
-      <p>Open <b>Settings → Devices</b>. This device comes first. Choose <b>Sign-in methods</b> to see how you can get in. Choose <b>Try it now</b> to test a saved method without signing out. You can change the lock time, add another way to unlock or remove one. This leaves the saved login in your password manager or on the key. You can delete it there too.</p>
-      <p>Each browser has its own copy. Give it a name you’ll recognize under <b>Rename device</b>. Your devices can share that name in a private update. Other people see <b>Original device</b> or a number such as <b>Linked device 2</b>. The number stays the same even if you remove another device.</p>
-      <p>On another device’s row, <b>View sign-in methods</b> shows the last list it sent in a private update. Send a fresh update to check for changes. To stop a linked device from getting new messages, <a href="#recovery">remove that device</a> on the original.</p>
+      <details>
+        <summary>Manage the ways I sign in</summary>
+        <p>Open <b>Settings → Devices</b>. This device comes first. Choose <b>Sign-in methods</b> to see how you can get in. Choose <b>Try it now</b> to test a saved method without signing out. You can change the lock time, add another way to unlock or remove one. This leaves the saved login in your password manager or on the key. You can delete it there too.</p>
+        <p>Each browser has its own copy. Give it a name you’ll recognize under <b>Rename device</b>. Your devices can share that name in a private update. Other people see <b>Original device</b> or a number such as <b>Linked device 2</b>. The number stays the same even if you remove another device.</p>
+        <p>On another device’s row, <b>View sign-in methods</b> shows the last list it sent in a private update. Send a fresh update to check for changes. To stop a linked device from getting new messages, <a href="#recovery">remove that device</a> on the original.</p>
+      </details>
       <details>
         <summary>What can my device check?</summary>
         <p>Your browser checks your screen lock or security key. Your face, fingerprint and PIN stay with the device. Some providers can copy the login across devices. For one that stays on a single device or key, choose <b>Only accept a login that can’t sync</b> during setup.</p>
         <p>This tells you what the provider reports. A portable key can work on different computers. 302 can’t tell who entered a PIN, identify your exact computer or check its disk encryption. Some browsers can sign in to websites but can’t unlock encrypted data. If setup fails, keep using your passphrase.</p>
       </details>
-      <h3 id="automatic-lock">Stay signed in or lock when you leave</h3>
+      <div id="unlockCheck" hidden>
+        <button class="secondary" type="button" aria-controls="unlockResult">Check this browser</button>
+        <p id="unlockResult" role="status">See what this browser supports. No profile needed. This check stays here and won’t create a login.</p>
+      </div>
+    </section>
+    <section class="prose" id="automatic-lock">
+      <h2>Stay signed in or lock when you leave</h2>
       <p>Open <b>Settings → Automatic lock</b> on the device you want to change. Choose an option, enter this device’s passphrase and select <b>Save lock time</b>.</p>
       <ul>
         <li><b>Ask each time I open 302</b> is the default. A reload or a new tab asks you to unlock again. You can also set a timer for an open tab.</li>
@@ -417,7 +542,9 @@
       </ul>
       <p><b>Anyone who can use this browser can use a signed-in profile.</b> Only stay signed in on a device you control. 302 saves a separate key in this browser. While the app is closed it can’t remove that key on a schedule. It checks the time before reopening.</p>
       <p>Use <b>Settings → Lock this device</b> before handing it to someone. This ends the sign-in in every tab of this browser. Your choice applies again after you unlock. Locking ends calls and can discard unsaved changes. If you use a shared relay, 302 checks for a lock or removal before it reopens automatically. Offline, use your passphrase.</p>
-      <h3 id="lock-help">Who can help if I lose a device?</h3>
+    </section>
+    <section class="prose" id="lock-help">
+      <h2>Who can help if I lose a device?</h2>
       <p>On the device you want to protect, choose <b>Settings → Devices → Sign-in methods → Who can lock this device?</b> Pick someone you’ve linked with in person, then review and confirm. Anyone with a copy of the network can see who you chose and which device they can lock. They can use this permission once, even if you didn’t ask. You can withdraw it here. Ending the direct link also ends it.</p>
       <p>Choose <b>Keep instructions for later</b> and save the note somewhere else. It lists your helpers and the device name they see. Update it when you change helpers. You still need a separate backup.</p>
       <p><b>If you lose it,</b> call the person you chose or speak to them in person. They can open your profile and choose <b>Help lock a device</b>. They should check with you another way and confirm the device number before acting. They confirm with their own screen lock, security key or passphrase. Never give them yours. On a second device, <b>Settings → Devices → Lost a device?</b> shows who to ask and which name they see.</p>
@@ -425,24 +552,53 @@
       <p>The request is public. Your private device and login names stay private. When a device receives a lock request, 302 locks its tabs and turns off both quick unlock and staying signed in. You can open the saved copy again with its passphrase. Your helper can’t sign in for you. A lock can’t erase old data or stop someone who copied your keys.</p>
       <p><b>Delivery matters.</b> Without a service, share an update. A lost device may never receive it. <b>View sign-in methods</b> shows if a private update from that device included the request. Even then, you can’t know for sure that it locked.</p>
       <p>With a service, quick unlock checks for changes first. If that check fails, use your passphrase to open the saved copy. If the service stops accepting a linked device, 302 locks the open session. Check its status on the original device.</p>
-      <h3 id="storage">How much can I keep?</h3>
+    </section>
+    <section class="prose" id="storage">
+      <h2>How much can I keep?</h2>
       <p>An invitation-only service can show the space left for <b>everyone using that service</b> in Settings → Privacy and storage → Storage and backups. The counts come from the last update. At 80% the app asks you to contact the organizer. Leaving the service has no effect on existing records.</p>
       <p><b>Settings → Privacy and storage → Storage and backups</b> shows how close your device is to two pilot limits. A profile holds 24 MiB before encryption. A complete exchange carries up to 25,000 signed records and 24 MiB including the wrapper. At 80% the app shows a reminder. Keep a current backup. Removing a post adds a record. It cannot shorten the signed history.</p>
       <p>Choose <b>Check a backup file</b> to open the file without restoring it. The app compares saved drafts and preferences as well as signed history. If everything matches, you can remember the date here. The reminder stays in the encrypted profile. It doesn’t travel to your paired devices or carry over when restoring a file.</p>
       <p>Some browsers let you <a href="https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/persist" rel="noreferrer">request persistent storage</a>. This helps protect against automatic cleanup. Your browser decides whether to grant it. Clearing site data still removes this copy. Keep your backup elsewhere.</p>
       <p>If a shared relay is low on space, keep your draft and contact the operator. It may have room left for a block, removal or device revocation. Check that the change reached the relay. An interrupted save can leave you with older links. If this browser can’t save new data, messages and calls pause. Keep a backup, free space on your device and choose <b>Try again</b>.</p>
-      <h3 id="recovery">Lost device or forgotten passphrase</h3>
-      <p><b>Can’t open local storage?</b> Keep your site data. Allow storage for 302.social and choose <b>Try again</b> in the same tab, especially if you opened an invitation. If the history or profile keys won’t open, keep your backup and try again after updating your browser. Clearing site data can erase your only copy.</p>
-      <p><b>Can’t unlock?</b> Choose <b>Use my passphrase</b> if you normally use quick unlock. Use <b>Show</b> to check what you typed somewhere private, or look in your password manager. If you set up quick unlock here, try your screen lock or security key. Keep the saved profile in place while you check your other devices and backups. Nobody at 302.social can reset your passphrase.</p>
-      <p><b>Lost a linked device?</b> If you <a href="#lock-help">chose a helper</a>, ask for a lock. On your original device, open <b>Settings → Devices → Lost a device?</b> and remove it. Your group service shares that change. If you exchange updates yourself, send it to your contacts. People stop sending messages to the lost device once they get the update. This can’t erase earlier messages.</p>
-      <p><b>A friend lost their original device?</b> Check with them another way. Open their profile and choose <b>Receiving devices → They lost a device</b> to preview blocking the old profile. If they create a new one, meet again in person. You can do this later from <b>My network → Blocked → Meet again</b>. Their old conversations and connections stay separate.</p>
-      <p>Before you need a backup, try <b>Settings → Back up profile → Check a backup file</b>. Open the file with its passphrase to check its signed history against this browser. Your current copy stays in place. Download a new backup after important changes.</p>
-      <p>On a replacement device choose <b>I have a profile → Restore from a backup</b>. Your backup opens read-only. Look at the last change shown. If anything is missing, choose <b>Check with a contact</b>. Get a signed update from another linked device or ask a friend to open <b>Settings → Chats and sharing → Exchange updates</b> and share their code, text or file. Keep your backup and passphrase to yourself.</p>
-      <p>Each contact can only supply changes they received. Try more than one if you’re unsure. Choose <b>Resume using this profile</b> only if you recognize your latest changes and the old copy is out of use. Otherwise stay read-only. Direct connections stay off until you enable them again.</p>
-      <p>Use a password manager to generate and save a unique random password of at least 16 characters. Prefer words? Open <b>Suggest a password for me</b> under the passphrase field, then choose <b>Generate words</b>. Your device picks six random words by default. You can choose five to eight. Save the entire phrase in order, spaces included. If you use Copy, remember that other applications or your clipboard history may retain it.</p>
-      <p><b>Keep your passphrase private.</b> Only the comparison words in Link up are for reading aloud. Never use them to unlock a profile.</p>
-      <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Privacy and storage → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. Quick unlock alone cannot replace a missing backup.</p>
-      <p>A backup replaces a device. Don’t run two copies of one backup. They can sign conflicting updates and freeze your access. If the original device is compromised or unrecoverable, make a new profile and ask friends to remove the old one and link up again. Restoring a backup cannot disable a stolen copy.</p>
+    </section>
+    <section class="prose" id="recovery">
+      <h2>Lost device or forgotten passphrase</h2>
+      <p><b>Keep your site data.</b> Clearing it can erase your only copy. Nobody at 302.social can reset a passphrase.</p>
+      <p>Try <b>Use my passphrase</b>, your password manager or a screen lock you set up here. Check other devices and backups before starting over.</p>
+      <details>
+        <summary>I lost a linked device</summary>
+        <p>If you <a href="#lock-help">chose a helper</a>, ask for a lock. On your original device, open <b>Settings → Devices → Lost a device?</b> and remove it. Your group service shares that change. If you exchange updates yourself, send it to your contacts. People stop sending messages to the lost device once they get the update. This can’t erase earlier messages.</p>
+      </details>
+      <details>
+        <summary>My original device is gone</summary>
+      <p>If someone else could use your original device, a backup can’t disable that copy. If the original is compromised or unrecoverable, make a new profile and ask friends to remove the old one and link up again.</p>
+        <p>If you still control the original and just want to use a second device, <a href="#devices">link it instead</a>.</p>
+      </details>
+      <details>
+        <summary>Restore from a backup</summary>
+      <p>A backup replaces a device. Don’t run two copies of one backup. They can sign conflicting updates and freeze your access. Restoring cannot turn off a stolen copy.</p>
+        <p>On a replacement device choose <b>I have a profile → Restore from a backup</b>. Your backup opens read-only. Look at the last change shown. If anything is missing, choose <b>Check with a contact</b>. Get a signed update from another linked device or ask a friend to open <b>Settings → Chats and sharing → Exchange updates</b> and share their code, text or file. Keep your backup and passphrase to yourself.</p>
+        <p>Each contact can only supply changes they received. Try more than one if you’re unsure. Choose <b>Resume using this profile</b> only if you recognize your latest changes and the old copy is out of use. Otherwise stay read-only. Direct connections stay off until you enable them again.</p>
+      </details>
+      <details>
+        <summary>The browser can’t open my profile</summary>
+        <p>Keep your site data. Allow storage for 302.social and choose <b>Try again</b> in the same tab, especially if you opened an invitation. If the history or profile keys won’t open, keep your backup and try again after updating your browser. Clearing site data can erase your only copy.</p>
+      </details>
+      <details>
+        <summary>Help a friend who lost their device</summary>
+        <p>Check with them another way. Open their profile and choose <b>Receiving devices → They lost a device</b> to preview blocking the old profile. If they create a new one, meet again in person. You can do this later from <b>My network → Blocked → Meet again</b>. Their old conversations and connections stay separate.</p>
+      </details>
+      <details>
+        <summary>Check a backup before you need it</summary>
+        <p>Before you need a backup, try <b>Settings → Back up profile → Check a backup file</b>. Open the file with its passphrase to check its signed history against this browser. Your current copy stays in place. Download a new backup after important changes.</p>
+        <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Privacy and storage → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. Quick unlock alone cannot replace a missing backup.</p>
+      </details>
+      <details>
+        <summary>Choose a new passphrase</summary>
+        <p>Use a password manager to generate and save a unique random password of at least 16 characters. Prefer words? Open <b>Suggest a password for me</b> under the passphrase field, then choose <b>Generate words</b>. Your device picks six random words by default. You can choose five to eight. Save the entire phrase in order, spaces included. If you use Copy, remember that other applications or your clipboard history may retain it.</p>
+        <p><b>Keep your passphrase private.</b> Only the comparison words in Link up are for reading aloud. Never use them to unlock a profile.</p>
+        <p>On an unlocked device, choose <b>Settings → Privacy and storage → Change passphrase</b>. Save a new backup afterward.</p>
+      </details>
     </section>
     <section class="prose" id="troubleshooting">
       <h2>Show someone what’s going wrong</h2>
@@ -479,6 +635,7 @@
       <p>One inspiration for this project was Randall Munroe’s <a href="https://xkcd.com/3338/" rel="noreferrer">Internet Friends (xkcd #3338)</a>.</p>
       <p>Anyone can build on <a href="https://github.com/david-andrew/llap">🖖 LLAP</a>, the open network underneath 302.social. Read the <a href="https://github.com/david-andrew/302.social/blob/main/docs/design.md">design notes and research</a> or <a href="https://github.com/david-andrew/302.social">look at the code</a>.</p>
     </section>
+    </details>
   </main>
   <footer>
     <a href="#main">Back to top</a>
