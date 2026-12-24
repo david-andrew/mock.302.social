@@ -37,14 +37,21 @@ async function derive(password, salt) {
     ['encrypt', 'decrypt'],
   )
 }
-async function seal(me, key, salt) {
+function cipher(iv, additionalData) {
+  const params = { name: 'AES-GCM', iv }
+  // Keep the original passphrase and device wrappers unchanged. The
+  // separate saved sign-in also authenticates the chosen lock policy.
+  if (additionalData) params.additionalData = additionalData
+  return params
+}
+async function seal(me, key, salt, additionalData) {
   const iv = random(12)
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, utf(JSON.stringify(me)))
+  const data = await crypto.subtle.encrypt(cipher(iv, additionalData), key, utf(JSON.stringify(me)))
   const item = { salt, iv: encode(iv), data: encode(new Uint8Array(data)) }
   // Use the same read path as unlock before committing new credentials or
   // publishing a new profile. Reuse the derived key for this local check.
   try {
-    await readKeys(await unseal(item, key), me.id)
+    await readKeys(await unseal(item, key, additionalData), me.id)
   } catch {
     throw Error(
       'This browser couldn’t reopen the new keys. Nothing was saved. Try again or update your browser.',
@@ -52,8 +59,39 @@ async function seal(me, key, salt) {
   }
   return item
 }
-function unseal(item, key) {
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: decode(item.iv) }, key, decode(item.data))
+function unseal(item, key, additionalData) {
+  return crypto.subtle.decrypt(cipher(decode(item.iv), additionalData), key, decode(item.data))
+}
+// Only created after explicit authorization to stay signed in. Use a fresh
+// local key, never the passphrase-derived key or an authenticator's result.
+// Non-extractable keys can still be USED by code running in this origin.
+const loginContext = (v, token) =>
+  utf(
+    JSON.stringify([
+      '302.login/1',
+      token,
+      v.id,
+      v.password.iv,
+      v.unlockRevision,
+      v.sessionMode,
+      v.idleMinutes,
+      v.browser,
+      v.relay,
+    ]),
+  )
+export async function makeLogin(me, v) {
+  const token = encode(random(24))
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ])
+  const { iv, data } = await seal(me, key, undefined, loginContext(v, token))
+  return { token, key, iv, data, last: Date.now() }
+}
+export async function openLogin(v, login) {
+  if (!v.loginId || v.loginId !== login.token || login.key?.extractable !== false)
+    throw Error('Unlock this profile again.')
+  return readKeys(await unseal(login, login.key, loginContext(v, login.token)), v.id)
 }
 export async function protect(me, password) {
   const problem = passphraseIssue(password)

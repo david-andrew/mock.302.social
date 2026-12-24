@@ -18,7 +18,7 @@ import {
   strong,
 } from './dom.js'
 import { support } from './unlock-support.js'
-import { delays } from './session-lock.js'
+import { delays, modes, lockLabel } from './session-lock.js'
 import {
   quickMethods,
   unlockLabel,
@@ -101,16 +101,54 @@ export function methodSummary(method, action) {
   )
 }
 
+function lockChoices(s, timer) {
+  const initial = s.vault.sessionMode ?? 'tab'
+  const choices = h(
+    'select',
+    { name: 'sessionMode' },
+    [...modes].map(([value, text]) => h('option', { value }, text)),
+  )
+  choices.value = initial
+  const idle = h('select', { name: 'idleMinutes' })
+  const details = h('small', { 'aria-live': 'polite' })
+  const timeout = h('span')
+  const times = { tab: timer ? 0 : 15, stay: 120, away: 5 }
+  if (delays.has(s.vault.idleMinutes)) times[initial] = s.vault.idleMinutes
+  let previous
+  const update = () => {
+    const mode = choices.value
+    if (previous === mode) return
+    if (previous) times[previous] = Number(idle.value)
+    previous = mode
+    details.textContent =
+      mode === 'stay'
+        ? 'Anyone using this browser can open your profile, even after a restart. Only use this on a device you control.'
+        : mode === 'away'
+          ? 'Unlock again when you return from another app or tab.'
+          : 'Unlock again in a new tab or after a reload.'
+    timeout.textContent = mode === 'stay' ? 'Lock when idle' : 'Also lock when idle'
+    idle.replaceChildren(
+      ...[...delays]
+        .filter(([value]) => value)
+        .map(([value, text]) => h('option', { value }, text)),
+      h('option', { value: 0 }, mode === 'stay' ? 'Only when I lock it' : 'No idle timer'),
+    )
+    idle.value = String(times[mode])
+  }
+  choices.addEventListener('input', update)
+  choices.addEventListener('change', update)
+  update()
+  return {
+    fields: [label('On this device', choices), details, label(timeout, idle)],
+    read: () => ({ mode: choices.value, minutes: Number(idle.value) }),
+  }
+}
+
 export function unlockSettings(a, m, signal) {
   const { s } = a
   const methods = quickMethods(s.vault)
   const item = methods[0]
-  const idle = h(
-    'select',
-    { name: 'idleMinutes' },
-    [...delays].map(([value, text]) => h('option', { value }, text)),
-  )
-  idle.value = String(s.vault.idleMinutes ?? (m.timer ? 0 : 15))
+  const timing = lockChoices(s, m.timer)
   const error = h('div', { class: 'warning', role: 'alert', hidden: true })
   const password = input('currentPassword', 'Your current passphrase', {
     type: 'password',
@@ -126,7 +164,7 @@ export function unlockSettings(a, m, signal) {
         throw Error('Choose a different short name for this way to unlock.')
       await s.updateUnlock(d.get('currentPassword'), {
         action,
-        minutes: Number(idle.value),
+        ...timing.read(),
         attachment: d.get('attachment'),
         single: d.has('single'),
         label: name,
@@ -141,7 +179,9 @@ export function unlockSettings(a, m, signal) {
       error.textContent =
         e.name === 'NotAllowedError'
           ? 'Setup didn’t finish. Check your screen lock or security key, or keep using your passphrase.'
-          : errorText(e)
+          : e.name === 'DataCloneError' && timing.read().mode === 'stay'
+            ? 'This browser can’t save a sign-in. Choose another lock option to continue.'
+            : errorText(e)
       error.hidden = false
       error.scrollIntoView({ block: 'nearest' })
     }
@@ -170,7 +210,12 @@ export function unlockSettings(a, m, signal) {
                 ? 'Your other ways to unlock still work.'
                 : 'You’ll enter your passphrase to open this profile.',
             )
-          : p(delays.get(s.vault.idleMinutes)),
+          : p(lockLabel(s.vault.sessionMode, s.vault.idleMinutes)),
+      s.vault.loginId && fine('Use Settings → Lock this device to lock all tabs in this browser.'),
+      m.saved === 'timer' &&
+        s.vault.sessionMode === 'away' &&
+        !item &&
+        btn('Set up screen lock', () => a.show('unlockSettings'), 'secondary', 'Fingerprint'),
       m.saved === 'enable' &&
         note(
           added.binding.eligible
@@ -209,14 +254,17 @@ export function unlockSettings(a, m, signal) {
   if (m.timer)
     return stack(
       title('Automatic lock'),
-      p('Choose how long this tab can sit unused. Locking ends calls and clears unsaved changes.'),
       form(
         (d) => change(d, 'timer'),
-        label('Lock this tab', idle),
+        timing.fields,
+        fine(
+          'Locking ends calls and clears unsaved changes. Your other devices keep their own settings.',
+        ),
         inputPass,
         error,
         submit('Save lock time', 'Lock', 'primary', 'Saving…'),
       ),
+      link('guide.html#automatic-lock', 'How staying signed in works'),
     )
   const timerButton = btn(
     'Change automatic lock',
@@ -285,7 +333,7 @@ export function unlockSettings(a, m, signal) {
   const options = h(
     'details',
     { class: 'localSetup' },
-    h('summary', null, 'How this works and other options'),
+    h('summary', null, 'More unlock options'),
     stack(
       p(
         'Your browser checks your screen lock or security key to open the encrypted profile here. 302 never receives your fingerprint, face or PIN.',
@@ -326,7 +374,7 @@ export function unlockSettings(a, m, signal) {
   return stack(
     title(item ? 'Add a way to unlock' : 'Remember this device'),
     p(
-      'Use your screen lock or a security key next time. Anyone who can pass that check could open this profile.',
+      'Use your screen lock or a security key. Anyone who can pass that check can open this profile.',
     ),
     !s.browser &&
       fine(
@@ -336,7 +384,7 @@ export function unlockSettings(a, m, signal) {
       (d) => change(d, 'enable'),
       item && methodName,
       options,
-      label('Lock this tab when idle', idle),
+      timing.fields,
       fine('Locking ends calls and clears unsaved changes.'),
       inputPass,
       status,

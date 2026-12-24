@@ -35,7 +35,7 @@ import { chatAlerts, stopFilteredAlerts } from './alerts.js'
 import { activeThreads, unreadThreads, unreadLabel } from './conversations.js'
 import { recovery, checkBackup } from './recovery.js'
 import { delivery, inboxFile } from './carrier.js'
-import { stored } from './store.js'
+import { storedForOpening } from './store.js'
 import { storage, capacityNotice } from './storage.js'
 import {
   serviceNotice,
@@ -371,15 +371,42 @@ class App {
       )
         this.renderModal(true)
     })
-    s.watch()
+    s.watch(() => this.lockOnHide())
   }
-  destroy() {
+  disconnect() {
     this.pageLifetime?.abort()
     this.observeCalls?.()
     this.calls.close()
     this.observeLive?.()
     this.live.close()
     this.unsubscribe?.()
+  }
+  async lockOnHide() {
+    const { s } = this
+    const drafts = this.modals
+      .flatMap((m) => (m.kind === 'chat' ? [m] : [...(m.editors?.values() ?? [])]))
+      .filter((d) => d.flush && (d.dirty || d.saving) && !d.sending && !d.publishing)
+    if (!drafts.length) return s.lockHere()
+    // A phone can hide the page before the editor's save timer fires.
+    // Conceal it synchronously. Only wait for local drafts, never a send.
+    root.replaceChildren()
+    const finish = () => s.lockHere()
+    const timeout = setTimeout(finish, 1500)
+    document.addEventListener('visibilitychange', finish, { once: true })
+    try {
+      s.stopWatching()
+      this.disconnect()
+      this.abort?.abort()
+      this.modals = []
+      await Promise.allSettled(drafts.map((d) => d.flush()))
+    } finally {
+      clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', finish)
+      finish()
+    }
+  }
+  destroy() {
+    this.disconnect()
     this.dismiss()
     this.s.close()
   }
@@ -847,6 +874,8 @@ function open(s, fresh = false) {
   const invitation = pendingService
   dismissMeeting()
   current = new App(s)
+  if (s.loginUnavailable)
+    toast('You’re signed in for this tab. This browser couldn’t save your sign-in.', true)
   const page = requestedWriter
   requestedWriter = null
   const offer = () => {
@@ -931,6 +960,17 @@ async function boot() {
     open(await Session.sample())
     return
   }
+  // A back/forward cache can retain an unlocked document without its
+  // timers or broadcast messages running. Never display it on return.
+  window.addEventListener('pagehide', (e) => {
+    if (e.persisted && current) {
+      current.s.close()
+      root.replaceChildren()
+    }
+  })
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && current) location.reload()
+  })
   if (location.hash === '#messages') {
     requestedInbox = true
     history.replaceState(history.state, '', location.pathname + location.search)
@@ -952,9 +992,35 @@ async function boot() {
   await openProfile(meeting)
 }
 async function openProfile(meeting) {
-  let v
+  let v, returning, locked, notice
   try {
-    v = await stored()
+    locked = sessionStorage.getItem('302-locked') || sessionStorage.getItem('302-access-paused')
+    sessionStorage.removeItem('302-locked')
+  } catch {
+    locked = true
+  }
+  try {
+    v = await storedForOpening()
+    if (v?.loginId && !locked) {
+      const status = h(
+        'p',
+        { role: 'status' },
+        v.browser ? 'Opening your profile…' : 'Checking for lock requests…',
+      )
+      root.querySelector('main').prepend(status)
+      try {
+        const result = await Session.reopen(v)
+        returning = result.session
+        notice = result.notice
+        v = await storedForOpening()
+        if (returning && v?.loginId !== returning.vault.loginId) {
+          returning.close()
+          returning = null
+        }
+      } finally {
+        status.remove()
+      }
+    }
   } catch (e) {
     // Keep the captured invitation here while the person retries. A reload
     // would lose it because the address bar has already been cleared.
@@ -979,8 +1045,9 @@ async function openProfile(meeting) {
     root.querySelector('main').prepend(problem)
     return
   }
-  if (v) {
-    const body = gate(v, open)
+  if (returning) open(returning)
+  else if (v) {
+    const body = gate(v, open, false, notice)
     root.className = ''
     root.replaceChildren(
       h(

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { matches, id, encode } from '../protocol/fields.js'
-import { delays } from './session-lock.js'
+import { delays, modes } from './session-lock.js'
 
 // Preserve a previously enrolled credential as the first local method.
 export const quickMethods = (v) => (v?.passkey ? [v.passkey, ...(v.extraUnlocks ?? [])] : [])
@@ -61,9 +61,11 @@ export function removeMethod(v, credential) {
 // This allowlist is the only description sent in an encrypted device update.
 // It is advisory. Never copy authentication settings back from a summary.
 export function accessSummary(v) {
+  const mode = v.sessionMode ?? 'tab'
   return {
     revision: v.unlockRevision ?? 0,
     minutes: v.idleMinutes ?? 0,
+    ...(mode !== 'tab' || v.idleMinutes > 60 ? { mode } : {}),
     methods: quickMethods(v).map((item) => ({
       label: item.label || '',
       ...(item.removal ? { removal: item.removal } : {}),
@@ -72,10 +74,11 @@ export function accessSummary(v) {
     })),
   }
 }
-export function validSummary(v, withRemoval = false) {
+export function validSummary(v, version = 4) {
   return matches(v, {
     revision: (n) => Number.isSafeInteger(n) && n >= 0,
-    minutes: (n) => delays.has(n),
+    minutes: (n) => delays.has(n) && (version >= 6 || n <= 60),
+    ...(version >= 6 ? { mode: (value) => modes.has(value) } : {}),
     methods: (rows) =>
       Array.isArray(rows) &&
       rows.length <= maxMethods &&
@@ -87,7 +90,7 @@ export function validSummary(v, withRemoval = false) {
             kind: (k) => ['external', 'built-in', 'other'].includes(k),
             sync: (yes) => yes === null || typeof yes === 'boolean',
           },
-          withRemoval ? { removal: id } : {},
+          version >= 5 ? { removal: id } : {},
         ),
       ),
   })

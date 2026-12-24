@@ -191,11 +191,13 @@ export async function exportPrivate(
       ? '302.private/2'
       : '302.private/1'
   const preferences = {
-    format: access?.methods.some((m) => m.removal)
-      ? '302.private/5'
-      : access
-        ? '302.private/4'
-        : format,
+    format: access?.mode
+      ? '302.private/6'
+      : access?.methods.some((m) => m.removal)
+        ? '302.private/5'
+        : access
+          ? '302.private/4'
+          : format,
     entries: rows,
     keys,
     ...(access ? { access } : {}),
@@ -208,27 +210,16 @@ export async function exportPrivate(
 function invalid() {
   throw Error('The private data is incomplete or uses a newer format. Nothing was saved.')
 }
+const privateFormats = [1, 2, 3, 4, 5, 6].map((n) => '302.private/' + n)
 const bounded = (rows) => Array.isArray(rows) && rows.length <= 100000
 export async function importPrivate(net, me, prefs, raw, from, source) {
   const data = parseJson(raw, maxBundleBytes)
-  const v5 = data?.format === '302.private/5'
-  const v4 = v5 || data?.format === '302.private/4'
-  const v3 = v4 || data?.format === '302.private/3'
-  const v2 = data?.format === '302.private/2'
+  const version = privateFormats.indexOf(data?.format) + 1
   if (
+    !version ||
     !matches(data, {
-      format: literal(
-        v5
-          ? '302.private/5'
-          : v4
-            ? '302.private/4'
-            : v3
-              ? '302.private/3'
-              : v2
-                ? '302.private/2'
-                : '302.private/1',
-      ),
-      ...(v4 ? { access: (summary) => validSummary(summary, v5) } : {}),
+      format: literal(privateFormats[version - 1]),
+      ...(version >= 4 ? { access: (summary) => validSummary(summary, version) } : {}),
       entries: bounded,
       keys: bounded,
     })
@@ -239,7 +230,7 @@ export async function importPrivate(net, me, prefs, raw, from, source) {
   let changes = 0
   // The verified envelope, never a claim inside the description, identifies
   // the source. A report does not enroll, remove or authorize any method.
-  if (v4) {
+  if (version >= 4) {
     if (!id(from) || from === slot(me) || !known(net, me.id, from)) invalid()
     const previous = prefs.unlockReports.get(from)
     if (!previous || previous.revision <= data.access.revision) {
@@ -269,7 +260,7 @@ export async function importPrivate(net, me, prefs, raw, from, source) {
   for (const row of data.entries) {
     if (
       !Array.isArray(row) ||
-      (row.length !== 5 && !((v2 || v3) && row.length === 6 && row[0] === 'drafts'))
+      (row.length !== 5 && !(version >= 2 && row.length === 6 && row[0] === 'drafts'))
     )
       invalid()
     const [field, key, value, n, who, extra = []] = row
@@ -285,7 +276,7 @@ export async function importPrivate(net, me, prefs, raw, from, source) {
     if (seen.has(name)) invalid()
     seen.add(name)
     if (field === 'drafts') {
-      if (!v3 && writingKey(key)) invalid()
+      if (version < 3 && writingKey(key)) invalid()
       if (!bounded(extra) || (row.length === 6 && !extra.length)) invalid()
       const slots = new Set([who])
       for (const r of extra) {

@@ -30,6 +30,8 @@ export function pendingLock(net, me, vault) {
     unlockRevision: (vault.unlockRevision ?? 0) + 1,
     lockReason: reason,
   }
+  delete next.loginId
+  if (next.sessionMode === 'stay') next.sessionMode = 'tab'
   if (reason === 'method') {
     for (const credential of methods) removeMethod(next, credential)
   } else {

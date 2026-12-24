@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { quickMethods, unlockLabel } from './access-methods.js'
 import { lockExplanation } from './remote-lock.js'
+import { duration } from './session-lock.js'
 import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
@@ -139,7 +140,7 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
     div('phraseTools', suggestions, generatedHelp),
   )
 }
-export function gate(v, open, restore = false) {
+export function gate(v, open, restore = false, notice) {
   let paused
   if (!restore) {
     try {
@@ -176,6 +177,7 @@ export function gate(v, open, restore = false) {
         if (
           current?.id !== latest.id ||
           current.password.data !== latest.password.data ||
+          current.loginId !== session.vault.loginId ||
           current.unlockRevision !== latest.unlockRevision
         ) {
           session.close()
@@ -202,7 +204,7 @@ export function gate(v, open, restore = false) {
         )
       : lockExplanation(v.lockReason)
         ? warn(lockExplanation(v.lockReason))
-        : p('Unlock the profile saved in this browser.'),
+        : p(notice || 'Unlock the profile saved in this browser.'),
     !restore &&
       quickMethods(v).map((item, i) =>
         btn(
@@ -212,11 +214,24 @@ export function gate(v, open, restore = false) {
           'Fingerprint',
         ),
       ),
+    !restore &&
+      !v.lockReason &&
+      !paused &&
+      !notice &&
+      v.sessionMode === 'stay' &&
+      fine(
+        v.idleMinutes
+          ? 'After you unlock, this browser stays signed in for ' +
+              duration(v.idleMinutes) +
+              ' after your last activity.'
+          : 'This browser will stay signed in until you choose Lock this device.',
+      ),
     !v.passkey &&
+      v.sessionMode !== 'stay' &&
       !v.lockReason &&
       !restore &&
       fine(
-        'Want to use your screen lock next time? After unlocking, choose Settings → Remember this device.',
+        'In Settings, choose Automatic lock to stay signed in or Remember this device to use your screen lock.',
       ),
     form(
       (d) => unlock(d.get('password')),
@@ -369,6 +384,13 @@ export function settings(a, m, signal) {
             'Use your original device to edit your profile, block people or verify for another app.',
           ),
       !s.demo && btn('Lock this device', lockAll, '', 'Lock'),
+      !s.demo &&
+        s.vault.loginId &&
+        fine(
+          s.vault.idleMinutes
+            ? 'Signed in until ' + duration(s.vault.idleMinutes) + ' after your last activity.'
+            : 'This browser stays signed in until you lock it.',
+        ),
     ),
     !s.demo &&
       settingsGroup(
@@ -381,6 +403,8 @@ export function settings(a, m, signal) {
             '',
             'Fingerprint',
           ),
+        !s.frozen &&
+          btn('Automatic lock', () => a.show('unlockSettings', { timer: true }), '', 'Lock'),
         btn('Back up profile', () => a.show('backup'), '', 'Download'),
         btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
         btn('Use offline', () => a.show('offline'), '', 'WifiOff'),

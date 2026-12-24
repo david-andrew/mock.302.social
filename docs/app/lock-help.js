@@ -38,7 +38,7 @@ export function lockShortcut(a, id) {
 }
 const name = (s, id) => s.person(id)?.name || 'Unknown profile'
 const explanation =
-  'When the update arrives, 302 locks in every tab on that device and turns off quick unlock. Anyone with its passphrase can still open it.'
+  'When the update arrives, 302 locks every tab on that device and turns off quick unlock and staying signed in. Its passphrase still works.'
 const delay = 'An offline or modified app might never lock. Copies of messages and keys can remain.'
 function shareChange(a, op) {
   return a.s.browser

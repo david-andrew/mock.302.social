@@ -53,12 +53,21 @@ import { RelayView } from '../protocol/relay-view.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
 import { parseJson, readBounded, TransferLimit } from '../protocol/codec.js'
 import { example } from './demo.js'
-import { protect, unlock, backup, enablePasskey } from './vault.js'
+import { protect, unlock, backup, enablePasskey, makeLogin, openLogin } from './vault.js'
 import { snapshot, SnapshotLimit } from './local.js'
 import { deviceSnapshot, openDeviceSnapshot, checkDeviceSpace } from './device-pages.js'
 import { accessSummary, addMethod, removeMethod, validLabel } from './access-methods.js'
-import { delays, watchIdle } from './session-lock.js'
-import { stored, create, replace, lockAll } from './store.js'
+import { delays, modes, watchIdle, currentLogin } from './session-lock.js'
+import {
+  stored,
+  create,
+  replace,
+  lockAll,
+  savedLogin,
+  loginClock,
+  endLogin,
+  recordActivity,
+} from './store.js'
 import { pendingLock } from './remote-lock.js'
 
 export function relayOrigin(address) {
@@ -104,6 +113,8 @@ function afterPublication(me, prefs, publication) {
     editDraft(next, key, me, null, current)
   return next
 }
+
+class LockCheckUnavailable extends Error {}
 
 export class Session {
   net = new Network()
@@ -171,7 +182,7 @@ export class Session {
     return signingHead(this.net, this.user, this.slot)
   }
   requireReady() {
-    if (this.closed) throw Error('This tab is locked.')
+    if (this.closed || this.locking) throw Error('This tab is locked.')
     if (this.restoring) throw Error('Finish restoring before signing or sharing changes.')
   }
   get slot() {
@@ -218,7 +229,7 @@ export class Session {
   }
   serialize(work, signing = false) {
     const ready = () => {
-      if (this.closed) throw Error('This tab is locked.')
+      if (this.closed || (this.locking && signing)) throw Error('This tab is locked.')
       return work()
     }
     // Keep a submission in another tab from straddling a service change.
@@ -264,7 +275,7 @@ export class Session {
     } finally {
       this.close()
       globalThis.document?.getElementById('app')?.replaceChildren()
-      lockAll()
+      await lockAll()
     }
     throw Error('This device was locked. Unlock the profile again.')
   }
@@ -354,9 +365,10 @@ export class Session {
   async readDevice() {
     if (this.demo || this.fresh) return
     const latest = await stored()
-    if (!latest || latest.id !== this.me.id)
-      throw Error('This profile was removed on another tab. Reload this page.')
     if (
+      !latest ||
+      latest.id !== this.me.id ||
+      latest.loginId !== this.vault.loginId ||
       latest.unlockRevision !== this.vault.unlockRevision ||
       latest.password.data !== this.vault.password.data
     ) {
@@ -635,10 +647,25 @@ export class Session {
       }
     }, true)
   }
-  lockHere() {
+  lockHere(expiredAt) {
+    if (this.closed) return
     this.close()
     globalThis.document?.getElementById('app')?.replaceChildren()
-    globalThis.location?.reload()
+    // The other tab may have just saved a new unlock setting. Don't use
+    // its newly issued login to reopen a tab that was told to lock.
+    const reload = (extended = false) => {
+      // If the same sign-in is still in use, repeat the full startup
+      // checks. A changed or unavailable session always needs an unlock.
+      if (!extended) {
+        try {
+          sessionStorage.setItem('302-locked', 'true')
+        } catch {}
+      }
+      globalThis.location?.reload()
+    }
+    if (expiredAt && this.vault.loginId)
+      void endLogin(this.vault.loginId, expiredAt).then(reload, () => reload())
+    else reload()
   }
   checkDenial(error) {
     // An invitation-only service may stop returning history as soon as the
@@ -658,17 +685,48 @@ export class Session {
     } catch {}
     this.close()
     globalThis.document?.getElementById('app')?.replaceChildren()
-    lockAll()
+    void lockAll()
   }
   scheduleLock() {
     this.cancelIdle?.()
-    this.cancelIdle = watchIdle(this.vault.idleMinutes, () => this.lockHere())
+    const { idleMinutes, sessionMode, loginId } = this.vault
+    const current = () => !this.closed && this.vault.loginId === loginId
+    const lost = () => {
+      if (current()) this.lockHere(Infinity)
+    }
+    const lock = (at) => {
+      if (sessionMode === 'away' && document.hidden && this.lockOnHide) void this.lockOnHide()
+      else this.lockHere(at)
+    }
+    this.cancelIdle = watchIdle(idleMinutes, lock, {
+      away: sessionMode === 'away',
+      last: loginId ? this.lastActivity : undefined,
+      save:
+        loginId &&
+        ((at) => {
+          void recordActivity(loginId, at).then((saved) => {
+            if (!saved) return lost()
+            if (current()) this.channel?.postMessage({ loginId, at })
+          }, lost)
+        }),
+      checkLogin:
+        loginId &&
+        (() => {
+          void loginClock().then((login) => {
+            if (!current()) return
+            if (!currentLogin(this.vault, login)) return lost()
+            this.cancelIdle?.activity(login.last)
+          }, lost)
+        }),
+    })
   }
-  watch() {
+  watch(lockOnHide) {
     if (this.demo) return
+    this.lockOnHide = lockOnHide
     this.watching = true
     if (!this.offline) this.connectedOnce = true
     this.scheduleLock()
+    if (this.closed) return
     const channel = (this.channel = globalThis.BroadcastChannel
       ? new BroadcastChannel('302-device')
       : null)
@@ -676,6 +734,10 @@ export class Session {
       channel.onmessage = (event) => {
         if (event.data === 'lock') {
           this.lockHere()
+          return
+        }
+        if (event.data?.loginId) {
+          if (this.vault.loginId === event.data.loginId) this.cancelIdle?.activity(event.data.at)
           return
         }
         void this.serialize(() => this.readDevice()).catch(() => {
@@ -739,14 +801,20 @@ export class Session {
       }
     }
   }
-  close() {
-    this.closed = true
+  stopWatching() {
+    this.locking = true
+    this.lockOnHide = null
     this.cancelIdle?.()
     this.waking?.abort()
     this.stream?.close()
     this.serviceAccess?.close()
     this.channel?.close()
+    this.channel = null
     this.listeners.clear()
+  }
+  close() {
+    this.closed = true
+    this.stopWatching()
   }
   async post(wire, event, upload) {
     let response, receipt
@@ -945,7 +1013,16 @@ export class Session {
   }
   async updateUnlock(
     current,
-    { action, minutes, attachment, single, label = '', credential, signal },
+    {
+      action,
+      minutes,
+      mode = this.vault.sessionMode ?? 'tab',
+      attachment,
+      single,
+      label = '',
+      credential,
+      signal,
+    },
   ) {
     const prior = this.vault
     if (
@@ -955,6 +1032,7 @@ export class Session {
       this.frozen ||
       !current ||
       !['enable', 'timer', 'remove'].includes(action) ||
+      !modes.has(mode) ||
       !delays.has(minutes)
     )
       throw Error('Unlock your active profile and enter your current passphrase.')
@@ -985,10 +1063,22 @@ export class Session {
         v.idleMinutes !== prior.idleMinutes
       )
         throw Error('The device settings changed. Unlock this profile again.')
-      const updated = { ...v, idleMinutes: minutes, unlockRevision: (v.unlockRevision ?? 0) + 1 }
+      const updated = {
+        ...v,
+        sessionMode: mode,
+        idleMinutes: minutes,
+        unlockRevision: (v.unlockRevision ?? 0) + 1,
+      }
       if (action === 'remove') removeMethod(updated, credential)
       if (next) addMethod(updated, next, label)
-      this.vault = await replace(v, updated)
+      const remember = mode === 'stay' && action !== 'remove'
+      if (remember && this.offline)
+        throw Error('Reconnect to check for lock requests before staying signed in.')
+      const login = remember ? await makeLogin(this.me, updated) : null
+      signal.throwIfAborted()
+      if (this.closed) throw Error('Unlock this profile again.')
+      this.vault = await replace(v, updated, [], login)
+      this.lastActivity = login?.last
       this.scheduleLock()
       this.channel?.postMessage('lock')
       this.notify()
@@ -1037,6 +1127,7 @@ export class Session {
       const { password } = await protect(me, next)
       if (this.closed) throw Error('This tab is locked.')
       this.vault = await replace(prior, { ...prior, password })
+      this.scheduleLock()
       this.channel?.postMessage('lock')
       this.notify()
     })
@@ -1287,6 +1378,47 @@ export class Session {
   }
   static async resume(v, password, restore = false, credential) {
     const me = await unlock(v, password, credential)
+    const s = await Session.openProfile(v, me, restore, password === undefined)
+    if (v.sessionMode === 'stay' && !restore && !s.frozen && !s.offline && !v.lockReason) {
+      try {
+        // Another tab might have already signed in while this one was
+        // locked. Don't replace its session out from under it.
+        if (v.loginId && currentLogin(s.vault, await loginClock())) {
+          s.lastActivity = Date.now()
+          if (!(await recordActivity(v.loginId, s.lastActivity))) throw Error()
+        } else {
+          const login = await makeLogin(me, s.vault)
+          s.vault = await replace(s.vault, s.vault, [], login)
+          s.lastActivity = login.last
+        }
+      } catch {
+        // Losing support for persistent keys must not prevent signing in.
+        s.loginUnavailable = true
+      }
+    }
+    return s
+  }
+  static async reopen(v) {
+    if (v.sessionMode !== 'stay' || !v.loginId) return {}
+    let s
+    try {
+      const login = await savedLogin()
+      if (!currentLogin(v, login)) throw Error()
+      const me = await openLogin(v, login)
+      // Use the same verified history and mandatory relay check as a
+      // screen-lock sign-in. Never downgrade to offline access by accident.
+      s = await Session.openProfile(v, me, false, true)
+      const latest = await loginClock()
+      if (s.frozen || s.closed || !currentLogin(v, latest)) throw Error()
+      s.lastActivity = latest.last
+      return { session: s }
+    } catch (error) {
+      s?.close()
+      await endLogin(v.loginId)
+      return error instanceof LockCheckUnavailable ? { notice: error.message } : {}
+    }
+  }
+  static async openProfile(v, me, restore, requireOnline) {
     const s = new Session(me, v)
     if (v.history) {
       const { net, state } = await openDeviceSnapshot(me, v.history)
@@ -1315,9 +1447,9 @@ export class Session {
         await s.refresh()
       } catch (error) {
         if (!v.history || s.closed) throw error
-        if (password === undefined) {
+        if (requireOnline) {
           s.close()
-          throw Error(
+          throw new LockCheckUnavailable(
             'Couldn’t check for a lock or removal. Try again online or use your passphrase to open the saved copy.',
           )
         }

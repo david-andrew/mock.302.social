@@ -154,7 +154,11 @@ function waitForInstall(worker, signal) {
 export function appUpdates(a, signal) {
   const notice = note(
     strong('A new version is ready.'),
-    p('Your other windows can stay open. You’ll unlock this tab again after it reloads.'),
+    p(
+      a.s.vault.loginId
+        ? 'Your other windows can stay open. Your sign-in stays on its usual timer.'
+        : 'Your other windows can stay open. You’ll unlock this tab again after it reloads.',
+    ),
     btn(
       'Reload this tab',
       async () => {

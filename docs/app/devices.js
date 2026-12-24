@@ -9,7 +9,7 @@ import { service, stun } from './live.js'
 import { Session } from './session.js'
 import { methodSummary, testUnlock, confirmDevice } from './unlock-settings.js'
 import { accessSummary, quickMethods } from './access-methods.js'
-import { delays } from './session-lock.js'
+import { lockLabel } from './session-lock.js'
 import { lockAll } from './store.js'
 import { openApprovalData } from './device-state.js'
 import { comparison } from './compare.js'
@@ -384,7 +384,10 @@ function oneDevice(a, d) {
               ? (here ? '' : 'Last shared · ') +
                   (count
                     ? 'Passphrase + ' + count + (count === 1 ? ' other way' : ' other ways')
-                    : 'Passphrase only')
+                    : report.mode === 'stay'
+                      ? 'Passphrase'
+                      : 'Passphrase only') +
+                  (report.mode === 'stay' ? ' · Can stay signed in' : '')
               : 'Sign-in methods haven’t been shared yet',
           ),
       ),
@@ -506,7 +509,7 @@ export function deviceAccess(a, m, signal) {
       ),
     ),
     report && !report.methods.length && fine('No quick unlock methods set up.'),
-    report && fine('Automatic lock · ' + delays.get(report.minutes)),
+    report && fine('Automatic lock · ' + lockLabel(report.mode, report.minutes)),
     here &&
       !s.frozen &&
       btn(

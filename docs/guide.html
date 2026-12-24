@@ -76,6 +76,7 @@
           <a href="#devices">Use two devices</a>
           <a href="#device-sync">Keep my devices in sync</a>
           <a href="#unlock">Remember this device</a>
+          <a href="#automatic-lock">Stay signed in or lock when you leave</a>
           <a href="#lock-help">Choose who can lock a lost device</a>
           <a href="#storage">Check storage</a>
           <a href="#recovery">Lost device or forgotten passphrase</a>
@@ -379,7 +380,7 @@
         <button class="secondary" type="button" aria-controls="unlockResult">Check this browser</button>
         <p id="unlockResult" role="status">See what this browser supports. No profile needed. This check stays here and won’t create a login.</p>
       </div>
-      <p>Choose when this tab should lock if you step away. Locking ends calls and clears unsaved changes. Use <b>Lock</b> before handing your device to someone else.</p>
+      <p><a href="#automatic-lock">Choose when to lock</a> separately on each phone or computer. A screen lock can save you typing your passphrase even if you prefer to unlock every time.</p>
       <p>Open <b>Settings → Devices → Sign-in methods</b> under a device to see how you can get in. Choose <b>Try it now</b> to test a saved method without signing out. You can change the lock time, add another way to unlock or remove one. This leaves the saved login in your password manager or on the key. You can delete it there too.</p>
       <p>Each browser has its own copy. Give it a name you’ll recognize under <b>Rename device</b>. Your devices can share that name in a private update. Other people see <b>Original device</b> or a number such as <b>Linked device 2</b>. The number stays the same even if you remove another device.</p>
       <p>When you look at another device, you see the last list it sent in a private update. Send a fresh update to check for changes. To stop a linked device from getting new messages, <a href="#recovery">remove that device</a> on the original.</p>
@@ -388,12 +389,21 @@
         <p>Your browser checks your screen lock or security key. Your face, fingerprint and PIN stay with the device. Some providers can copy the login across devices. For one that stays on a single device or key, choose <b>Only accept a login that can’t sync</b> during setup.</p>
         <p>This tells you what the provider reports. A portable key can work on different computers. 302 can’t tell who entered a PIN, identify your exact computer or check its disk encryption. Some browsers can sign in to websites but can’t unlock encrypted data. If setup fails, keep using your passphrase.</p>
       </details>
+      <h3 id="automatic-lock">Stay signed in or lock when you leave</h3>
+      <p>Open <b>Settings → Automatic lock</b> on the device you want to change. Choose an option, enter this device’s passphrase and select <b>Save lock time</b>.</p>
+      <ul>
+        <li><b>Ask each time I open 302</b> is the default. A reload or a new tab asks you to unlock again. You can also set a timer for an open tab.</li>
+        <li><b>Lock when I switch away</b> locks as soon as your browser tells 302 the tab is hidden. On a phone, set up <a href="#unlock">Remember this device</a> to use your screen lock when you return. Your phone decides whether to use a fingerprint, face or PIN.</li>
+        <li><b>Stay signed in</b> reopens your profile in this browser, even after a restart. The suggested timer is two hours from your last activity in any 302 tab. Reloading and receiving messages don’t reset it. <b>Only when I lock it</b> turns the timer off.</li>
+      </ul>
+      <p><b>Anyone who can use this browser can use a signed-in profile.</b> Only stay signed in on a device you control. 302 saves a separate key in this browser. While the app is closed it can’t remove that key on a schedule. It checks the time before reopening.</p>
+      <p>Use <b>Settings → Lock this device</b> before handing it to someone. This ends the sign-in in every tab of this browser. Your choice applies again after you unlock. Locking ends calls and can discard unsaved changes. If you use a shared relay, 302 checks for a lock or removal before it reopens automatically. Offline, use your passphrase.</p>
       <h3 id="lock-help">Who can help if I lose a device?</h3>
       <p>On the device you want to protect, choose <b>Settings → Devices → Sign-in methods → Who can lock this device?</b> Pick someone you’ve linked with in person, then review and confirm. Anyone with a copy of the network can see who you chose and which device they can lock. They can use this permission once, even if you didn’t ask. You can withdraw it here. Ending the direct link also ends it.</p>
       <p>Choose <b>Keep instructions for later</b> and save the note somewhere else. It lists your helpers and the device name they see. Update it when you change helpers. You still need a separate backup.</p>
       <p><b>If you lose it,</b> call the person you chose or speak to them in person. They can open your profile and choose <b>Help lock a device</b>. They should check with you another way and confirm the device number before acting. They confirm with their own screen lock, security key or passphrase. Never give them yours. On a second device, <b>Settings → Devices → Lost a device?</b> shows who to ask and which name they see.</p>
       <p><b>Still have your original?</b> From a linked device’s <b>Sign-in methods</b> you can request a lock yourself. To turn off just one method, choose <b>Remove this method</b> under its name. This leaves any others working. <b>Remove device</b> is stronger. It also tells your contacts to stop sending new messages to that device.</p>
-      <p>The request is public. Your private device and login names stay private. The app locks open tabs and disables quick unlock when it gets the request. You can open the saved copy again with its passphrase. Your helper can’t sign in for you. A lock can’t erase old data or stop someone who copied your keys.</p>
+      <p>The request is public. Your private device and login names stay private. When a device receives a lock request, 302 locks its tabs and turns off both quick unlock and staying signed in. You can open the saved copy again with its passphrase. Your helper can’t sign in for you. A lock can’t erase old data or stop someone who copied your keys.</p>
       <p><b>Delivery matters.</b> Without a service, share an update. A lost device may never receive it. <b>Sign-in methods</b> shows if a private update from that device included the request. Even then, you can’t know for sure that it locked.</p>
       <p>With a service, quick unlock checks for changes first. If that check fails, use your passphrase to open the saved copy. If the service stops accepting a linked device, 302 locks the open session. Check its status on the original device.</p>
       <h3 id="storage">How much can I keep?</h3>
@@ -418,7 +428,7 @@
     <section class="prose" id="app-updates">
       <h2>Update the app</h2>
       <p>New tabs use the latest version your browser has finished saving. An open tab stays as it is so you can finish a message, call or signup.</p>
-      <p>While online, open <b>Settings → Check for app updates</b>. If a new version is ready, choose <b>Reload this tab</b> and unlock again. Your other tabs can stay open. On an older version without that button, finish your work and reload the page while online. Give the update time to download, then reload once more if needed.</p>
+      <p>While online, open <b>Settings → Check for app updates</b>. If a new version is ready, choose <b>Reload this tab</b> and unlock if asked. Your other tabs can stay open. On an older version without that button, finish your work and reload the page while online. Give the update time to download, then reload once more if needed.</p>
       <p><b>Keep your site data.</b> Clearing it can remove your profile and messages from this browser. You don’t need to clear your cache to update. Keep a <a href="#recovery">backup</a> somewhere safe.</p>
     </section>
     <section class="prose" id="offline">
