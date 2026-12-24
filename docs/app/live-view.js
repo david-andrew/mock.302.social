@@ -172,7 +172,7 @@ export function deviceSync(a, m, signal) {
         : 'Use the same service on both devices for posts and messages.',
     ),
     fine(
-      'Passphrases and unlock keys stay here. Updates are encrypted. Sloppy sees your IP address and connection time.',
+      'Passphrases and unlock keys stay here. Updates are encrypted. The connection service sees your IP address and when you connect.',
     ),
   )
   const fallback = h(
@@ -359,7 +359,7 @@ export function liveSettings(a, m, signal) {
               'You share profiles, posts, links, reports, blocks and who messaged whom. Messages stay encrypted.',
             ),
           fine(
-            'Anyone in your network can connect. They and Sloppy, the connection service, see your IP address.',
+            'Anyone in your network can connect. They and the connection service see your IP address.',
           ),
           form(
             async (d) => {

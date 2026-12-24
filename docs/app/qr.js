@@ -30,13 +30,20 @@ export function camera(signal, read, fallback = 'Use the manual option.') {
     'aria-label': 'Looking for the other code',
   })
   video.muted = true
+  const opening =
+    typeof fallback === 'function'
+      ? h('small', { class: 'openingCamera', role: 'status' }, 'Opening camera…')
+      : null
   const panel = div(
     'liveScan',
     video,
-    fine('Point your camera at the other screen. You can go first.'),
+    opening ?? fine('Point your camera at the other screen. You can go first.'),
   )
-  let stream, timer
+  let stream,
+    timer,
+    stopped = false
   function stop() {
+    stopped = true
     clearTimeout(timer)
     stream?.getTracks().forEach((t) => t.stop())
     video.srcObject = null
@@ -49,7 +56,9 @@ export function camera(signal, read, fallback = 'Use the manual option.') {
     })
     if (signal.aborted) return stop()
     video.srcObject = stream
+    stream.getVideoTracks()[0]?.addEventListener('ended', failed, { once: true })
     await video.play()
+    opening?.remove()
     let detector
     try {
       if (
@@ -61,7 +70,7 @@ export function camera(signal, read, fallback = 'Use the manual option.') {
     const canvas = h('canvas')
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const tick = async () => {
-      if (signal.aborted) return
+      if (stopped) return
       let data
       if (video.videoWidth && video.videoHeight && video.readyState >= 2) {
         if (detector) {
@@ -72,7 +81,7 @@ export function camera(signal, read, fallback = 'Use the manual option.') {
           }
         } else {
           if (!globalThis.jsQR) await import('../vendor/jsQR.js')
-          if (signal.aborted) return
+          if (stopped) return
           const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight))
           canvas.width = Math.floor(video.videoWidth * scale)
           canvas.height = Math.floor(video.videoHeight * scale)
@@ -83,21 +92,22 @@ export function camera(signal, read, fallback = 'Use the manual option.') {
           })?.data
         }
       }
-      if (data && !signal.aborted) {
+      if (data && !stopped) {
         try {
           await read(data)
         } catch (error) {
           toast(errorText(error), true)
         }
       }
-      if (!signal.aborted) timer = setTimeout(() => tick().catch(failed), 350)
+      if (!stopped) timer = setTimeout(() => tick().catch(failed), 350)
     }
     await tick()
   }
   function failed() {
+    if (stopped) return
     stop()
-    if (!signal.aborted)
-      panel.replaceChildren(icon('CameraOff'), fine('Camera unavailable. ' + fallback))
+    if (typeof fallback === 'function') panel.replaceChildren(fallback())
+    else panel.replaceChildren(icon('CameraOff'), fine('Camera unavailable. ' + fallback))
   }
   void start().catch(failed)
   return panel

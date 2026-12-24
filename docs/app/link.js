@@ -26,7 +26,10 @@ import {
   icon,
   errorText,
 } from './dom.js'
-import { qr, camera } from './qr.js'
+import { qr } from './qr.js'
+import { scanPanel } from './scan.js'
+import { scanCode, readScanCode, scanTag } from '../protocol/relay-access.js'
+import { endpoint, freshNonce } from '../protocol/live.js'
 import { updateQr, updateCamera } from './qr-series.js'
 import { comparison, personalWords, findProfile } from './compare.js'
 import { meetingFingerprint } from '../protocol/words.js'
@@ -34,7 +37,7 @@ import { qrText, readQr } from '../protocol/events.js'
 import { transferText, transferPrefix } from '../protocol/transfer.js'
 import { deliveryPrefix, changesPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
 import { maxBundleBytes } from '../protocol/codec.js'
-import { linkStatus } from '../protocol/links.js'
+import { linkStatus, pendingLinks } from '../protocol/links.js'
 import { isMeetingCode } from '../protocol/encounter.js'
 import { invitationPrefix as groupPrefix, localCode } from './service-invite.js'
 import { pendingButton, refreshAt } from './pending.js'
@@ -58,7 +61,7 @@ function checkUpdateType(a, data) {
   const code = localCode(data)
   if (isMeetingCode(code))
     throw Error(
-      'That’s a meeting code. Open Link up and choose “Show or scan a code”, or use offline exchange on both screens.',
+      'That’s a meeting code. Open Link up on both screens, or both choose offline exchange.',
     )
   if (code.startsWith(groupPrefix))
     throw Error(
@@ -227,58 +230,200 @@ export function transfer(a, m, signal) {
       ),
   )
 }
-function relayCode(a, m, signal) {
+// A personal lookup works even when neither browser has a camera.
+function wordLookup(a, m, signal) {
   const { s, me } = a
-  return stack(
-    div(
-      'codes',
-      div('myCode', qr(qrText(me), 'Your personal code')),
-      s.demo
-        ? div('camera errorCam', icon('QrCode'), fine('Sample only. No camera needed.'))
-        : camera(
-            signal,
-            readCode(a, m),
-            m.id
-              ? 'Ask your friend to scan your code.'
-              : 'Ask your friend to scan or choose “Find each other by words” below.',
-          ),
+  return h(
+    'details',
+    {
+      class: 'localSetup myCodeLookup meetingOptions',
+      open: m.lookup,
+      ontoggle: (e) => {
+        if (signal.aborted) return
+        if (e.target.open && !m.lookup)
+          e.target.querySelector('summary').scrollIntoView({ block: 'start' })
+        m.lookup = e.target.open
+      },
+    },
+    h('summary', null, 'Find each other by words'),
+    p(
+      'Read your personal words to your friend, or enter theirs. Then compare the new set on both screens.',
     ),
-    !m.id &&
-      h(
-        'details',
-        {
-          class: 'localSetup myCodeLookup',
-          open: m.lookup,
-          ontoggle: (e) => {
-            if (!signal.aborted) m.lookup = e.target.open
-          },
-        },
-        h('summary', null, 'Find each other by words'),
-        p(
-          'Read your personal words to the other person, or type theirs below. Once you find each other, you’ll see a new set to compare together.',
-        ),
-        div('myCode', personalWords(me, (m.personal ??= {}), signal)),
-        form(
-          async (d) => {
-            const id = await findProfile(s.net.people.values(), d.get('code'), m.personal.language)
-            if (!signal.aborted) choose(a, m, id)
-          },
-          div(
-            'row',
-            input('code', 'Their eight words or code', {
-              spellcheck: 'false',
-              value: m.lookupText ?? '',
-              oninput: (e) => (m.lookupText = e.target.value),
-              required: true,
-              autocomplete: 'off',
-              maxlength: 220,
-              'aria-label': 'Their code',
-            }),
-            submit('Check', null, 'secondary'),
-          ),
-        ),
+    div('myCode', personalWords(me, (m.personal ??= {}), signal)),
+    form(
+      async (d) => {
+        const id = await findProfile(s.net.people.values(), d.get('code'), m.personal.language)
+        if (!signal.aborted) choose(a, m, id)
+      },
+      div(
+        'row',
+        input('code', 'Their eight words or code', {
+          spellcheck: 'false',
+          value: m.lookupText ?? '',
+          oninput: (e) => (m.lookupText = e.target.value),
+          required: true,
+          autocomplete: 'off',
+          maxlength: 220,
+          'aria-label': 'Their code',
+        }),
+        submit('Check', null, 'secondary'),
       ),
+    ),
+    m.scan?.nonce &&
+      fine('Your group service sees who scans whose code. Camera images stay on this device.'),
   )
+}
+
+// Group members already have each other’s public profiles. Keep the scan
+// on their existing service. Its hint never chooses a profile for them.
+function groupScan(a, m, signal) {
+  const { s, me } = a
+  const access = s.access
+  const state = (m.scan ??= {
+    nonce: access?.scanHints ? freshNonce() : null,
+    expires: Date.now() + 5 * 60_000,
+  })
+  const restart = () => {
+    delete m.scan
+    a.renderModal()
+  }
+  if (state.nonce && (!access?.scanHints || state.expires <= Date.now()))
+    return stack(title('Meeting code expired'), btn('Start again', restart, 'primary', 'RefreshCw'))
+  if (s.frozen) return warn('Use an active device to link up.')
+  const panel = scanPanel(signal, read, 'Camera unavailable. Find each other by words below.')
+  const lookup = wordLookup(a, m, signal)
+  panel.code.replaceChildren(
+    qr(state.nonce ? scanCode(s.slot, state.nonce) : qrText(me), 'Your meeting code'),
+  )
+  const active = () =>
+    !signal.aborted && a.modal === m && (!state.nonce || Date.now() < state.expires)
+  function owner(slot) {
+    const id = endpoint(s.net, slot)?.owner
+    if (id === me) throw Error('That’s your own profile. Scan the other screen.')
+    if (!id || !a.v.available(id))
+      throw Error('Check that you’re both using the same group service.')
+    if (m.expected && id !== m.expected) throw Error('You’re checking a different person.')
+    return id
+  }
+  const manual = btn(
+    'Compare words',
+    () => {
+      if (active() && state.read) choose(a, m, owner(state.read.slot))
+    },
+    'secondary',
+  )
+  const alternative = div('oneCamera', manual)
+  lookup.querySelector('summary').after(alternative)
+  // Keep the camera open across unrelated posts. An incoming signed
+  // confirmation must still bring up the ordinary Review action.
+  const pending = pendingButton(a, signal, { inline: true, id: m.expected })
+  m.keep = () =>
+    !m.id &&
+    !s.frozen &&
+    !pending &&
+    !pendingLinks(s.net, me).length &&
+    (!state.nonce || access.scanHints) &&
+    (!state.read ||
+      (endpoint(s.net, state.read.slot)?.owner === state.read.owner &&
+        a.v.available(state.read.owner)))
+  function matches(incoming, code) {
+    return incoming.slot === code.slot && incoming.tag === code.tag
+  }
+  let timerSet = false
+  function refresh() {
+    if (!active()) return
+    const { incoming, read } = state
+    const received = incoming && (!read || matches(incoming, read))
+    panel.checks(received, !!read)
+    alternative.hidden = !read
+    if (!read) return
+    if (endpoint(s.net, read.slot)?.owner !== read.owner || !a.v.available(read.owner)) {
+      panel.wait(
+        false,
+        'That device is no longer available.',
+        btn('Start again', restart, 'secondary'),
+      )
+      alternative.hidden = true
+      return
+    }
+    if (received && state.sent) {
+      choose(a, m, read.owner)
+      return
+    }
+    const waiting = read.tag && !state.failed && Date.now() < read.retryAt
+    if (waiting) {
+      panel.wait(false, 'Keep showing your code to ' + s.person(read.owner).name + '.')
+      if (!timerSet) {
+        timerSet = true
+        refreshAt(signal, read.retryAt, refresh)
+      }
+    } else {
+      const message = state.failed
+        ? 'Couldn’t check their scan. Compare together instead.'
+        : read.tag
+          ? 'Both scanned? You can compare the words now.'
+          : 'Let them scan your code too.'
+      panel.wait(false, message, manual)
+    }
+  }
+  async function read(text) {
+    if (!active() || state.read) return
+    const code = readScanCode(text)
+    const slot = code?.slot ?? readQr(text)
+    if (!slot) {
+      if (isMeetingCode(localCode(text)))
+        throw Error(
+          'That’s a code from outside the group. Use profiles in the same group to link up.',
+        )
+      checkUpdateType(a, text)
+      throw Error('Ask your friend to open Link up.')
+    }
+    const local = {
+      slot,
+      owner: owner(slot),
+      tag: code && state.nonce ? await scanTag(code.nonce) : null,
+      retryAt: Date.now() + 12000,
+    }
+    if (!active()) return
+    if (local.tag && state.incoming && !matches(state.incoming, local))
+      throw Error('That code doesn’t match the other screen. Start again together.')
+    state.read = local
+    lookup.open = false
+    refresh()
+    if (!local.tag) return
+    try {
+      await access.reportScan(code, state.nonce, signal)
+      state.sent = true
+    } catch {
+      state.failed = true
+    }
+    refresh()
+  }
+  if (state.nonce) {
+    refreshAt(signal, state.expires, () => a.renderModal())
+    access.watchScan(
+      state.nonce,
+      (hint) => {
+        if (!active() || state.incoming || (state.read && !matches(hint, state.read))) return
+        const who = endpoint(s.net, hint.slot)?.owner
+        if (!who || who === me || !a.v.available(who) || (m.expected && m.expected !== who)) return
+        state.incoming = hint
+        refresh()
+      },
+      signal,
+    )
+  }
+  if (s.demo)
+    panel.reader.replaceChildren(
+      stack(
+        fine('Practice without a camera. Reload to reset.'),
+        btn('Try a sample link', () => choose(a, m, s.demo.keys[11].id), 'primary', 'QrCode'),
+        btn('Create a profile', () => a.show('start'), 'text'),
+      ),
+    )
+  else if (!state.read) panel.start()
+  refresh()
+  return panel.view(null, pending, lookup)
 }
 export function linkUp(a, m, signal) {
   const { s, me } = a
@@ -299,6 +444,22 @@ export function linkUp(a, m, signal) {
       ),
     )
   if (s.browser && !m.offline) return linkChoice(a, m, signal)
+  // Starting from a profile pins the lookup to that person. An unfinished
+  // meeting already has a peer and can go directly back to the comparison.
+  if (
+    !s.browser &&
+    !s.demo &&
+    m.id &&
+    !m.scan &&
+    !m.offline &&
+    !linkStatus(s.net, me, m.id).expires
+  ) {
+    m.expected = m.id
+    delete m.id
+  }
+  if (!s.browser && m.expected && !a.v.available(m.expected))
+    return warn('That profile isn’t available to link.')
+  if (!s.browser && !m.id) return groupScan(a, m, signal)
   const id = m.id
   if (id && !a.v.available(id)) return warn('That profile isn’t available to link.')
   const state = id && linkStatus(s.net, me, id)
@@ -343,6 +504,7 @@ export function linkUp(a, m, signal) {
         'Check',
       ),
     )
+  const scanned = m.scan?.read?.owner === id && !!id
   const content = stack(
     title(
       done
@@ -357,23 +519,28 @@ export function linkUp(a, m, signal) {
                 ? 'Your turn to confirm'
                 : state.direct
                   ? 'Check in again'
-                  : 'Is this who you met?',
+                  : scanned
+                    ? 'Compare with ' + peer.name
+                    : 'Is this who you met?',
     ),
     m.replacing &&
       !done &&
       note('Check the new profile with the person in front of you. The old profile stays blocked.'),
   )
   if (id) {
-    content.append(row(face(s, id, 44), strong(peer.name)))
+    if (!s.browser && !done) content.classList.add('meetingCompare')
+    if (!scanned || done || mine || theirs || state.direct)
+      content.append(row(face(s, id, 44), strong(peer.name)))
     const check = (active, label) =>
       div('step' + (active ? ' done' : ''), icon(active ? 'CircleCheck' : 'CircleDot'), label)
-    content.append(
-      div(
-        'progressSteps',
-        check(done || mine, done || mine ? 'You confirmed' : 'Your turn'),
-        check(done || theirs, done || theirs ? 'They confirmed' : 'Their turn'),
-      ),
-    )
+    if (!scanned || done || mine || theirs)
+      content.append(
+        div(
+          'progressSteps',
+          check(done || mine, done || mine ? 'You confirmed' : 'Your turn'),
+          check(done || theirs, done || theirs ? 'They confirmed' : 'Their turn'),
+        ),
+      )
     if (done) {
       content.append(note('You and ' + peer.name + ' both confirmed.'))
     } else {
@@ -410,17 +577,22 @@ export function linkUp(a, m, signal) {
         'Check',
         { disabled: true },
       )
+      if (s.browser)
+        content.append(
+          p('While you’re together, read all eight words in order. If any differ, stop.'),
+        )
       content.append(
-        p(
-          s.demo
-            ? 'Practice comparing all eight words in order. Only confirm in person when both screens match.'
-            : 'While you’re together, read all eight words in order. If any differ, stop.',
-        ),
         comparison(meetingFingerprint(me, id, epoch), (m.comparison ??= {}), signal, {
+          meeting: !s.browser,
           ready: (ok) => (confirm.disabled = !ok),
         }),
       )
-      if (!mine) content.append(confirm)
+      if (!mine) {
+        if (scanned) content.append(fine('Your confirmation will be visible to your group.'))
+        content.append(confirm)
+        if (scanned)
+          content.append(btn('Something doesn’t match', () => a.dismiss(), 'text danger'))
+      }
       if (mine || theirs) {
         content.append(
           fine(
@@ -465,17 +637,9 @@ export function linkUp(a, m, signal) {
   } else {
     content.append(
       p(
-        s.browser
-          ? 'Choose offline exchange on both devices. Take turns scanning your latest codes or swapping files.'
-          : 'Open Link up on both phones. Hold one phone still and scan its code with the other.',
+        'Choose offline exchange on both devices. Take turns scanning your latest codes or swapping files.',
       ),
     )
-    if (s.demo)
-      content.append(
-        note('This is a practice link. It disappears when you reload.'),
-        btn('Try a sample link', () => choose(a, m, s.demo.keys[11].id), 'primary', 'QrCode'),
-        btn('Create a profile', () => a.show('start'), 'text'),
-      )
     const waiting = pendingButton(a, signal, { inline: !s.browser })
     if (waiting) content.append(waiting)
   }
@@ -487,13 +651,13 @@ export function linkUp(a, m, signal) {
         ),
       )
     content.append(exchange(a, m, signal))
-  } else if (!done && (!id || !theirs)) content.append(relayCode(a, m, signal))
+  }
   if (done) {
     const next = afterMeeting(a, id, signal)
     if (next) content.append(next)
     content.append(btn('Done', () => a.dismiss(), next ? 'secondary' : 'primary', 'Check'))
   }
-  if (!done)
+  if (!done && !scanned)
     content.append(
       fine(
         'The words are public. They can’t unlock a profile or prove that someone is honest, unique or using their own device.',

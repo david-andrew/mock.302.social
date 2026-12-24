@@ -55,7 +55,7 @@ const until = (n) => new Date(n).toLocaleTimeString([], { hour: 'numeric', minut
 const iceChoice = () =>
   check('ice', 'Use Google to help connect across networks. It sees my network address.')
 const privacy =
-  'Sloppy helps the browsers find each other. The service and the other browser can see your network address.'
+  'The helper and the connection service can see your network address.'
 const summary =
   'Includes the app version, browser family, steps, error types, timings, device settings and account counts. No names, passwords, keys, contacts, message text or photos.'
 const statusLine = () => h('small', { role: 'status', class: 'debugStatus' }, status)

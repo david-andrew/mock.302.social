@@ -324,7 +324,7 @@ function directReturn(a, m, signal, automatic = false) {
             ? 'Choose Receive directly on your new device first.'
             : 'Choose Send directly on your original device after approving.',
         ),
-        fine('Sloppy helps connect your devices and sees their network addresses.'),
+        fine('The connection service sees both devices’ network addresses.'),
         check('stun', 'Let Google help across networks. It sees my network address.'),
         submit(sending ? 'Send directly' : 'Receive directly', 'Wifi', 'secondary'),
       ),
@@ -952,7 +952,7 @@ export function addDevice(a, m, signal) {
           'autoReturn',
           check('sendOnce', 'Send approval automatically over Wi-Fi'),
           fine(
-            'On the new device, choose Use Wi-Fi instead → Receive directly first. Sloppy sees both network addresses.',
+            'On the new device, choose Use Wi-Fi instead → Receive directly first. The connection service sees both network addresses.',
           ),
         ),
       offer &&

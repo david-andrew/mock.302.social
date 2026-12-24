@@ -18,7 +18,9 @@ import { invitationPrefix as groupPrefix, localCode, readServiceInvite } from '.
 import { afterMeeting } from './live-view.js'
 import { comparison } from './compare.js'
 import { pendingButton, refreshAt } from './pending.js'
-import { qr, camera } from './qr.js'
+import { qr } from './qr.js'
+import { scanPanel, scanOptions } from './scan.js'
+import { scanPrefix } from '../protocol/relay-access.js'
 import {
   h,
   div,
@@ -50,68 +52,80 @@ const descriptions = {
   unavailable: 'No direct connection. Try the same Wi-Fi network or exchange files.',
   disconnected: 'The other device disconnected.',
 }
-function reset(a, m, offline = false) {
+function stopMeeting(m) {
   m.dispose?.()
   m.keep = m.dispose = m.encounter = undefined
+}
+function reset(a, m, { offline = false, resume = false } = {}) {
+  stopMeeting(m)
   if (offline && m.guest) m.expected = invitationOwner(m.guest)
   delete m.guest
   m.offline = offline
-  a.renderModal()
+  if (resume) a.back()
+  else a.renderModal()
 }
 const step = (done, text) =>
   div('step' + (done ? ' done' : ''), icon(done ? 'CircleCheck' : 'CircleDot'), text)
 const offlineWarning =
   'Both choose this option. Your code or file immediately shares all public history, including profiles, posts, links, reports, blocks and who messaged whom.'
-function offlineExchange(a, m, online) {
-  const steps = stack(
+function offlineExchange(a, m) {
+  return stack(
     fine(offlineWarning),
-    btn(
-      'Use offline exchange',
-      () => reset(a, m, true),
-      online ? 'secondary' : 'primary',
-      'FileUp',
-    ),
+    btn('Use offline exchange', () => reset(a, m, { offline: true }), 'secondary', 'FileUp'),
     btn(
       'Get ready to meet offline',
       () =>
         a.show('offline', {
-          resume: () => {
-            a.back()
-            reset(a, m, true)
-          },
+          resume: () => reset(a, m, { offline: true, resume: true }),
         }),
       'text',
       'WifiOff',
     ),
   )
-  return online
-    ? h(
-        'details',
-        { class: 'localSetup meetOffline' },
-        h('summary', null, 'Meeting offline?'),
-        steps,
-      )
-    : steps
+}
+function joinFirst(a) {
+  return (
+    a.s.canJoinInvitation &&
+    div(
+      'joinFirst',
+      btn('I have a group invitation', () => a.show('openInvitation'), 'text'),
+      fine('Use it before linking. It won’t work afterward.'),
+    )
+  )
+}
+function privacy(a, m) {
+  const ice = check('stun', 'Let Google help across networks. It sees my IP address.', {
+    checked: m.ice,
+    onchange: (e) => {
+      m.ice = e.target.checked
+      m.encounter?.setIce(m.ice)
+    },
+  })
+  return stack(
+    fine(
+      'The connection service sees your IP address and can recognize repeat visits. ',
+      'Your friend sees your name, public keys and IP address. ',
+      !a.s.primary && 'The code also shows when you linked this device. ',
+      'Camera images stay on this device.',
+    ),
+    ice,
+  )
 }
 
 export function linkChoice(a, m, signal) {
   if (m.encounter) return m.encounter.render(signal)
   const { s } = a
   const guest = m.guest
-  const online = navigator.onLine !== false && window.RTCPeerConnection && window.WebSocket
-  async function start(data) {
+  m.ice ??= s.prefs.transport.get('ice') === true
+  function start() {
     if (signal.aborted || a.modal !== m || m.encounter) return
     if (guest) ensureGuest(s, guest)
-    const meeting = new Meeting(a, m, !!data.get('stun'))
+    const meeting = new Meeting(a, m)
     m.keep = () => true
     m.dispose = () => meeting.close()
     m.encounter = meeting
-    meeting.draw()
-    try {
-      await meeting.start(guest)
-    } catch (e) {
-      meeting.fail(e)
-    }
+    void meeting.start(guest).catch((e) => meeting.fail(e))
+    return meeting
   }
   if (guest) {
     try {
@@ -126,43 +140,31 @@ export function linkChoice(a, m, signal) {
     }
     refreshAt(signal, guest.expires, () => a.renderModal())
   }
+  if (navigator.onLine === false || !window.RTCPeerConnection || !window.WebSocket)
+    return stack(
+      title('Link up offline'),
+      m.replacing && note('Meet their new profile in person. The old profile stays blocked.'),
+      pendingButton(a, signal, { id: m.id }),
+      p('Use a file, text or QR code when a direct connection is unavailable.'),
+      offlineExchange(a, m),
+      joinFirst(a),
+    )
+  // Only the in-app Link up action starts the scanner. A link opened by
+  // a browser or another app must never dial or request camera permission.
+  if (!guest) return start().render(signal)
   return stack(
-    title(guest ? 'Meet ' + guest.name + '?' : 'Link up in person'),
-    guest
-      ? [
-          p(
-            'Continue only if you’re together. Anyone can choose this name. You’ll check both screens.',
-          ),
-          fine('Meeting code expires at ' + new Date(guest.expires).toLocaleTimeString() + '.'),
-        ]
-      : m.replacing
-        ? note('Meet their new profile in person. The old profile stays blocked.')
-        : pendingButton(a, signal, { id: m.id }),
-    online
-      ? [
-          !guest && p('One of you shows a code. The other scans it.'),
-          form(
-            start,
-            fine(
-              'Your friend sees your name, public keys and IP address. ',
-              !s.primary && 'Your code shows when you linked this device. ',
-              'Sloppy helps you connect, sees your IP address and can recognize repeat visits.',
-            ),
-            check('stun', 'Let Google help us connect. Google sees my IP address.', {
-              checked: s.prefs.transport.get('ice') ?? true,
-            }),
-            submit(guest ? 'Connect screens' : 'Show or scan a code', guest ? 'Link2' : 'QrCode'),
-          ),
-          guest && btn('Decline meeting', () => a.dismiss(), 'text'),
-        ]
-      : p('Use a file, text or QR code when a direct connection is unavailable.'),
-    s.canJoinInvitation &&
-      div(
-        'joinFirst',
-        btn('I have a group invitation', () => a.show('openInvitation'), 'text'),
-        fine('Use it before linking. It won’t work afterward.'),
-      ),
-    offlineExchange(a, m, online),
+    title('Meet ' + guest.name + '?'),
+    p('Continue only if you’re together. Anyone can choose this name. You’ll check both screens.'),
+    btn('Connect screens', () => start()?.draw(), 'primary', 'Link2'),
+    btn('Decline meeting', () => a.dismiss(), 'text'),
+    scanOptions(
+      'More options',
+      'localSetup meetingOptions',
+      fine('Meeting code expires at ' + new Date(guest.expires).toLocaleTimeString() + '.'),
+      privacy(a, m),
+      joinFirst(a),
+      scanOptions('Meet offline', 'meetOffline', offlineExchange(a, m)),
+    ),
   )
 }
 
@@ -179,16 +181,25 @@ class Meeting {
   sockets = new AbortController()
   work = Promise.resolve()
   compare = {}
-  state = 'starting'
-  constructor(a, m, ice) {
+  state = 'scan'
+  constructor(a, m) {
     this.a = a
     this.m = m
     this.s = a.s
     this.options = {
       url: service,
-      iceServers: ice ? [{ urls: stun }] : [],
+      iceServers: [],
       signal: this.sockets.signal,
     }
+    this.setIce(m.ice)
+    this.codeChecked = new Promise((resolve) => {
+      this.finishScan = resolve
+    })
+  }
+  setIce(on) {
+    const servers = this.options.iceServers
+    servers.length = 0
+    if (on) servers.push({ urls: stun })
   }
   draw(refresh = false) {
     if (!this.closed && this.a.modal === this.m) this.a.renderModal(refresh)
@@ -221,15 +232,20 @@ class Meeting {
       Math.max(0, Math.min(ticket.expires, guest?.expires ?? Infinity) - Date.now()),
     )
     if (guest) {
-      this.state = 'scan'
-      return this.scan(invitationText(guest))
+      this.ready = true
+      return this.scan(invitationText(guest), true)
     }
     await hostMeeting(s.net, s.me, ticket, key, {
       ...this.options,
       allow: (peer) => this.allow(peer, false),
       ready: () => {
-        this.state = 'scan'
-        this.draw()
+        this.ready = true
+        this.updateScan?.()
+      },
+      waitForCode: (peer) => this.incoming === peer && this.codeChecked,
+      failed: (reason, peer) => {
+        if (peer && peer === this.incoming && !this.connection)
+          this.fail(descriptions[reason] ?? descriptions.disconnected)
       },
       opened: (c) => this.open(c),
       ended: (reason) => this.fail(descriptions[reason] ?? descriptions.unavailable),
@@ -238,22 +254,21 @@ class Meeting {
   allow(peer, outgoing) {
     if (this.closed || this.error || this.connection || this.s.closed || !peer) return false
     if (this.m.id && this.m.id !== invitationOwner(peer)) return false
-    if (this.target && this.target.nonce !== peer.nonce) return false
-    if (this.target && this.target.slot !== peer.slot) return false
-    // Only one data channel may carry the approvals. With simultaneous scans
-    // both sides keep the channel dialed by the lexically smaller slot.
-    if (!outgoing) {
-      if (this.dialing && this.ticket.slot < peer.slot) return false
-      this.incoming = true
-      this.target = peer
-      this.connecting()
-    } else if (this.incoming) return false
+    if (this.target && invitationText(this.target) !== invitationText(peer)) return false
+    if (outgoing) return !this.incoming
+    if (this.incoming) return peer === this.incoming
+    // A signed knock proves the other device has our code. It doesn't
+    // replace reading their code or give either device access to history.
+    if (this.dialing && this.ticket.slot < peer.slot) return false
+    this.incoming = this.target = peer
+    this.updateScan?.()
     return true
   }
-  connecting() {
-    if (this.state === 'connecting') return
-    this.state = 'connecting'
-    this.draw()
+  acceptCode(manual) {
+    this.scanned = true
+    this.manual = manual
+    this.finishScan(true)
+    this.updateScan?.()
   }
   // Keep an unrelated code in view without repeatedly interrupting the
   // scanner. A group invitation can be reviewed but never joins by itself.
@@ -261,15 +276,24 @@ class Meeting {
     if (!this.hint) return false
     const code = localCode(raw)
     const update = code.startsWith(transferPrefix) || code.startsWith(partPrefix)
-    const kind = update ? 'update' : code.startsWith(groupPrefix) ? code : null
+    const kind = update
+      ? 'update'
+      : code.startsWith(scanPrefix)
+        ? 'group'
+        : code.startsWith(groupPrefix)
+          ? code
+          : null
     if (kind === this.lastHint) return !!kind
     this.lastHint = kind
     this.hint.hidden = !kind
     this.hint.replaceChildren()
     if (!kind) return false
-    if (update) {
+    if (kind === 'group') {
       this.hint.textContent =
-        'That looks like an update. Ask your friend to choose “Show or scan a code”, or choose “Use offline exchange” on both screens.'
+        'That code is for people using the same group service. Check which profile is open on each screen.'
+    } else if (update) {
+      this.hint.textContent =
+        'That looks like an update. Ask your friend to open Link up, or both choose “Use offline exchange”.'
     } else {
       let invitation
       try {
@@ -287,7 +311,7 @@ class Meeting {
           this.lastHint !== kind
         )
           return
-        reset(this.a, this.m)
+        stopMeeting(this.m)
         this.a.show('joinService', { invitation })
       }
       this.hint.append(
@@ -302,23 +326,39 @@ class Meeting {
     this.hint.scrollIntoView({ block: 'nearest' })
     return true
   }
-  async scan(raw) {
-    if (this.closed || this.state !== 'scan' || this.scanning) return
+  async scan(raw, manual = false) {
+    if (
+      !this.ready ||
+      this.closed ||
+      this.error ||
+      this.state !== 'scan' ||
+      this.scanning ||
+      this.scanned
+    )
+      return
     this.scanning = true
     try {
       const value = raw.trim()
       if (this.explainCode(value)) return
       const peer = await readInvitation(value)
-      if (this.state !== 'scan' || this.closed) return
+      if (this.state !== 'scan' || this.closed || this.error || this.scanned) return
       ensureGuest(this.s, peer)
       if (this.m.id && this.m.id !== invitationOwner(peer))
         throw Error('You’re checking a different person.')
-      this.target = peer
+      if (this.incoming && invitationText(this.incoming) !== invitationText(peer))
+        throw Error('That code doesn’t match the other screen. Start again together.')
+      this.target = this.incoming || peer
+      this.acceptCode(manual)
+      if (this.incoming) return
       this.dialing = true
-      this.connecting()
       await joinMeeting(this.s.net, this.s.me, this.ticket, peer, {
         ...this.options,
         allow: (other) => this.allow(other, true),
+        readyForCode: () => {
+          if (!this.m.guest || this.closed || this.error) return
+          this.returnReady = true
+          this.draw()
+        },
         opened: (c) => this.open(c),
         ended: (reason) => {
           if (!reason || this.closed || this.connection || this.error) return
@@ -329,6 +369,9 @@ class Meeting {
           }, 2000)
         },
       })
+    } catch (error) {
+      if (this.dialing) this.fail(error)
+      else throw error
     } finally {
       this.scanning = false
     }
@@ -418,6 +461,7 @@ class Meeting {
     throw Error('Unexpected update. Start a fresh meeting.')
   }
   release() {
+    this.finishScan(false)
     clearTimeout(this.timer)
     clearTimeout(this.grace)
     this.sockets.abort()
@@ -435,6 +479,113 @@ class Meeting {
     this.release()
     this.draw()
   }
+  scanView(signal) {
+    const { a, m } = this
+    const panel = scanPanel(
+      signal,
+      (data) => this.scan(data),
+      'Camera unavailable. Your friend can scan your code.',
+      () => this.updateScan(),
+    )
+    this.hint = panel.hint
+    this.lastHint = null
+    const text = scanOptions('Use text', 'meetingText', fine('Preparing your code…'))
+    const connection = privacy(a, m)
+    const oneCode = btn(
+      'Continue with one code',
+      () => {
+        if (signal.aborted || !this.incoming || this.scanned) return
+        ensureGuest(this.s, this.incoming)
+        this.acceptCode(true)
+      },
+      'secondary',
+      'Link2',
+    )
+    const fallback = div('oneCamera', oneCode)
+    const options = scanOptions(
+      'More options',
+      'localSetup meetingOptions',
+      fallback,
+      text,
+      scanOptions('Meet offline', 'meetOffline', offlineExchange(a, m)),
+      scanOptions('Connection and privacy', 'meetPrivacy', connection),
+      joinFirst(a),
+      btn('Start again', () => reset(a, m), 'text', 'RefreshCw'),
+    )
+    let displayed = false
+    signal.addEventListener(
+      'abort',
+      () => {
+        if (a.modal !== m && m.encounter === this) stopMeeting(m)
+      },
+      { once: true },
+    )
+    this.updateScan = () => {
+      if (signal.aborted || this.closed || this.error) return
+      if (this.ready && !displayed) {
+        displayed = true
+        const raw = invitationText(this.ticket)
+        let link
+        try {
+          link = invitationLink(this.ticket, new URL('./', location.href).href)
+        } catch {
+          // A long site path can still use the raw code with an in-app scanner.
+        }
+        panel.code.replaceChildren(qr(link ?? raw, 'Your five-minute meeting code'))
+        text.lastElementChild.replaceWith(this.textOptions(raw, link))
+      }
+      const read = this.scanned
+      const received = !!this.incoming
+      panel.checks(received, read, this.manual)
+      fallback.hidden = read || !received
+      if (!fallback.hidden && panel.unavailable) panel.reader.replaceChildren(fallback)
+      connection.querySelector('input').disabled = read || received
+      const paste = text.querySelector('form')
+      if (paste) paste.hidden = read
+      if (read) {
+        options.open = false
+        panel.wait(
+          received,
+          received ? 'Connecting…' : 'Keep showing your code to ' + this.target.name + '.',
+        )
+      }
+    }
+    this.updateScan()
+    if (!this.scanned && !m.guest) panel.start()
+    return panel.view(
+      m.replacing && note('Meet their new profile in person. The old profile stays blocked.'),
+      pendingButton(a, signal, { id: m.id }),
+      options,
+    )
+  }
+  textOptions(code, link) {
+    return stack(
+      label('My meeting code', area('invitation', '', { value: code, readonly: true, rows: 2 })),
+      btn('Copy meeting code', () => copyText(code), 'secondary', 'Copy'),
+      link && btn('Copy link for a browser', () => copyText(link), 'text', 'Link2'),
+      form(
+        (d, form) => {
+          form.elements.invite.value = ''
+          return this.scan(d.get('invite'), true)
+        },
+        label(
+          'Their meeting code',
+          area('invite', 'Paste their meeting code', {
+            oninput: () => {
+              this.lastHint = null
+              this.hint.hidden = true
+              this.hint.replaceChildren()
+            },
+            maxlength: 2048,
+            required: true,
+            rows: 2,
+          }),
+        ),
+        submit('Connect screens', 'Link2'),
+      ),
+      fine('Code expires at ' + new Date(this.ticket.expires).toLocaleTimeString() + '.'),
+    )
+  }
   render(signal) {
     const name = this.target?.name
     const cancel = btn('Cancel meeting', () => this.a.dismiss(), 'text')
@@ -447,90 +598,31 @@ class Meeting {
             'You signed an update. Check both screens. If one is still waiting, exchange your latest updates.',
           ),
         btn('Start again', () => reset(this.a, this.m), 'primary', 'RefreshCw'),
-        fine(offlineWarning),
-        btn('Use offline exchange', () => reset(this.a, this.m, true), 'secondary', 'FileUp'),
-      )
-    if (this.state === 'starting')
-      return stack(title('Opening a meeting…'), fine('Waiting for the meeting service.'), cancel)
-    if (this.state === 'scan') {
-      if (this.ticket.expires <= Date.now())
-        return stack(
-          title('Meeting code expired'),
-          btn('Start again', () => reset(this.a, this.m), 'secondary', 'RefreshCw'),
-        )
-      const code = invitationText(this.ticket)
-      this.lastHint = null
-      this.hint = h('div', { class: 'notice', role: 'status', hidden: true })
-      let cameraCode
-      try {
-        cameraCode = invitationLink(this.ticket, new URL('./', location.href).href)
-      } catch {
-        // A very long site path can still use the raw code with an in-app scanner.
-      }
-      return stack(
-        title('Show or scan a code'),
-        p(
-          cameraCode
-            ? 'Hold one phone still. Scan its code with the other phone.'
-            : 'Use Link up on both devices. Only one of you needs to scan.',
-        ),
-        this.hint,
-        div(
-          'exchange stack meetingCodes',
-          qr(cameraCode ?? code, 'Your five-minute meeting code'),
-          camera(
-            signal,
-            (data) => this.scan(data),
-            'Your friend can still scan your code. Or choose “No camera? Use text” below.',
-          ),
-          fine(
-            'Expires at ' + new Date(this.ticket.expires).toLocaleTimeString() + '. No link yet.',
-          ),
-          h(
-            'details',
-            { class: 'localSetup' },
-            h('summary', null, 'No camera? Use text'),
-            stack(
-              label(
-                'My meeting code',
-                area('invitation', '', { value: code, readonly: true, rows: 2 }),
-              ),
-              btn('Copy meeting code', () => copyText(code), 'secondary', 'Copy'),
-              cameraCode &&
-                btn('Copy link for a browser', () => copyText(cameraCode), 'text', 'Link2'),
-              form(
-                (d, form) => {
-                  form.elements.invite.value = ''
-                  return this.scan(d.get('invite'))
-                },
-                label(
-                  'Their meeting code',
-                  area('invite', 'Paste their meeting code', {
-                    oninput: () => {
-                      this.lastHint = null
-                      this.hint.hidden = true
-                      this.hint.replaceChildren()
-                    },
-                    maxlength: 2048,
-                    required: true,
-                    rows: 2,
-                  }),
-                ),
-                submit('Connect screens', 'Link2'),
-              ),
+        !this.m.ice &&
+          !this.connection &&
+          [descriptions.timeout, descriptions.unavailable, descriptions.disconnected].includes(
+            this.error,
+          ) &&
+          stack(
+            fine(
+              'On different networks? Google can help connect your devices. It sees your IP address.',
+            ),
+            btn(
+              'Try with Google’s help',
+              () => {
+                this.m.ice = true
+                reset(this.a, this.m)
+              },
+              'secondary',
             ),
           ),
-        ),
-        cancel,
+        offlineExchange(this.a, this.m),
       )
-    }
-    if (this.state === 'connecting')
-      return stack(
-        title('Connecting screens…'),
-        p('Checking the meeting code from ' + name + '.'),
-        fine('Keep both screens open. No link yet.'),
-        cancel,
-      )
+    // A phone opened from an external camera joins the other screen's
+    // room. Its own code can only be recognized on this connection.
+    if (this.state === 'scan' && this.m.guest && !this.returnReady)
+      return stack(title('Connecting to ' + this.m.guest.name + '…'), cancel)
+    if (this.state === 'scan') return this.scanView(signal)
     if (this.state === 'done')
       return stack(
         title('You’re linked!'),
@@ -553,15 +645,17 @@ class Meeting {
       'Link2',
       { disabled: true },
     )
-    return stack(
-      title(mine ? 'Waiting for ' + name : 'Are you with ' + name + '?'),
-      steps,
+    return div(
+      'stack meetingCompare',
+      title(mine ? 'Waiting for ' + name : 'Compare with ' + name),
+      (mine || theirs) && steps,
       comparison(this.connection.meeting.print, this.compare, signal, {
+        meeting: true,
         ready: (ok) => (button.disabled = !ok),
       }),
       !mine &&
-        note(
-          'Stop if any word differs. When you both confirm, you share all public history, including profiles, links, posts, reports, blocks and who messaged whom.',
+        fine(
+          'When you both confirm, you share public history, including profiles, posts, links, reports, blocks and who messaged whom.',
         ),
       !mine && button,
       mine && fine('Your public history waits for both confirmations. Keep this screen open.'),

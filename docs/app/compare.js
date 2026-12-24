@@ -86,7 +86,7 @@ export function comparison(
   print,
   state,
   signal,
-  { personal = false, device = false, history = false, ready = () => {} } = {},
+  { personal = false, device = false, history = false, meeting = false, ready = () => {} } = {},
 ) {
   const label = history
     ? 'History check'
@@ -110,13 +110,12 @@ export function comparison(
     h('summary', null, 'Use letters and numbers'),
     h('code', { class: 'selectable', dir: 'ltr' }),
   )
-  const reminder = fine(
-    personal ? 'Read these to find this profile.' : 'Read 1 to 8 in the same language.',
-  )
+  const instruction = meeting ? h('p') : strong(label)
   const panel = div(
     'comparison',
-    div('compareHead', strong(label), select),
-    reminder,
+    div('compareHead', instruction, select),
+    !meeting &&
+      fine(personal ? 'Read these to find this profile.' : 'Read 1 to 8 in the same language.'),
     container,
     alternate,
   )
@@ -126,6 +125,8 @@ export function comparison(
     const token = ++latest
     const stale = () => token !== latest || signal?.aborted
     ready(false)
+    if (meeting)
+      instruction.textContent = 'Make sure all eight words match in order on both screens.'
     container.replaceChildren(fine('Preparing words…'))
     try {
       const fp = await print
@@ -165,6 +166,7 @@ export function comparison(
         container.replaceChildren(h('ol', { 'aria-label': label, dir: 'ltr' }, numbers))
       } catch {
         if (stale()) return
+        if (meeting) instruction.textContent = 'Make sure the codes match on both screens.'
         container.replaceChildren(
           fine('Words are unavailable. Compare all five groups below on both screens.'),
         )
