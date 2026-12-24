@@ -366,7 +366,7 @@ export function offline(a, m, signal) {
             ),
           sub('When you’re apart'),
           p(
-            'Read what’s already here, write a post or send a message. Others see it after you share an update. Calls and live sharing need a connection.',
+            'Read what’s already here, write a post or send a message. Others see it after you share an update. Calls and direct connections need a connection.',
           ),
         ]
       : warn(

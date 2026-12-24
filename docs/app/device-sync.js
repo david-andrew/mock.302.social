@@ -2,7 +2,7 @@
 import { endpoint, permitted, freshNonce } from '../protocol/live.js'
 import { devicesFor } from '../protocol/devices.js'
 
-// Legacy clients remembered the checkbox when live sharing was turned off.
+// Legacy clients remembered the checkbox when direct connections was turned off.
 // That preference alone is never consent to start a background connection.
 export function syncEnabled(prefs) {
   return (

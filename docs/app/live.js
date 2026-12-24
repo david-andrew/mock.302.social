@@ -30,9 +30,9 @@ export function enableLive(
   active,
   { devices = false, ice = false, calls = 'network', confirmSaves = false } = {},
 ) {
-  if (s.demo || (!s.vault && active)) throw Error('Use your own profile for live sharing.')
+  if (s.demo || (!s.vault && active)) throw Error('Use your own profile for direct connections.')
   if (active && (!globalThis.RTCPeerConnection || !globalThis.WebSocket || s.frozen))
-    throw Error('Live connections are unavailable on this device.')
+    throw Error('Direct connections are unavailable on this device.')
   return s.changePreferences((p) => {
     p.live = active
     p.transport.set('confirmSaves', active && s.browser && confirmSaves === true)

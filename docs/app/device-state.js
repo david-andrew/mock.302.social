@@ -359,7 +359,7 @@ export function privateChanges(previous, next) {
     pinnedTools: 'saved tools',
     labels: 'device names',
     transport: 'connection settings',
-    live: 'live sharing',
+    live: 'direct connections',
     reminders: 'reminders',
     sources: 'writer addresses',
     options: 'preferences',

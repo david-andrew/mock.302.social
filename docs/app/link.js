@@ -63,7 +63,7 @@ function checkUpdateType(a, data) {
   if (code.startsWith(groupPrefix))
     throw Error(
       a.s.canJoinInvitation
-        ? 'That’s a group invitation. Choose “I have an invitation” and paste the link there.'
+        ? 'That’s a group invitation. Choose “I have a group invitation” and paste the link there.'
         : 'That’s a group invitation. Ask for an update from the other screen.',
     )
 }
@@ -211,7 +211,7 @@ export function transfer(a, m, signal) {
         'MessageCircle',
       ),
     p('Show your code or send a file, then open theirs. Both people need the new information.'),
-    !a.s.demo && btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
+    !a.s.demo && btn('Direct connections', () => a.show('live'), 'text', 'Radio'),
     warn(
       'Anyone who opens your update can see profiles, links, posts, reports, blocks and who messaged whom. Message contents stay encrypted. Never share your backup.',
     ),

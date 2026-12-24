@@ -3,7 +3,7 @@ import { conversationId, roster } from '../protocol/mail.js'
 import { editDraft, requireDraft, draftChoices, draftRows, writingKey } from './drafts.js'
 
 // Saving a signed message is different from delivering it. Without a service
-// or live sharing, every type of message needs a separate handoff.
+// or direct connections, every type of message needs a separate handoff.
 export const manualDelivery = (s) => s.browser && !s.demo && !s.prefs.live
 
 // A group is the exact set of profile keys. A name changes only its label.

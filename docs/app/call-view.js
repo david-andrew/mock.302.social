@@ -81,11 +81,11 @@ export function placeCall(a, m, signal) {
     return stack(
       title(heading),
       p(
-        'Turn on live sharing on both sides to call ',
+        'Set up direct connections on both devices to call ',
         strong(names),
         '. The microphone and camera stay off until you start a call.',
       ),
-      btn('Set up live sharing', () => a.show('live'), 'primary', 'Radio'),
+      btn('Set up direct connections', () => a.show('live'), 'primary', 'Radio'),
       btn('Back to messages', () => a.back(), 'text'),
     )
   const availability = div('')
@@ -122,7 +122,7 @@ export function placeCall(a, m, signal) {
         ? note(
             'Waiting for a direct connection to ' +
               displayNames(s, absent) +
-              '. Ask them to open 302.social with live sharing on. ',
+              '. Ask them to open 302.social with direct connections on. ',
             btn('Try again', retry, 'text'),
           )
         : note('Everyone is connected.'),

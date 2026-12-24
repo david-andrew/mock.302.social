@@ -103,7 +103,7 @@ export function linkChoice(a, m, signal) {
         fine(
           'Have a group invitation? Use it before making a link. You can’t use it with this profile afterward.',
         ),
-        btn('I have an invitation', () => a.show('openInvitation'), 'text'),
+        btn('I have a group invitation', () => a.show('openInvitation'), 'text'),
       ),
     guest
       ? [
@@ -124,7 +124,7 @@ export function linkChoice(a, m, signal) {
           form(
             start,
             note(
-              'Your friend sees your name, public keys and IP address. Sloppy, the service that connects you, sees your IP address and can recognize repeat visits. This won’t turn on live sharing.',
+              'Your friend sees your name, public keys and IP address. Sloppy, the service that connects you, sees your IP address and can recognize repeat visits. This won’t turn on direct connections.',
             ),
             check('stun', 'Let Google help connect across networks. Google sees my IP address.', {
               checked: s.prefs.transport.get('ice') ?? true,

@@ -108,7 +108,7 @@ export function methodSummary(method, action) {
   )
 }
 
-function lockChoices(s, timer) {
+function lockChoices(s) {
   const initial = s.vault.sessionMode ?? 'tab'
   const choices = h(
     'select',
@@ -119,7 +119,7 @@ function lockChoices(s, timer) {
   const idle = h('select', { name: 'idleMinutes' })
   const details = h('small', { 'aria-live': 'polite' })
   const timeout = h('span')
-  const times = { tab: timer ? 0 : 15, stay: 120, away: 5 }
+  const times = { tab: 0, stay: 120, away: 5 }
   if (delays.has(s.vault.idleMinutes)) times[initial] = s.vault.idleMinutes
   let previous
   const update = () => {
@@ -155,7 +155,7 @@ export function unlockSettings(a, m, signal) {
   const { s } = a
   const methods = quickMethods(s.vault)
   const item = methods[0]
-  const timing = lockChoices(s, m.timer)
+  const timing = lockChoices(s)
   const error = h('div', { class: 'warning', role: 'alert', hidden: true })
   const fallback = h('div', { class: 'stack', hidden: true })
   let browserSetup
@@ -174,7 +174,7 @@ export function unlockSettings(a, m, signal) {
     fallback.replaceChildren(
       strong('Use a key saved in this browser?'),
       p(
-        'Your provider would check you each time. This browser would keep the key that opens your profile.',
+        'Your provider can still check you each time. This browser would keep the key that opens your profile.',
       ),
       fine(
         'This gives less protection. Someone who controls your browser or can run code on this site could use the key without passing the check.',
@@ -216,14 +216,23 @@ export function unlockSettings(a, m, signal) {
       a.renderModal()
     } catch (e) {
       if (signal.aborted) return
-      if (e.browserSetup) offerBrowserKey(e.browserSetup)
-      error.textContent =
-        e.name === 'NotAllowedError'
-          ? 'The device check didn’t finish. Try again or use your passphrase.'
-          : e.name === 'DataCloneError' && (browserSetup || timing.read().mode === 'stay')
-            ? 'This browser can’t save a sign-in. Choose another lock option to continue.'
-            : errorText(e)
-      if (action === 'enable')
+      if (e.browserSetup) {
+        offerBrowserKey(e.browserSetup)
+        error.replaceChildren(
+          strong('Your login was saved. Setup isn’t finished.'),
+          p(
+            'Your provider didn’t supply the key needed to open your encrypted profile. Your passphrase still works.',
+          ),
+        )
+      } else {
+        error.textContent =
+          e.name === 'NotAllowedError'
+            ? 'The device check didn’t finish. Try again or use your passphrase.'
+            : e.name === 'DataCloneError' && (browserSetup || timing.read().mode === 'stay')
+              ? 'This browser can’t save a sign-in. Choose another lock option to continue.'
+              : errorText(e)
+      }
+      if (action === 'enable' && !e.browserSetup)
         error.append(
           p(
             'Quick unlock wasn’t added. A login saved by your password manager can’t open 302 yet.',
@@ -259,6 +268,8 @@ export function unlockSettings(a, m, signal) {
             )
           : p(lockLabel(s.vault.sessionMode, s.vault.idleMinutes)),
       m.saved === 'enable' && testUnlock(a, added, signal),
+      m.saved === 'enable' &&
+        fine('Automatic lock · ', lockLabel(s.vault.sessionMode, s.vault.idleMinutes)),
       s.vault.loginId && fine('Use Settings → Lock this device to lock all tabs in this browser.'),
       m.saved === 'timer' &&
         s.vault.sessionMode === 'away' &&
@@ -384,17 +395,12 @@ export function unlockSettings(a, m, signal) {
     { class: 'localSetup' },
     h('summary', null, 'More unlock options'),
     stack(
-      p(
-        'Your browser checks your screen lock or security key to open the encrypted profile here. 302 never receives your fingerprint, face or PIN.',
-      ),
-      p(
-        'Some providers sync credentials. 302 can’t verify the exact computer, its disk encryption or who used its screen lock.',
-      ),
       label('Where to check', advanced),
       check('single', 'Only accept a login that can’t sync to other devices.'),
       !item && methodName,
+      timing.fields,
       fine(
-        'Your provider may save a login even if the check fails. It won’t unlock this profile until setup succeeds.',
+        'Your fingerprint, face and PIN stay on your device. Linked devices can see this method’s name and lock time.',
       ),
       link('guide.html#unlock', 'More about device unlock'),
     ),
@@ -422,30 +428,28 @@ export function unlockSettings(a, m, signal) {
     else if (result.prf === false)
       status.textContent =
         'This browser may not support encrypted unlock. You can try a different provider.'
-    else status.textContent = 'You may be asked twice. Wait for 302 to confirm setup.'
+    else status.textContent = 'You may be asked twice. Wait for 302 to confirm.'
   })
   return stack(
     title(item ? 'Add a way to unlock' : 'Remember this device'),
     p(
-      'Use your fingerprint, face, PIN or security key to open 302. Your device or password manager chooses which check to use.',
+      'Next time, unlock with your fingerprint, face, PIN or security key. Your device chooses the check.',
     ),
     !s.browser &&
       fine(
         'Quick unlock checks your service for lock requests. If the service is unavailable, use your passphrase.',
       ),
+    s.vault.sessionMode === 'stay' &&
+      fine('Stay signed in is on. You’ll only be asked to unlock after 302 locks again.'),
     form(
       (d) => change(d, 'enable'),
       item && methodName,
-      options,
-      timing.fields,
-      fine('Locking ends calls and clears unsaved changes.'),
       inputPass,
       status,
       error,
       enable,
       fallback,
+      options,
     ),
-    !item && timerButton,
-    fine('Your other devices can see this list in private updates. Each keeps its own login.'),
   )
 }

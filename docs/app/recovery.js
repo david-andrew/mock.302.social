@@ -109,7 +109,7 @@ export function recovery(a, m, signal) {
     return stack(
       title('Check with a contact'),
       p(
-        'Ask a person you trust, or use another device on this profile. On their screen, open Settings → Exchange updates. Get their latest file, copied update or QR code.',
+        'Ask a person you trust, or use another device on this profile. On their screen, open Settings → Chats and sharing → Exchange updates. Get their latest file, copied update or QR code.',
       ),
       note(
         'You’re only receiving a signed update. Keep your backup file and passphrase to yourself.',
@@ -207,7 +207,7 @@ export function recovery(a, m, signal) {
         await s.finishRestore(head)
         if (a.modal === m) {
           a.dismiss()
-          toast('Ready to publish. Live sharing is still off.')
+          toast('Ready to publish. Direct connections are still off.')
         }
       },
       check(

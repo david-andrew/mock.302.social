@@ -219,7 +219,7 @@ export function inboxFile(a, m, signal) {
     const text = value.trim()
     if (!text.startsWith(deliveryPrefix) && !text.startsWith(changesPrefix))
       throw Error(
-        'Choose an encrypted conversation update. For a public update, use Settings → Exchange updates.',
+        'Choose an encrypted conversation update. For a public update, use Settings → Chats and sharing → Exchange updates.',
       )
     m.working = true
     try {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { openDiagnostics } from './troubleshoot.js'
 import { traced } from './diagnostics.js'
+import { inviteButton } from './service-invite.js'
 import { quickMethods, unlockLabel } from './access-methods.js'
 import { lockExplanation } from './remote-lock.js'
 import { duration } from './session-lock.js'
@@ -17,6 +18,7 @@ import { canon } from '../protocol/events.js'
 import { readRequest, answerRequest } from '../protocol/membership.js'
 import {
   h,
+  icon,
   div,
   stack,
   p,
@@ -58,13 +60,13 @@ function passphraseField(caption, field) {
   return div('phraseInput', label(caption, field), visibility(field, caption).reveal)
 }
 
-export function newPassphrase(name = 'password', caption = 'Passphrase') {
+export function newPassphrase(name = 'password', caption = 'Passphrase', { saved = false } = {}) {
   const help = 'length-' + name
   // HTML maxlength counts UTF-16 units and silently truncates pasted phrases.
   // Validate the complete input here and at the vault boundary instead.
   const field = input(name, 'At least ' + minPassphrase + ' characters', {
     type: 'password',
-    autocomplete: 'new-password',
+    autocomplete: saved ? 'current-password' : 'new-password',
     required: true,
     minlength: minPassphrase,
     autocapitalize: 'none',
@@ -139,7 +141,7 @@ export function newPassphrase(name = 'password', caption = 'Passphrase') {
     counter,
     readable,
     // Keep the required save confirmation visible even with suggestions closed.
-    div('phraseTools', suggestions, generatedHelp),
+    !saved && div('phraseTools', suggestions, generatedHelp),
   )
 }
 export function gate(v, open, restore = false, notice) {
@@ -197,6 +199,17 @@ export function gate(v, open, restore = false, notice) {
       content.removeAttribute('aria-busy')
     }
   }
+  const quick = !restore && !!v.passkey
+  const passwordForm = form(
+    (d) => unlock(d.get('password')),
+    passphraseField('Passphrase', pass),
+    submit(
+      'Unlock',
+      'LockKeyhole',
+      quick ? 'secondary' : 'primary',
+      restore ? 'Restoring profile…' : 'Unlocking…',
+    ),
+  )
   const content = stack(
     title(restore ? 'Restore your profile' : 'Welcome back'),
     paused &&
@@ -209,7 +222,7 @@ export function gate(v, open, restore = false, notice) {
         )
       : lockExplanation(v.lockReason)
         ? warn(lockExplanation(v.lockReason))
-        : p(notice || 'Unlock the profile saved in this browser.'),
+        : notice && p(notice),
     !restore &&
       quickMethods(v).map((item, i) =>
         btn(
@@ -231,19 +244,15 @@ export function gate(v, open, restore = false, notice) {
               ' after your last activity.'
           : 'This browser will stay signed in until you choose Lock this device.',
       ),
-    !v.passkey &&
-      v.sessionMode !== 'stay' &&
-      !v.lockReason &&
-      !restore &&
-      fine(
-        'In Settings, choose Automatic lock to stay signed in or Remember this device to use your screen lock.',
-      ),
-    form(
-      (d) => unlock(d.get('password')),
-      passphraseField('Passphrase', pass),
-      problem,
-      submit('Unlock', 'LockKeyhole', 'primary', restore ? 'Restoring profile…' : 'Unlocking…'),
-    ),
+    quick
+      ? h(
+          'details',
+          { class: 'unlockHelp usePassword' },
+          h('summary', null, 'Use my passphrase'),
+          passwordForm,
+        )
+      : passwordForm,
+    problem,
   )
   if (!restore)
     content.append(
@@ -253,12 +262,11 @@ export function gate(v, open, restore = false, notice) {
         h('summary', null, 'Can’t unlock your profile?'),
         !v.passkey &&
           p(
-            'Expecting a fingerprint prompt? No quick unlock method is set up in this browser. After you unlock, choose Settings → Remember this device and finish both checks.',
+            'Expecting a fingerprint prompt? Unlock first, then choose Settings → Remember this device.',
           ),
-        p(
-          'Use the passphrase you chose for this device. Check your password manager or try another device you linked.',
-        ),
+        p('Check your password manager or try another linked device.'),
         link('guide.html#recovery', 'Help with a lost device'),
+        btn('Troubleshooting', () => openDiagnostics(), 'text'),
         btn(
           'Remove this profile from this browser',
           () => {
@@ -313,19 +321,17 @@ export function start(a, m) {
     },
     label('Your name', name),
     newPassphrase(),
-    fine('Save your passphrase. Nobody can reset it.'),
-    check(
-      'consent',
-      'This profile is for me. I understand that anyone who gets my updates can copy my profile, links and public activity.',
-      { required: true },
-    ),
+    fine('Save it somewhere safe. 302 can’t reset it.'),
+    check('consent', 'This profile is mine. Others can copy my profile, links and public posts.', {
+      required: true,
+    }),
     !m.invited &&
       h(
         'details',
         { class: 'localSetup signupSetup' },
-        h('summary', null, 'Advanced setup (optional)'),
+        h('summary', null, 'Using a public relay?'),
         p(
-          'Leave this blank unless your group uses a public relay. Linking up, live sharing and device sync work without a relay address.',
+          'Leave this blank unless your group uses a public relay. Linking up, direct connections and device sync work without a relay address.',
         ),
         p('Have a group invitation? Open it before linking a person or adding a device.'),
         label(
@@ -348,133 +354,253 @@ export function start(a, m) {
     m.existing
       ? p('Still have your other device? Link this one to use both.')
       : m.invited
-        ? p(
-            'You’ll use this browser to sign in. You’ll review the group invitation before sharing anything.',
-          )
-        : p('You’ll use this browser to sign in. No email, phone number or server needed.'),
+        ? fine('You’ll review the invitation before sharing your profile.')
+        : fine('Saved in this browser. Leave out sensitive details.'),
     m.existing && btn('Link this device', () => newDevice(a, m), 'primary', 'MonitorSmartphone'),
     m.existing &&
       fine('Replacing a device? Use its backup file and passphrase. Stop using the old copy.'),
-    !m.existing && fine('This is an early test. Leave out sensitive details.'),
     !m.existing && signup,
-    fileButton('Restore from a backup', '.302backup,application/json', async (file) => {
-      if (file.size > maxBackupBytes) throw Error('This backup is too large for this browser.')
-      m.restore = readBackup(new Uint8Array(await file.arrayBuffer()))
-      a.renderModal()
-    }),
+    m.existing &&
+      fileButton('Restore from a backup', '.302backup,application/json', async (file) => {
+        if (file.size > maxBackupBytes) throw Error('This backup is too large for this browser.')
+        m.restore = readBackup(new Uint8Array(await file.arrayBuffer()))
+        a.renderModal()
+      }),
     link('guide.html#safety', 'What’s shared and what stays private?'),
   )
 }
-function settingsGroup(name, ...choices) {
-  if (!choices.some(Boolean)) return null
-  return h('section', { class: 'actions' }, sub(name), choices)
+// Search the choices available to this profile only. Never index a display
+// name, public key, address or other account data. The query lives in this dialog.
+function settingsMenu(m, common, ...groups) {
+  const search = input('findSetting', 'Find a setting', {
+    type: 'search',
+    'aria-label': 'Find a setting',
+    autocomplete: 'off',
+    spellcheck: 'false',
+    value: m.find ?? '',
+  })
+  const empty = h(
+    'small',
+    { role: 'status', hidden: true },
+    'No matching settings. Try a shorter word.',
+  )
+  const opened = (m.sections ??= new Set())
+  const rows = []
+  const blocks = []
+  const section = (heading, choices) => {
+    const content = div('actions')
+    for (const [keywords, child, ...context] of choices) {
+      if (!child) continue
+      const row = div('settingRow', child, context)
+      const text = (child.matches('button,a') ? child : child.querySelector('button,summary,a'))
+        ?.textContent
+      rows.push({ row, words: (heading + ' ' + text + ' ' + keywords).toLowerCase() })
+      content.append(row)
+    }
+    if (!content.childElementCount) return
+    const block = heading
+      ? h(
+          'details',
+          {
+            class: 'settingsMore',
+            open: opened.has(heading),
+            ontoggle: (e) => {
+              if (!m.find) {
+                if (e.target.open) opened.add(heading)
+                else opened.delete(heading)
+              }
+            },
+          },
+          h('summary', null, heading),
+          content,
+        )
+      : content
+    blocks.push({ block, content, heading })
+    return block
+  }
+  const menu = div(
+    'settingsMenu',
+    div('search', icon('Search'), search),
+    section('', common),
+    groups.map(([heading, ...choices]) => section(heading, choices)),
+    empty,
+  )
+  const filter = () => {
+    m.find = search.value
+    const terms = m.find.trim().toLowerCase().split(/\s+/)
+    const filtering = !!terms[0]
+    for (const { row, words } of rows) row.hidden = !terms.every((t) => words.includes(t))
+    for (const { block, content, heading } of blocks) {
+      block.hidden = !content.querySelector('.settingRow:not([hidden])')
+      if (heading) block.open = filtering || opened.has(heading)
+    }
+    empty.hidden = rows.some((item) => !item.row.hidden)
+  }
+  search.addEventListener('input', filter)
+  filter()
+  return menu
 }
 
 export function settings(a, m, signal) {
   const s = a.s
-  const updates = !s.demo && appUpdates(a, signal)
+  const real = !s.demo
+  const active = real && !s.frozen
+  const updates = real && appUpdates(a, signal)
+  const host = s.restricted && s.primary && !s.offline && s.access?.canInvite
   return stack(
     title('Settings'),
     updates && updates.notice,
     s.demo && a.startButton(),
-    settingsGroup(
-      s.person(a.me).name,
-      !s.demo &&
-        s.restoring &&
-        btn(
-          s.moving ? 'Review changes' : 'Finish restoring',
-          () => a.show('recovery'),
-          '',
-          'History',
-        ),
-      s.primary
-        ? btn('Edit profile', () => a.show('edit'), '', 'Pencil')
-        : fine(
-            'Use your original device to edit your profile, block people or verify for another app.',
-          ),
-      !s.demo && btn('Lock this device', lockAll, '', 'Lock'),
-      !s.demo &&
-        s.vault.loginId &&
-        fine(
-          s.vault.idleMinutes
-            ? 'Signed in until ' + duration(s.vault.idleMinutes) + ' after your last activity.'
-            : 'This browser stays signed in until you lock it.',
-        ),
-    ),
-    !s.demo &&
-      settingsGroup(
-        'Devices and backups',
-        btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
-        !s.frozen &&
-          btn(
-            s.vault.passkey ? 'Unlock on this device' : 'Remember this device',
-            () => a.show('unlockSettings'),
-            '',
-            'Fingerprint',
-          ),
-        !s.frozen &&
-          btn('Automatic lock', () => a.show('unlockSettings', { timer: true }), '', 'Lock'),
-        btn('Back up profile', () => a.show('backup'), '', 'Download'),
-        btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
-        btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
+    real &&
+      s.restoring &&
+      btn(
+        s.moving ? 'Review changes' : 'Finish restoring',
+        () => a.show('recovery'),
+        'primary',
+        'History',
       ),
-    !s.demo &&
-      settingsGroup(
+    settingsMenu(
+      m,
+      [
+        ['name bio about', s.primary && btn('Edit profile', () => a.show('edit'), '', 'Pencil')],
+        [
+          'phone laptop computer add link pair sync lost remove revoke access',
+          real && btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
+        ],
+        [
+          'fingerprint face touch biometric pin key passkey quick unlock remember sign in login',
+          active &&
+            btn(
+              s.vault.passkey ? 'Unlock on this device' : 'Remember this device',
+              () => a.show('unlockSettings'),
+              '',
+              'Fingerprint',
+            ),
+        ],
+        [
+          'stay signed in timeout idle log out sign in login',
+          active &&
+            btn('Automatic lock', () => a.show('unlockSettings', { timer: true }), '', 'Lock'),
+          real &&
+            s.vault.loginId &&
+            fine(
+              s.vault.idleMinutes
+                ? 'Signed in for ' + duration(s.vault.idleMinutes) + ' after last use.'
+                : 'Signed in until you lock it.',
+            ),
+        ],
+        [
+          'backup save download recovery restore',
+          real && btn('Back up profile', () => a.show('backup'), '', 'Download'),
+        ],
+        ['sign out log out logout', real && btn('Lock this device', lockAll, '', 'Lock')],
+        ['group invite invitation host', host && inviteButton(a)],
+      ],
+      [
         'Chats and sharing',
-        s.canJoinInvitation &&
-          btn('I have an invitation', () => a.show('openInvitation'), '', 'Link2'),
-        s.restricted &&
-          s.primary &&
-          !s.offline &&
-          !s.frozen &&
-          s.access?.canInvite &&
-          btn('Invite a friend', () => a.show('invitePerson'), '', 'UserRoundPlus'),
-        s.restricted &&
-          (s.serviceAccess?.alerts || globalThis.Notification?.permission === 'granted') &&
-          btn('Chat alerts', () => a.show('chatAlerts'), '', 'Bell'),
-        !s.frozen && btn('Live sharing', () => a.show('live'), '', 'Radio'),
-        s.browser &&
-          !s.frozen &&
-          btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw'),
-        s.restricted && btn('Service status', () => a.show('serviceStatus'), '', 'Radio'),
-        (!s.frozen || !s.browser) &&
-          btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
-        !s.browser && fine((s.restricted ? 'Invitation-only relay · ' : 'Relay · ') + s.base),
-      ),
-    settingsGroup(
-      s.demo ? 'Privacy' : 'Privacy and sign-in',
-      btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
-      !s.demo && btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
-      link('guide.html#safety', 'Privacy and device loss'),
+        ['friend invite invitation meet', !host && inviteButton(a)],
+        [
+          'join host private link',
+          s.canJoinInvitation &&
+            btn('I have a group invitation', () => a.show('openInvitation'), '', 'Link2'),
+        ],
+        [
+          'notifications push',
+          s.restricted &&
+            (s.serviceAccess?.alerts || globalThis.Notification?.permission === 'granted') &&
+            btn('Chat alerts', () => a.show('chatAlerts'), '', 'Bell'),
+        ],
+        [
+          'live online call video chat',
+          active && btn('Direct connections', () => a.show('live'), '', 'Radio'),
+          active &&
+            fine(
+              s.browser
+                ? 'Chat and call when you’re both online.'
+                : 'Call when you’re both online.',
+            ),
+        ],
+        [
+          'manual file transfer send receive',
+          s.browser && active && btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw'),
+        ],
+        [
+          'group host relay',
+          s.restricted && btn('Service status', () => a.show('serviceStatus'), '', 'Radio'),
+        ],
+        [
+          'server host message delivery group address',
+          real &&
+            (!s.frozen || !s.browser) &&
+            btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
+          real && !s.browser && fine((s.restricted ? 'Invitation-only · ' : '') + s.base),
+        ],
+      ],
+      [
+        'Privacy and storage',
+        [
+          'password security',
+          real && btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
+        ],
+        [
+          'capacity space',
+          real && btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
+        ],
+        [
+          'install download cache app',
+          real && btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
+        ],
+        [
+          'review safety bots',
+          btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
+        ],
+        ['safety lost', link('guide.html#safety', 'Privacy and device loss')],
+        [
+          'delete remove reset erase',
+          real && btn('Forget this profile', () => a.show('forget'), 'danger', 'Trash2'),
+        ],
+      ],
+      [
+        'Tools and other apps',
+        [
+          'explore debate',
+          btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
+        ],
+        [
+          'explore languages',
+          btn('Translations', () => a.go('Explore', 'Translations'), '', 'Globe'),
+        ],
+        ['vote survey', btn('Network polls', () => a.show('polls'), '', 'ChartNoAxesColumn')],
+        [
+          'proof',
+          real &&
+            s.primary &&
+            btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck'),
+        ],
+        ['public key', btn('Copy public profile key', () => copyText(s.user), '', 'Copy')],
+        [
+          'public key',
+          h(
+            'details',
+            null,
+            h('summary', null, 'View public profile key'),
+            h('code', { class: 'selectable' }, s.user),
+          ),
+        ],
+      ],
+      [
+        'Help and updates',
+        ['refresh version reload', updates && updates.check[0], updates && updates.check[1]],
+        [
+          'debug diagnostic record issue report',
+          real && btn('Troubleshooting', () => openDiagnostics(), '', 'CircleHelp'),
+        ],
+        ['manual how', link('guide.html', 'Guide')],
+        ['about', link('guide.html#about', 'Why 302?')],
+        ['LLAP', link('protocol/protocol.md', 'Read the open protocol ↗')],
+        ['code github', link('source.html', 'Source & licenses')],
+      ],
     ),
-    settingsGroup(
-      'Explore',
-      btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
-      btn('Translations', () => a.go('Explore', 'Translations'), '', 'Globe'),
-      btn('Network polls', () => a.show('polls'), '', 'ChartNoAxesColumn'),
-    ),
-    settingsGroup(
-      'Other apps',
-      !s.demo &&
-        s.primary &&
-        btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck'),
-      btn('Copy public profile key', () => copyText(s.user), '', 'Copy'),
-      h(
-        'details',
-        null,
-        h('summary', null, 'View public profile key'),
-        h('code', { class: 'selectable' }, s.user),
-      ),
-    ),
-    settingsGroup(
-      'About 302.social',
-      updates && updates.check,
-      !s.demo && btn('Troubleshooting', () => openDiagnostics(), '', 'CircleHelp'),
-      link('guide.html#about', 'Why 302?'),
-      link('protocol/protocol.md', 'Read the open protocol ↗'),
-      link('source.html', 'Source & licenses'),
-    ),
-    !s.demo && btn('Forget this profile', () => a.show('forget'), 'text danger', 'Trash2'),
   )
 }
 export function changePassphrase(a, m) {
@@ -565,13 +691,7 @@ export function backupDialog(a, m) {
     title(m.fresh ? 'Save a backup' : 'Back up profile'),
     !m.fresh && backupNote(a.s),
     p(
-      'If you lose this device or clear your browser, you’ll need this file and your passphrase to get back in. Keep them in separate, safe places.',
-    ),
-    note(
-      'The file holds an encrypted copy of your profile, keys, posts, messages, bookmarks, follows and drafts. Save a new copy after important changes.',
-    ),
-    fine(
-      'Restoring replaces this device. To use two at once, choose Settings → Devices → Add device.',
+      'If you lose this device or clear your browser, you’ll need this file and your passphrase. Keep them in separate places.',
     ),
     !a.s.primary &&
       warn(
@@ -590,7 +710,18 @@ export function backupDialog(a, m) {
     m.fresh
       ? btn('Later in Settings', () => a.dismiss(), 'text')
       : btn('Check a backup file', () => a.show('checkBackup'), 'secondary', 'ShieldCheck'),
-    link('guide.html#recovery', 'How recovery works'),
+    h(
+      'details',
+      { class: 'localSetup' },
+      h('summary', null, 'What’s in the backup?'),
+      p(
+        'An encrypted copy of your profile, keys, posts, messages, bookmarks, follows and drafts. Save a new copy after important changes.',
+      ),
+      p(
+        'Restoring replaces this device. To use two at once, choose Settings → Devices → Add device.',
+      ),
+      link('guide.html#recovery', 'How recovery works'),
+    ),
   )
 }
 function erase(v, s) {

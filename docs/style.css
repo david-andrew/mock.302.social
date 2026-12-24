@@ -810,8 +810,9 @@ main {
 }
 .gate > .logo { align-self: flex-start; }
 .gate > .stack { padding: 24px 0; border-block: 1px solid var(--line); }
-.gate > :is(.haveInvitation, a.text) { align-self: flex-start; min-height: 44px; }
-.gate > .haveInvitation + a.text { margin-top: -16px; }
+.gateMore .haveInvitation { min-height: 44px; padding-inline: 0; }
+.gateMore { color: var(--muted); }
+.gate:has(.incomingMeeting) .gateMore { display: none; }
 .gate a.text { text-decoration: underline; text-underline-offset: .16em; }
 .unlockHelp summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
 .unlockHelp > :is(.text, p) { margin-block: 4px; }
@@ -1650,24 +1651,43 @@ button[data-progress][aria-busy='true'] {
   gap: 2px;
   overflow-wrap: anywhere;
 }
-.actions + .actions {
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-.actions h3 {
-  font-family: var(--book);
-  font-size: 21px;
-  letter-spacing: -.015em;
-  margin-bottom: 5px;
-}
-.actions > a, .actions > details, .actions > small {
-  padding: 8px;
-  justify-self: start;
-  text-align: left;
-}
-.actions > details summary {
+.settingsMenu .search { margin-bottom: 8px; }
+.settingsMenu .search:focus-within { border-color: var(--green); }
+.settingsMore { border-top: 1px solid var(--line); }
+.settingsMore > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 9px 8px;
+  font-weight: 600;
   cursor: pointer;
 }
+.settingsMore > summary::-webkit-details-marker { display: none; }
+.settingsMore > summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin: 0 6px 4px 0;
+}
+.settingsMore[open] > summary::after { transform: rotate(225deg); margin-block: 5px 0; }
+.settingsMore > summary:hover { color: var(--green); }
+.settingsMore .actions { margin-bottom: 10px; }
+.settingRow { min-width: 0; }
+.settingRow > a, .settingRow > details, .settingRow > small {
+  display: block;
+  padding: 8px;
+  text-align: left;
+}
+.settingRow > small { padding: 0 8px 8px 38px; }
+.settingRow > details summary { cursor: pointer; }
+.settingRow > button { width: 100%; white-space: normal; }
+.settingRow > .danger svg { color: inherit; }
 .actions code {
   display: block;
   margin-top: 10px;
@@ -2828,7 +2848,18 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
 .unlockMethod small { line-height: 1.45; }
 .deviceItem .row:empty, .deviceScanner:empty { display: none; }
 .deviceScanner > button { width: 100%; }
-.deviceInput .localSetup form, .exchange textarea { margin-top: 12px; }
+.autoReturn small { display: block; margin: 5px 0 0 30px; }
+.autoReturn:not(:has(input:checked)) small { display: none; }
+.deviceInput .localSetup form,
+.exchange .localSetup .transferActions, .exchange textarea { margin-top: 12px; }
+.deviceInput .localSetup[open] summary { margin-bottom: 10px; }
+.pairJump { flex-direction: row-reverse; }
+.comparison[tabindex] { scroll-margin-top: 14px; }
+.comparison[tabindex]:focus {
+  outline: 2px solid var(--green);
+  outline-offset: 5px;
+  border-radius: 6px;
+}
 .deviceInput textarea, .exchange textarea { overflow-wrap: anywhere; }
 .deviceDelivery {
   display: grid;

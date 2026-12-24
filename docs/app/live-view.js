@@ -29,20 +29,20 @@ export function syncLabel(live) {
   return 'Device sync paused'
 }
 export function sharingLabel(live) {
-  if (!live.s.prefs.live) return 'Live sharing off'
+  if (!live.s.prefs.live) return 'Direct connections off'
   const count = [...live.peers.values()].filter((p) => p.hello).length
   return (
     {
-      off: 'Live sharing off',
+      off: 'Direct connections off',
       starting: 'Connecting…',
       on: count
-        ? 'Live · ' + count + (count === 1 ? ' device connected' : ' devices connected')
-        : 'Live · Waiting for others',
-      tab: 'Live sharing is open in another tab',
-      taken: 'Live address unavailable',
+        ? 'On · ' + count + (count === 1 ? ' device connected' : ' devices connected')
+        : 'On · Waiting for others',
+      tab: 'Direct connections are open in another tab',
+      taken: 'Connection address unavailable',
       busy: 'Matchmaking is busy',
-      offline: 'Live sharing paused offline',
-    }[live.state] ?? 'Live sharing interrupted'
+      offline: 'Direct connections paused offline',
+    }[live.state] ?? 'Direct connections interrupted'
   )
 }
 export function status(live, signal, render) {
@@ -77,7 +77,8 @@ export function afterMeeting(a, id, signal) {
     ) && btn('Start a group chat', () => open('newGroup', { members }), 'secondary', 'UsersRound')
   const controls = stack(
     presence,
-    setup && btn('Set up live sharing', () => a.show('live', { contact: id }), 'primary', 'Radio'),
+    setup &&
+      btn('Set up direct connections', () => a.show('live', { contact: id }), 'primary', 'Radio'),
     message,
     group,
   )
@@ -86,7 +87,7 @@ export function afterMeeting(a, id, signal) {
       'You can message each other now. Your shared relay keeps messages for whoever comes back later.'
   else if (!s.prefs.live)
     presence.textContent = setup
-      ? 'To exchange messages directly, turn on live sharing on both screens. Otherwise, send an encrypted update through another app.'
+      ? 'To chat now, set up direct connections on both screens. You can also send an encrypted update through another app.'
       : 'To deliver your messages, send an encrypted update through another app.'
   else {
     live.reach(id, true)
@@ -97,7 +98,7 @@ export function afterMeeting(a, id, signal) {
       const detail = connected
         ? 'Connected to ' + name + '. Keep both screens open to exchange messages.'
         : live.state === 'on' || live.state === 'starting'
-          ? 'Waiting for ' + name + '. Keep both screens open with live sharing on.'
+          ? 'Waiting for ' + name + '. Keep both screens open with direct connections on.'
           : sharingLabel(live) + '. You can still send an encrypted update.'
       if (presence.textContent !== detail) presence.textContent = detail
     })
@@ -161,16 +162,14 @@ export function deviceSync(a, m, signal) {
     })
   const about = stack(
     p(
-      'Your devices exchange drafts, saved posts, preferences and a list of sign-in methods. Your passphrases and unlock keys stay on each device.',
+      'Sync drafts, saved posts, preferences and sign-in method names. Passphrases and unlock keys stay put.',
     ),
     fine(
       s.browser
-        ? 'Updates also carry public history and encrypted messages. To include older conversations, use Send update.'
-        : 'Your shared service still handles posts and messages. Use the same service on both devices.',
+        ? 'Public posts and encrypted messages come too. Use Send update for older conversations.'
+        : 'Use the same service on both devices for posts and messages.',
     ),
-    fine(
-      'Sloppy’s connection service sees your network address and when you connect. It doesn’t receive the contents.',
-    ),
+    fine('Sloppy sees your network address and when you connect. Updates are encrypted.'),
   )
   const fallback = h(
     'details',
@@ -204,15 +203,8 @@ export function deviceSync(a, m, signal) {
   return stack(
     title('Sync my devices'),
     active && panel,
-    active
-      ? nextStep
-      : p(
-          'Keep your devices up to date while both are open and unlocked. Turn this on separately on each one.',
-        ),
-    !s.prefs.live &&
-      fine(
-        'Live sharing with other people and calls stay off. Your other devices keep their own sharing settings.',
-      ),
+    active ? nextStep : p('Enable sync on both devices and keep 302 open and unlocked.'),
+    !s.prefs.live && fine('Only your own devices connect.'),
     active
       ? h('details', { class: 'localSetup' }, h('summary', null, 'What gets shared?'), about)
       : about,
@@ -221,13 +213,13 @@ export function deviceSync(a, m, signal) {
           btn('Check now', () => live.retryDevices(), 'secondary', 'RefreshCw'),
           fallback,
           btn('Turn off device sync', () => change(false), 'text danger', 'CircleStop'),
-          s.prefs.live && fine('Live sharing can still exchange public updates.'),
+          s.prefs.live && fine('Direct connections can still exchange public updates.'),
         ]
       : [
           form(
             (d) => change(true, d.has('ice')),
             s.prefs.live
-              ? fine('Uses your current live sharing connection settings.')
+              ? fine('Uses your current direct connection settings.')
               : useIce(s.prefs.transport.get('ice') ?? false),
             submit('Turn on device sync', 'RefreshCw', 'primary', 'Turning on…'),
           ),
@@ -266,31 +258,28 @@ export function liveSettings(a, m, signal) {
       ' interruptions'
   })
   const settings = s.prefs.transport
+  const paired = hasOtherDevice(s) || syncEnabled(s.prefs)
   const saves =
     s.browser &&
-    check(
-      'confirmSaves',
-      'Let senders know when this device saves a message directly from them. Opening it stays private.',
-      {
-        checked: s.prefs.live && settings.get('confirmSaves') === true,
-        onchange:
-          s.prefs.live &&
-          (async (event) => {
-            const input = event.currentTarget
-            const choice = input.checked
-            input.disabled = true
-            try {
-              await s.changePreferences((p) => p.transport.set('confirmSaves', p.live && choice))
-              toast(choice ? 'Save confirmations on for this device.' : 'Save confirmations off.')
-            } catch {
-              input.checked = s.prefs.transport.get('confirmSaves') === true
-              toast('Couldn’t save that choice.', true)
-            } finally {
-              input.disabled = false
-            }
-          }),
-      },
-    )
+    check('confirmSaves', 'Let senders know when a message arrives. Reading it stays private.', {
+      checked: s.prefs.live && settings.get('confirmSaves') === true,
+      onchange:
+        s.prefs.live &&
+        (async (event) => {
+          const input = event.currentTarget
+          const choice = input.checked
+          input.disabled = true
+          try {
+            await s.changePreferences((p) => p.transport.set('confirmSaves', p.live && choice))
+            toast(choice ? 'Save confirmations on for this device.' : 'Save confirmations off.')
+          } catch {
+            input.checked = s.prefs.transport.get('confirmSaves') === true
+            toast('Couldn’t save that choice.', true)
+          } finally {
+            input.disabled = false
+          }
+        }),
+    })
   const calls = h(
     'select',
     { name: 'calls' },
@@ -311,18 +300,13 @@ export function liveSettings(a, m, signal) {
         })
     }
   return stack(
-    title('Live sharing'),
+    title('Direct connections'),
     panel,
     m.contact && s.prefs.live && afterMeeting(a, m.contact, signal),
     s.prefs.live
       ? [
-          p(
-            'Keep this tab open and unlocked. Direct links and your other devices are checked first. Open a conversation to reach someone else in your network.',
-          ),
-          s.browser &&
-            fine(
-              'If someone isn’t online, send them an update later. Exchange files any time, even when live sharing is off.',
-            ),
+          !m.contact &&
+            p('Keep 302 open and unlocked. Open a chat to reach someone in your network.'),
           div(
             'row wrapRow',
             btn(
@@ -339,16 +323,17 @@ export function liveSettings(a, m, signal) {
             ),
             s.browser && btn('Exchange updates', () => a.show('transfer'), 'text', 'FileUp'),
           ),
-          note(
-            syncEnabled(s.prefs)
-              ? 'Private sync with your devices is on.'
-              : 'Private sync with your devices is off.',
-            hasOtherDevice(s) && btn('Sync my devices', () => a.show('deviceSync'), 'text'),
-          ),
+          paired &&
+            note(
+              syncEnabled(s.prefs)
+                ? 'Private sync with your devices is on.'
+                : 'Private sync with your devices is off.',
+              hasOtherDevice(s) && btn('Sync my devices', () => a.show('deviceSync'), 'text'),
+            ),
           label('Who can call this device?', calls),
           saves,
           btn(
-            'Turn off live sharing',
+            'Turn off direct connections',
             async () => {
               await enableLive(s, false)
               if (a.modal === m) a.renderModal()
@@ -356,21 +341,21 @@ export function liveSettings(a, m, signal) {
             'secondary danger',
             'CircleStop',
           ),
-          settings.get('deviceSync') && fine('Turning off live sharing leaves device sync on.'),
+          settings.get('deviceSync') &&
+            fine('Turning off direct connections leaves device sync on.'),
         ]
       : [
           p(
-            'Find people in your network while you both have the app open. Use a direct connection to catch up and talk.',
+            s.browser
+              ? 'Chat, call and catch up on posts while you both have 302 open. Your screen stays private.'
+              : 'Call while you both have 302 open. Your relay still delivers posts and messages.',
           ),
-          s.browser
-            ? p(
-                'When you connect, both of you get any missing profiles, links, reports, blocks and posts. You can see who messaged whom and when. Message contents stay encrypted.',
-              )
-            : p(
-                'Your chosen LLAP relay still carries posts and messages. Live sharing lets you connect directly for calls.',
-              ),
-          p(
-            'Anyone with a current two-way path can connect. The other device can learn your network address. Sloppy’s matchmaking service sees your address and room traffic.',
+          s.browser &&
+            p(
+              'You exchange profiles, posts, links, reports, blocks and who messaged whom. Message contents stay encrypted.',
+            ),
+          fine(
+            'Anyone in your network can connect. They and Sloppy, the service that connects you, can see your network address.',
           ),
           form(
             async (d) => {
@@ -384,17 +369,34 @@ export function liveSettings(a, m, signal) {
               if (a.modal === m) a.renderModal()
             },
             label('Who can call this device?', calls),
-            saves,
-            check(
-              'devices',
-              'Sync saved posts, drafts, preferences and a list of sign-in methods privately with my linked devices. Device sync stays on until I turn it off in Devices.',
-              { checked: syncEnabled(s.prefs) },
-            ),
             useIce(settings.get('ice') ?? true),
-            check('accept', 'I understand what will be shared while this profile is open.', {
+            (saves || paired) &&
+              h(
+                'details',
+                { class: 'localSetup directOptions' },
+                h(
+                  'summary',
+                  null,
+                  paired
+                    ? saves
+                      ? 'Delivery and device sync'
+                      : 'Device sync'
+                    : 'Delivery confirmations',
+                ),
+                stack(
+                  saves,
+                  paired &&
+                    check(
+                      'devices',
+                      'Privately sync drafts, saved posts, settings and sign-in method names with my devices. Sync stays on until I turn it off in Devices.',
+                      { checked: syncEnabled(s.prefs) },
+                    ),
+                ),
+              ),
+            check('accept', 'I understand what’s shared.', {
               required: true,
             }),
-            submit('Turn on live sharing', 'Radio'),
+            submit('Turn on direct connections', 'Radio'),
           ),
         ],
     h(
@@ -407,7 +409,7 @@ export function liveSettings(a, m, signal) {
         'Counts stay on this device. The app retries when the service is busy. Some networks don’t allow direct connections. Manual updates still work.',
       ),
     ),
-    link('guide.html#live', 'How live sharing works'),
+    link('guide.html#live', 'How direct connections work'),
   )
 }
 export function copyStatus(a, event, signal, latest) {
@@ -477,7 +479,7 @@ export function conversationStatus(a, m, signal) {
             : 'New messages stay here until you share them.'
           : 'Messages use your shared service.',
       ),
-      btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
+      btn('Direct connections', () => a.show('live'), 'text', 'Radio'),
     )
   const text = h('small')
   for (const id of others) live.reach(id, true)
@@ -497,6 +499,6 @@ export function conversationStatus(a, m, signal) {
   return div(
     'chatPresence',
     text,
-    btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
+    btn('Direct connections', () => a.show('live'), 'text', 'Radio'),
   )
 }

@@ -79,7 +79,8 @@ export class Calls {
   }
   async start(members, video) {
     if (this.current || this.starting) throw Error('Finish the current call first.')
-    if (!this.live.online || !this.s.canChat(members)) throw Error('Turn on live sharing to call.')
+    if (!this.live.online || !this.s.canChat(members))
+      throw Error('Turn on direct connections to call.')
     const { peers, absent } = this.route(members)
     if (absent.length) throw Error('Wait for everyone to be online or send a message instead.')
     this.starting = true

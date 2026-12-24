@@ -1081,7 +1081,7 @@ export function chat(a, m, signal) {
         'text',
         'Share2',
       ),
-    handoff && btn('Live sharing', () => a.show('live'), 'text', 'Radio'),
+    handoff && btn('Direct connections', () => a.show('live'), 'text', 'Radio'),
   )
   const controls = chatControls(
     a,
@@ -1170,7 +1170,7 @@ export function chat(a, m, signal) {
           'chatStart',
           fine(
             manualDelivery(s)
-              ? 'To chat now, turn on Live sharing on both devices. Otherwise, save a message here and choose Send via another app.'
+              ? 'To chat now, turn on Direct connections on both devices. Otherwise, save a message here and choose Send via another app.'
               : 'Write a message or a longer letter. You can switch as you type.',
           ),
         ),

@@ -94,6 +94,7 @@ import {
   readServiceInvite,
   joinService,
   invitePerson,
+  inviteSomeone,
   openInvitation,
   carryInvitation,
   invitationButton,
@@ -187,6 +188,7 @@ const modalViews = {
   openInvitation,
   joinService,
   invitePerson,
+  inviteSomeone,
   profile,
   reviews,
   reportPreview,
@@ -493,7 +495,7 @@ class App {
       location.assign(target + '#start')
       return
     }
-    trace(kind)
+    trace(kind === 'inviteSomeone' ? 'invitePerson' : kind)
     this.modals.push({ kind, ...fields })
     this.renderModal()
   }
@@ -1090,9 +1092,13 @@ async function openProfile(meeting) {
         { id: 'main', class: 'gate', tabindex: -1 },
         logo(),
         body,
-        invitationButton(root, visitLink),
-        btn('Troubleshooting', () => openDiagnostics(), 'text'),
-        link('#read-writer', 'Read a writer page'),
+        h(
+          'details',
+          { class: 'gateMore unlockHelp' },
+          h('summary', null, 'Other options'),
+          invitationButton(root, visitLink),
+          link('#read-writer', 'Read a writer page'),
+        ),
       ),
     )
   } else {

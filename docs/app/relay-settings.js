@@ -32,7 +32,7 @@ const privacy = () =>
   )
 const otherTabs = () =>
   fine(
-    'Save your work and close other tabs first. Switching ends calls, turns off live sharing and locks other tabs. Your other devices keep their own settings.',
+    'Save your work and close other tabs first. Switching ends calls, turns off direct connections and locks other tabs. Your other devices keep their own settings.',
   )
 
 export function relaySettings(a, m, signal) {
@@ -135,7 +135,7 @@ export function relaySettings(a, m, signal) {
           }
           const next = await s.moveRelay(tip, plan, signal)
           a.open(next)
-          if (!next.frozen) toast('Using the shared relay. Live sharing is off.')
+          if (!next.frozen) toast('Using the shared relay. Direct connections are off.')
         },
         check(
           'trust',

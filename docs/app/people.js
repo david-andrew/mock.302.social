@@ -35,6 +35,7 @@ import { writerControls } from './authors.js'
 import { due, pathLabels, reportReview, reviewLink } from './reviews.js'
 import { impact, knownGroups, pathButton } from './reach.js'
 import { pendingButton } from './pending.js'
+import { inviteButton } from './service-invite.js'
 
 function orbit(a) {
   const { s, v, me } = a,
@@ -253,8 +254,10 @@ export function network(a) {
     div(
       'feedHead',
       h('h1', null, 'My network'),
-      (all.length > 0 || tab !== 'Network') &&
-        btn('Link in person', () => a.show('link'), 'text', 'QrCode'),
+      tab === 'Network' && !s.demo && !s.frozen
+        ? inviteButton(a, 'text')
+        : (all.length > 0 || tab !== 'Network') &&
+            btn('Link in person', () => a.show('link'), 'text', 'QrCode'),
     ),
     tab === 'Network' && pendingButton(a, a.pageLifetime.signal, { main: true }),
     tab === 'Network' && (friends.length > 0 || v.pending.size > 0) && reviewLink(a, friends),

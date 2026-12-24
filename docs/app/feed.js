@@ -139,8 +139,8 @@ function firstConversation(a, people) {
           ? s.prefs.live
             ? 'Keep both screens open to catch up. Send a file if you miss each other.'
             : syncEnabled(s.prefs)
-              ? 'Your own devices can sync. To reach friends, exchange updates or turn on live sharing.'
-              : 'Posts and messages stay on this device until you exchange updates or share live.'
+              ? 'Your own devices can sync. To reach friends, exchange updates or turn on direct connections.'
+              : 'To deliver posts and messages, turn on direct connections or send an update through another app.'
           : 'The group’s service keeps messages for friends who open the app later.',
     [
       btn(
@@ -158,7 +158,7 @@ function firstConversation(a, people) {
       ),
       s.browser &&
         !s.prefs.live &&
-        btn('Set up live sharing', () => a.show('live'), 'text', 'Radio'),
+        btn('Set up direct connections', () => a.show('live'), 'text', 'Radio'),
     ],
   )
 }
@@ -198,7 +198,7 @@ function firstStep(a) {
     div(
       'firstLinks',
       s.canJoinInvitation &&
-        btn('I have an invitation', () => a.show('openInvitation'), 'secondary'),
+        btn('I have a group invitation', () => a.show('openInvitation'), 'secondary'),
       btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
     ),
   )
@@ -921,7 +921,7 @@ export function compose(a, m) {
           'Joining a group? Use your invitation before you publish. Joining later shares earlier posts too.',
         ),
         btn(
-          'I have an invitation',
+          'I have a group invitation',
           async () => {
             if (editor.publishing || editor.preparing) return
             await editor.flush()
@@ -963,7 +963,7 @@ export function compose(a, m) {
           !a.s.browser
             ? 'Posted.'
             : a.s.prefs.live
-              ? 'Saved here. Live sharing is on.'
+              ? 'Saved here. Direct connections are on.'
               : 'Saved here. Exchange updates to share.',
         )
       },

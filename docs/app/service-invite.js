@@ -40,6 +40,100 @@ const risk =
   'The host and members can copy profiles, relationships, posts, links, reports, blocks and who messaged whom. Message contents stay encrypted.'
 const info = () => link('guide.html#group', 'How to start with a few friends')
 
+// A friend can make a profile without an invitation. Never share the current
+// URL: it may contain a private service invitation or a meeting code.
+function shareSite() {
+  const url = new URL('./', location.href).href
+  const text = 'Want to try 302.social with me? Make a profile and we’ll link up next time we meet.'
+  const message = text + ' ' + url
+  const fallback = div('stack')
+  return stack(
+    p(message),
+    div(
+      'row wrapRow',
+      typeof navigator.share === 'function' &&
+        btn(
+          'Share',
+          async () => {
+            try {
+              await navigator.share({ title: '302.social', text, url })
+            } catch (error) {
+              if (error.name !== 'AbortError') throw Error('Use Copy message instead.')
+            }
+          },
+          'primary',
+          'Share2',
+        ),
+      btn(
+        'Copy message',
+        async () => {
+          try {
+            await copyText(message)
+            fallback.replaceChildren()
+          } catch {
+            const field = area('introMessage', '', {
+              value: message,
+              readonly: true,
+              rows: 4,
+              'aria-label': 'Message to copy',
+            })
+            fallback.replaceChildren(fine('Select the message and copy it.'), field)
+            field.focus()
+            field.select()
+          }
+        },
+        'secondary',
+        'Copy',
+      ),
+    ),
+    fallback,
+  )
+}
+
+export function inviteSomeone(a) {
+  const { s } = a
+  return stack(
+    title('Invite someone'),
+    p(
+      'Anyone can make a profile. Send this note, then choose Link up on both screens when you meet.',
+    ),
+    shareSite(),
+    btn('Link up', () => a.show('link'), 'text', 'QrCode'),
+    h(
+      'details',
+      { class: 'localSetup' },
+      h('summary', null, 'What’s a group invitation?'),
+      p(
+        'It lets a shared computer hold messages while you’re away. You still need to meet to link up.',
+      ),
+      s.restricted
+        ? p(
+            'Ask your group’s organizer for a private invitation. They can make one on their original device in Settings → Invite a friend.',
+          )
+        : s.canJoinInvitation
+          ? p(
+              'A volunteer sets up the group and sends the first invitation. Use yours before linking up or adding a device.',
+            )
+          : p(
+              'A group invitation can’t move an existing network or linked devices. Keep this profile. You can still chat when you’re both here.',
+            ),
+      !s.restricted &&
+        !s.canJoinInvitation &&
+        link('guide.html#relays', 'Options for an existing network'),
+      info(),
+    ),
+  )
+}
+
+export function inviteButton(a, style = '') {
+  const { s } = a
+  if (s.demo || s.frozen) return null
+  const organizer = s.restricted && s.primary && !s.offline && s.access?.canInvite
+  return organizer
+    ? btn('Invite a friend', () => a.show('invitePerson'), style, 'UserRoundPlus')
+    : btn('Invite someone', () => a.show('inviteSomeone'), style, 'UserRoundPlus')
+}
+
 // A chat app may open the invitation in a browser the person won't use
 // again. Only copy on a tap. Never ask for clipboard access on entry.
 function invitationLink(invitation) {
@@ -56,7 +150,9 @@ export function carryInvitation(invitation) {
       try {
         await copyText(url)
         fallback.replaceChildren(
-          fine('Open your regular browser or the installed app and choose “I have an invitation”.'),
+          fine(
+            'Open your regular browser or the installed app and choose “I have a group invitation”.',
+          ),
         )
       } catch {
         const field = area('transferInvite', '', {
@@ -91,7 +187,7 @@ export function carryInvitation(invitation) {
         null,
         'Before you create a profile, copy this link. Open ',
         strong(location.host),
-        ' in the browser or home screen app you’ll keep using. Choose “I have an invitation” and paste it there.',
+        ' in the browser or home screen app you’ll keep using. Choose “I have a group invitation” and paste it there.',
       ),
       copy,
       fallback,
@@ -192,7 +288,17 @@ function invitationForm(accept) {
       fine('This check stays on your device. Never enter a passphrase or recovery file here.'),
       submitInvitation,
     ),
-    info(),
+    h(
+      'details',
+      { class: 'localSetup' },
+      h('summary', null, 'How do I invite someone?'),
+      p('For a regular meetup, just send them this note. When you meet, choose Link up together.'),
+      shareSite(),
+      p(
+        'Group invitations are for a service that keeps messages while you’re away. The host sends the first one. The organizer can make more in Settings → Invite a friend.',
+      ),
+      info(),
+    ),
   )
 }
 export const openInvitation = (a) =>
@@ -202,7 +308,7 @@ export const openInvitation = (a) =>
 
 export function invitationButton(root, review) {
   return btn(
-    'I have an invitation',
+    'I have a group invitation',
     () => {
       const dialog = h('dialog', { 'aria-label': 'Open a group invitation' })
       const close = () => {
@@ -455,6 +561,12 @@ export function invitePerson(a, m, signal) {
         },
         'primary',
         'Link2',
+      ),
+      h(
+        'details',
+        { class: 'localSetup' },
+        h('summary', null, 'Just send the website'),
+        shareSite(),
       ),
       info(),
     )
