@@ -3,6 +3,8 @@ import {
   invitation,
   invitationLink,
   invitationText,
+  invitationOwner,
+  availableInvitation,
   readInvitation,
   ceremony,
 } from '../protocol/encounter.js'
@@ -51,7 +53,7 @@ const descriptions = {
 function reset(a, m, offline = false) {
   m.dispose?.()
   m.keep = m.dispose = m.encounter = undefined
-  if (offline && m.guest) m.expected = m.guest.slot
+  if (offline && m.guest) m.expected = invitationOwner(m.guest)
   delete m.guest
   m.offline = offline
   a.renderModal()
@@ -96,8 +98,7 @@ export function linkChoice(a, m, signal) {
   if (m.encounter) return m.encounter.render(signal)
   const { s } = a
   const guest = m.guest
-  const online =
-    s.primary && navigator.onLine !== false && window.RTCPeerConnection && window.WebSocket
+  const online = navigator.onLine !== false && window.RTCPeerConnection && window.WebSocket
   async function start(data) {
     if (signal.aborted || a.modal !== m || m.encounter) return
     if (guest) ensureGuest(s, guest)
@@ -143,7 +144,9 @@ export function linkChoice(a, m, signal) {
           form(
             start,
             fine(
-              'Your friend sees your name, public keys and IP address. Sloppy helps you connect, sees your IP address and can recognize repeat visits.',
+              'Your friend sees your name, public keys and IP address. ',
+              !s.primary && 'Your code shows when you linked this device. ',
+              'Sloppy helps you connect, sees your IP address and can recognize repeat visits.',
             ),
             check('stun', 'Let Google help us connect. Google sees my IP address.', {
               checked: s.prefs.transport.get('ice') ?? true,
@@ -152,11 +155,7 @@ export function linkChoice(a, m, signal) {
           ),
           guest && btn('Decline meeting', () => a.dismiss(), 'text'),
         ]
-      : p(
-          s.primary
-            ? 'Use a file, text or QR code when a direct connection is unavailable.'
-            : 'Use the offline option on this device. For a single scan, use your original device.',
-        ),
+      : p('Use a file, text or QR code when a direct connection is unavailable.'),
     s.canJoinInvitation &&
       div(
         'joinFirst',
@@ -170,10 +169,10 @@ export function linkChoice(a, m, signal) {
 function ensureGuest(s, guest) {
   if (guest.expires <= Date.now())
     throw Error('This meeting code expired. Ask for a new code and scan again together.')
-  if (guest.slot === s.user) throw Error('That’s your own profile. Scan the other screen.')
-  const known = s.net.people.get(guest.slot)
-  if (s.net.blocked(s.user, guest.slot) || (known && known.box !== guest.box))
-    throw Error('This profile is blocked or unavailable.')
+  if (invitationOwner(guest) === s.user)
+    throw Error('That’s your own profile. Scan the other screen.')
+  if (!availableInvitation(s.net, s.me, guest))
+    throw Error('This profile or device is blocked or unavailable.')
 }
 
 class Meeting {
@@ -194,16 +193,28 @@ class Meeting {
   draw(refresh = false) {
     if (!this.closed && this.a.modal === this.m) this.a.renderModal(refresh)
   }
+  // Refresh the signed history before each release. Another tab may have
+  // received a block or device removal since the comparison was opened.
+  checked(work) {
+    const { s } = this
+    return s.serialize(async () => {
+      await s.readDevice()
+      s.requireReady()
+      if (this.closed || this.error) throw Error('Meeting closed.')
+      if (!s.browser || s.frozen) throw Error('Use an active device to link up.')
+      return work()
+    }, true)
+  }
   async start(guest) {
     const { s } = this
-    if (!s.browser || !s.primary || s.frozen) throw Error('Use your original device.')
+    if (!s.browser || s.frozen) throw Error('Use an active device to link up.')
     if (!guest && !s.prefs.transport.has('meeting'))
       await s.changePreferences((p) => {
         if (!p.transport.has('meeting')) p.transport.set('meeting', freshNonce())
       })
     if (this.closed) return
     const key = guest ? freshNonce() : s.prefs.transport.get('meeting')
-    const ticket = (this.ticket = await invitation(s.net, s.me, key))
+    const ticket = (this.ticket = await this.checked(() => invitation(s.net, s.me, key)))
     if (this.closed) return
     this.timer = setTimeout(
       () => this.fail('Meeting code expired. Start a new meeting together.'),
@@ -226,7 +237,7 @@ class Meeting {
   }
   allow(peer, outgoing) {
     if (this.closed || this.error || this.connection || this.s.closed || !peer) return false
-    if (this.m.id && this.m.id !== peer.slot) return false
+    if (this.m.id && this.m.id !== invitationOwner(peer)) return false
     if (this.target && this.target.nonce !== peer.nonce) return false
     if (this.target && this.target.slot !== peer.slot) return false
     // Only one data channel may carry the approvals. With simultaneous scans
@@ -300,7 +311,8 @@ class Meeting {
       const peer = await readInvitation(value)
       if (this.state !== 'scan' || this.closed) return
       ensureGuest(this.s, peer)
-      if (this.m.id && this.m.id !== peer.slot) throw Error('You’re checking a different person.')
+      if (this.m.id && this.m.id !== invitationOwner(peer))
+        throw Error('You’re checking a different person.')
       this.target = peer
       this.dialing = true
       this.connecting()
@@ -358,7 +370,7 @@ class Meeting {
     return this.work
   }
   async approve() {
-    await this.stream.send('accept', await this.gate.confirm())
+    await this.stream.send('accept', await this.checked(() => this.gate.confirm()))
     await this.share()
   }
   async share() {
@@ -368,7 +380,7 @@ class Meeting {
     }
     this.state = 'exchanging'
     this.draw()
-    await this.stream.send('history', await this.gate.share(), true)
+    await this.stream.send('history', await this.checked(() => this.gate.share()), true)
   }
   async receive(type, text) {
     const { s, gate } = this
@@ -377,8 +389,7 @@ class Meeting {
       return this.share()
     }
     if (type === 'history' && this.state === 'exchanging') {
-      const wire = await s.serialize(async () => {
-        await s.readDevice()
+      const wire = await this.checked(async () => {
         const { next, wire, receipt } = await gate.prepare(text)
         if (this.closed || this.error) throw Error('Meeting closed.')
         await s.persist(next, undefined, { receipt })
@@ -389,8 +400,7 @@ class Meeting {
       return
     }
     if (type === 'meet' && this.sent && !this.linked) {
-      await s.serialize(async () => {
-        await s.readDevice()
+      await this.checked(async () => {
         const next = await gate.finish(text)
         if (this.closed || this.error) throw Error('Meeting closed.')
         await s.persist(next)
@@ -525,7 +535,7 @@ class Meeting {
       return stack(
         title('You’re linked!'),
         note(strong('Both screens confirmed. '), 'You and ' + name + ' now have a direct link.'),
-        afterMeeting(this.a, this.target.slot, signal),
+        afterMeeting(this.a, invitationOwner(this.target), signal),
         btn('Done', () => this.a.dismiss(), 'secondary'),
       )
     const { mine, theirs } = this.gate

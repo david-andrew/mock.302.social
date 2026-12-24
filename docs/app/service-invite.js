@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { invitationText, readRelayInvitation, invitationPrefix } from '../protocol/relay-access.js'
-import { invitationPrefix as meetingPrefix, readInvitation } from '../protocol/encounter.js'
+import { isMeetingCode, readInvitation } from '../protocol/encounter.js'
 import { qr } from './qr.js'
 import { pausedFiles } from './service-status.js'
 import {
@@ -233,7 +233,7 @@ function invitationForm(accept) {
       () => {
         const text = localCode(field.value.trim())
         field.value = ''
-        if (text.startsWith(meetingPrefix)) {
+        if (isMeetingCode(text)) {
           const review = btn(
             'Review meeting',
             async () => {

@@ -35,7 +35,7 @@ import { transferText, transferPrefix } from '../protocol/transfer.js'
 import { deliveryPrefix, changesPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
 import { maxBundleBytes } from '../protocol/codec.js'
 import { linkStatus } from '../protocol/links.js'
-import { invitationPrefix as meetingPrefix } from '../protocol/encounter.js'
+import { isMeetingCode } from '../protocol/encounter.js'
 import { invitationPrefix as groupPrefix, localCode } from './service-invite.js'
 import { pendingButton, refreshAt } from './pending.js'
 import { linkChoice } from './encounter.js'
@@ -56,7 +56,7 @@ function choose(a, m, id) {
 function checkUpdateType(a, data) {
   if (typeof data !== 'string' || data.length > 2048) return
   const code = localCode(data)
-  if (code.startsWith(meetingPrefix))
+  if (isMeetingCode(code))
     throw Error(
       'That’s a meeting code. Open Link up and choose “Show or scan a code”, or use offline exchange on both screens.',
     )
