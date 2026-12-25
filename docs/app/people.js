@@ -65,7 +65,7 @@ function orbit(a) {
           y1: y,
           x2: pos[j][0],
           y2: pos[j][1],
-          stroke: i ? '#a2c3b8' : '#77b19c',
+          stroke: i ? '#a3cbc9' : '#6fb7b3',
           'stroke-width': 1.5,
           'stroke-dasharray': i ? '4 3' : 'none',
         }),

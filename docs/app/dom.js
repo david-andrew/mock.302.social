@@ -167,7 +167,7 @@ export function age(t) {
           : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 export function face(s, id, size = 40) {
-  const color = ['#fce3d3', '#c8e8db', '#d9e4fb', '#f9e9b6'][id.charCodeAt(0) % 4]
+  const color = ['#fce3d3', '#c6e8e5', '#d9e4fb', '#f9e9b6'][id.charCodeAt(0) % 4]
   return h(
     'span',
     {
