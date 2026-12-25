@@ -115,9 +115,15 @@ export function updateQr(signal, value, label) {
   return panel
 }
 
+export function updateCamera(signal, read, kinds, fallback) {
+  const { detect, progress } = partReader(signal, read, kinds)
+  return div('qrScanner', camera(signal, detect, fallback), progress)
+}
+
 // One collection belongs to this screen. It never enters the profile or
 // replaces a pending signed transfer. Delegate only the finished text.
-export function updateCamera(signal, read, kinds) {
+// A read that returns false wasn’t ready for that code, so offer it again.
+export function partReader(signal, read, kinds) {
   const reader = new QrReader(kinds)
   const status = h('b', { role: 'status' })
   const help = fine()
@@ -160,7 +166,7 @@ export function updateCamera(signal, read, kinds) {
     if (reveal) progress.scrollIntoView({ block: 'nearest' })
   }
   signal.addEventListener('abort', clear, { once: true })
-  const scan = camera(signal, async (data) => {
+  async function detect(data) {
     if (signal.aborted || data === last) return
     last = data
     if (!data.startsWith(partPrefix)) {
@@ -169,7 +175,8 @@ export function updateCamera(signal, read, kinds) {
         return
       }
       progress.hidden = true
-      return read(data)
+      if ((await read(data)) === false) last = null
+      return
     }
     const key = data.split(':', 5).join(':')
     if (key === finished) return
@@ -185,6 +192,6 @@ export function updateCamera(signal, read, kinds) {
     clear()
     finished = key
     await read(part.value)
-  })
-  return div('qrScanner', scan, progress)
+  }
+  return { detect, progress }
 }

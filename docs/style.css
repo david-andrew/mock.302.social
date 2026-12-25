@@ -1946,6 +1946,11 @@ p.postText {
 .dialogBody:has(.dialogTools button:only-child) > .meetingScan > h2:first-child {
   margin-right: 42px;
 }
+.meetingStatus {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
 .scanProgress {
   display: flex;
   justify-content: space-evenly;

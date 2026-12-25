@@ -19,7 +19,7 @@ const continueLink = (a, state) => {
     state.theirs !== latest.theirs
   )
     throw Error('This meeting changed. Open Link up to check it again.')
-  a.show('link', { id, offline: true })
+  a.show('link', { id, direct: true })
 }
 
 const detail = (state) =>
@@ -85,7 +85,7 @@ export function pendingMeetings(a, m, signal) {
             ),
           a.s.browser &&
             fine(
-              'Review opens your code. Anyone who scans it can see the public history you have, including profiles, links, reports and who messaged whom.',
+              'Once you’ve confirmed, your screen shows a code with the public history you have, including profiles, links, reports and who messaged whom. Only let the person you’re with scan it.',
             ),
           fine(
             'One confirmation alone adds no access. A check-in leaves your current link in place.',

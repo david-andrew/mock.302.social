@@ -53,11 +53,11 @@
         <div>
           <h3>Getting started</h3>
           <a href="#create" data-find="create account register password start signup sign up name new">Make a profile</a>
-          <a href="#links" data-find="meet friend scan qr code eight words connect verify">Link up in person</a>
+          <a href="#links" data-find="meet friend scan qr code eight words connect verify offline">Link up in person</a>
           <a href="#invite" data-find="invitation send link share website">Invite a friend</a>
           <a href="#group" data-find="create messaging add people">Start a group chat</a>
           <a href="#join" data-find="invitation accept join friend paste code">Use a group invitation</a>
-          <a href="#codes" data-find="offline qr scan broken code file manual text">Link without a camera</a>
+          <a href="#codes" data-find="offline no internet connection signal airplane mode qr scan broken code file manual text">Link without a camera or a connection</a>
           <a href="#paths" data-find="network path block remove links">See who connects you</a>
           <a href="#privacy" data-find="privacy private public hide change audience posts photos profile detail bio pet only me steps network choose people temporary settings">Choose who can see your posts and profile</a>
           <a href="#relationships" data-find="profile family relationship partner spouse add community">People, pets and communities</a>
@@ -104,7 +104,7 @@
           <a href="#recovery" data-find="forgot password reset restore backup phone stolen revoke access recover profile login remove lost">Lost device or forgotten passphrase</a>
           <a href="#troubleshooting" data-find="debug record diagnostics troubleshooting support report problem">Get help with a problem</a>
           <a href="#app-updates" data-find="refresh cache old version">Update the app</a>
-          <a href="#offline">Get ready to go offline</a>
+          <a href="#offline" data-find="no internet connection signal airplane mode install">Get ready to go offline</a>
         </div>
         <div>
           <h3>Hosting and development</h3>
@@ -189,9 +189,9 @@
       <ol>
         <li>Both tap <b>Link up</b>. Scan each other’s codes. Either of you can go first.</li>
         <li>When the words appear, make sure all eight match in order. <b>Stop if any differ.</b></li>
-        <li>Both confirm. If you choose <b>Words match · Link and share</b>, you’ll exchange public history. Wait until both screens say <b>You’re linked!</b></li>
+        <li>Both choose <b>Words match · Link and share</b>. This shares your public history with each other. If your screens ask you to, take turns scanning again. Stop when both say <b>You’re linked!</b></li>
       </ol>
-      <p><a href="#messages">Send your first message</a> or <a href="#codes">link without a camera</a>.</p>
+      <p>You don’t need the internet. If either device has no connection, the same steps work with a little more scanning. <a href="#codes">See what changes</a>, or <a href="#messages">send your first message</a>.</p>
       <details>
         <summary>How do we compare the words?</summary>
         <p>Choose the same language. Read down one column, then the other. You can tap each word to keep your place. For a code instead, both choose <b>Use letters and numbers</b> and compare all five groups.</p>
@@ -200,20 +200,27 @@
         <summary>Which screen should I use?</summary>
         <p>If you open a code with your phone camera, check the address before opening or creating a profile. Choose <b>Connect screens</b> only if you’re together. Show your friend the code that appears so they can scan it too.</p>
         <p><b>Already have a profile?</b> Open <b>Link up</b> in the browser where you use it. Keep showing your code until your friend has scanned it. A check appears for each code.</p>
-        <p><b>Using a linked phone?</b> Your new link will appear on your other devices after you <a href="#device-sync">sync them</a>. If either phone doesn’t recognize the code, update 302 on both devices or use the offline option below.</p>
+        <p><b>Using a linked phone?</b> Your new link will appear on your other devices after you <a href="#device-sync">sync them</a>. If either phone doesn’t recognize the code, update 302 on both devices.</p>
       </details>
       <details>
         <summary>Who can see the meeting?</summary>
-        <p>The camera view stays on your device. Your scanner or browser may keep a copy of a meeting code. On a linked device, the code includes its public permission and the time you linked it. When you connect, the other person can see your name, public keys and IP address. The connection service sees your IP address, a room identifier it can recognize again and when you connect. If you ask Google to help you connect under <b>More options → Connection and privacy</b>, it also sees your IP address. This meeting won’t turn on ongoing direct connections.</p>
+        <p>The camera view stays on your device. Your scanner or browser may keep a copy of a meeting code. On a linked device, the code includes its public permission and the time you linked it. Someone who scans it sees your name and public keys. Your public history isn’t in it. That only leaves your device after you confirm the words. If your devices connect, the other person also sees your IP address. The connection service sees your IP address, a room identifier it can recognize again and when you connect. If you ask Google to help you connect under <b>More options → Connection and privacy</b>, it also sees your IP address. This meeting won’t turn on ongoing direct connections.</p>
         <p>If you both use the same group service, it handles the scan checks. It sees which devices are meeting. Checks disappear when you close the screen. Only your confirmations go into the group’s history.</p>
       </details>
     </section>
     <section class="prose" id="codes">
-      <h2>Link without a camera</h2>
-      <p><b>One camera?</b> Scan the other screen. On the phone without a camera, choose <b>Continue with one code</b>. Look under <b>More options</b> if the camera is still open.</p>
-      <p><b>No camera?</b> On both screens, open <b>Link up → More options → Use text</b>. Copy one meeting code, paste it on the other device and choose <b>Connect screens</b>. On the first device choose <b>Continue with one code</b>. Stay together to compare words.</p>
+      <h2>Link without a camera or a connection</h2>
+      <p><b>One camera?</b> Scan the other screen. On the phone without a camera, choose <b>Continue with one code</b>. Look under <b>Can’t scan?</b> if the camera is still open. This needs a connection between your devices. Otherwise send the second code as text or a file.</p>
+      <p><b>No camera?</b> On both screens, open <b>Link up → Can’t scan?</b> Copy or save each code and open it on the other device. Stay together to compare words. If a later screen shows a new code, look under <b>Can’t scan?</b> there too.</p>
       <p><b>Using the same group service?</b> Choose <b>Find each other by words</b>. Enter each other’s personal words, then compare the new set together. If one of you has already confirmed, the other can choose <b>Review</b> to see the same words and confirm. Older services may ask you to tap <b>Compare words</b> after scanning.</p>
-      <p><b>Can’t connect?</b> Try the same Wi-Fi network or both choose <b>Use offline exchange</b>. If you’re online, look under <b>More options → Meet offline</b>. Your code or file contains public history right away. Only show it to the person you intend. Scan each other’s updates or exchange files. Compare words and both confirm within ten minutes. Never share your backup.</p>
+      <p><b>No connection?</b> Nothing to set up. Both open <b>Link up</b> as usual. If your devices can’t connect, the screen says you’ll take turns scanning:</p>
+      <ol>
+        <li>Scan each other’s codes. Choose <b>They’ve scanned it</b> once your friend has yours.</li>
+        <li>Compare the eight words and both confirm.</li>
+        <li>Scan each other’s new codes in turn. The code changes after each scan, so follow the screen until both say <b>You’re linked!</b></li>
+      </ol>
+      <p>It’s fine if one of you is online and the other isn’t. The new codes contain your public history, so only let the person you’re with scan them. Finish within ten minutes of confirming. Never share your backup.</p>
+      <p><b>A second set of words?</b> You’ll see this if one of you removed your link earlier or a confirmation ran out. Compare the new words together and confirm again.</p>
       <p><b>Check both screens.</b> If one person is still waiting, they need to scan the other person’s latest code or open their new file. Once both screens say <b>Check both screens</b> or <b>You’re linked!</b>, choose <b>Both screens are ready</b> where offered.</p>
       <h3>When one code is hard to scan</h3>
       <p>Choose <b>Show smaller codes</b> or the button showing how many codes you need. On the other device, keep the scanner in 302.social pointed at the screen. You can start anywhere. Codes repeat and the scanner tells you which number it still needs. Choose <b>Pause</b>, then <b>Previous</b> or <b>Next</b> to hold a particular code still. With reduced motion turned on, choose <b>Play</b> to cycle automatically.</p>
@@ -676,7 +683,7 @@
       <h2>Get ready to go offline</h2>
       <p>While you’re online, open <b>Settings → Privacy and storage → Use offline</b> on each device. Wait for <b>Ready offline</b>. This checks for the app, comparison dictionaries and guide. If files are missing, choose <b>Save offline files again</b>.</p>
       <p>You can bookmark this site or use your browser’s install or home screen command. Reopen it once in airplane mode and check that the same profile is there. Some devices keep a separate copy when you install. If you land on a fresh welcome screen, return to your original browser. Keep a <a href="guide.html#recovery">separate backup</a> in case this copy is cleared.</p>
-      <p>A browser-only profile can still sign links, read saved conversations and write messages. Follow the <a href="guide.html#links">offline exchange steps</a> to trade updates directly. Outside writer pages, calls and direct connections need connectivity. A shared relay profile needs the relay for new changes and messages.</p>
+      <p>A browser-only profile can still sign links, read saved conversations and write messages. You can <a href="guide.html#codes">link up in person</a> as usual. To pass posts and messages along, use <a href="guide.html#delivery">files or codes</a>. Outside writer pages, calls and direct connections need connectivity. A shared relay profile needs the relay for new changes and messages.</p>
     </section>
     <section class="prose" id="reading">
       <h2>Reading with JavaScript off</h2>

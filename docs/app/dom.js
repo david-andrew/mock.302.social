@@ -166,7 +166,7 @@ export function age(t) {
           ? Math.floor(m / 1440) + 'd'
           : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
-export function face(s, id, size = 40) {
+export function face(s, id, size = 40, name = s.person(id)?.name) {
   const color = ['#fce3d3', '#c6e8e5', '#d9e4fb', '#f9e9b6'][id.charCodeAt(0) % 4]
   return h(
     'span',
@@ -184,7 +184,7 @@ export function face(s, id, size = 40) {
         'px',
       'aria-hidden': 'true',
     },
-    [...(s.person(id)?.name || '?')][0].toUpperCase(),
+    [...(name || '?')][0].toUpperCase(),
   )
 }
 export function person(a, id, action, detail) {

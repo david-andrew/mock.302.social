@@ -27,21 +27,21 @@ import {
   errorText,
 } from './dom.js'
 import { qr } from './qr.js'
-import { scanPanel } from './scan.js'
+import { scanPanel, scanOptions } from './scan.js'
 import { scanCode, readScanCode, scanTag } from '../protocol/relay-access.js'
 import { endpoint, freshNonce } from '../protocol/live.js'
 import { updateQr, updateCamera } from './qr-series.js'
 import { comparison, personalWords, findProfile } from './compare.js'
 import { meetingFingerprint } from '../protocol/words.js'
-import { qrText, readQr } from '../protocol/events.js'
+import { qrText, readQr, canon } from '../protocol/events.js'
 import { transferText, transferPrefix } from '../protocol/transfer.js'
 import { deliveryPrefix, changesPrefix, maxDeliveryBytes } from '../protocol/delivery.js'
 import { maxBundleBytes } from '../protocol/codec.js'
-import { linkStatus, pendingLinks } from '../protocol/links.js'
-import { isMeetingCode } from '../protocol/encounter.js'
+import { linkStatus, pendingLinks, windowMs } from '../protocol/links.js'
+import { isMeetingCode, readInvitation, invitationOwner } from '../protocol/encounter.js'
 import { invitationPrefix as groupPrefix, localCode } from './service-invite.js'
 import { pendingButton, refreshAt } from './pending.js'
-import { linkChoice } from './encounter.js'
+import { linkChoice, stopMeeting, restart } from './encounter.js'
 import { afterMeeting } from './live-view.js'
 
 function choose(a, m, id) {
@@ -58,59 +58,100 @@ function choose(a, m, id) {
 }
 function checkUpdateType(a, data) {
   if (typeof data !== 'string' || data.length > 2048) return
-  const code = localCode(data)
-  if (isMeetingCode(code))
-    throw Error(
-      'That’s a meeting code. Open Link up on both screens, or both choose offline exchange.',
-    )
-  if (code.startsWith(groupPrefix))
+  if (localCode(data).startsWith(groupPrefix))
     throw Error(
       a.s.canJoinInvitation
         ? 'That’s a group invitation. Choose “I have a group invitation” and paste the link there.'
         : 'That’s a group invitation. Ask for an update from the other screen.',
     )
 }
+// A friend can still be on the first step here, or have opened Link up while
+// this device is exchanging updates. Go on from whichever screen is behind.
+async function openMeetingCode(a, m, code) {
+  const ticket = await readInvitation(code)
+  if (a.modal !== m) return
+  if (m.kind === 'transfer') {
+    a.dismiss()
+    a.show('link', { guest: ticket })
+    return
+  }
+  if (invitationOwner(ticket) !== m.id)
+    throw Error('That code belongs to someone else. Close this window to start again.')
+  toast('Let ' + ticket.name + ' scan this screen first. Then scan the new code on theirs.')
+}
 function readCode(a, m) {
   return async (data) => {
     if (data === m.last || data === m.current || m.working) return
     m.last = data
     const id = readQr(data)
-    if (id) {
+    if (id && m.kind === 'transfer') {
       choose(a, m, id)
       return
     }
     if (
       !a.s.browser ||
       !(
+        isMeetingCode(localCode(data)) ||
         data.startsWith(transferPrefix) ||
         (m.kind === 'transfer' &&
           (data.startsWith(deliveryPrefix) || data.startsWith(changesPrefix)))
       )
     ) {
       checkUpdateType(a, data)
-      throw Error('Scan a 302.social code or choose the manual option.')
+      throw Error('That isn’t a 302.social code. Try scanning again.')
     }
     await receive(a, m, data)
   }
 }
-async function receive(a, m, data) {
+const stampOf = (state) => (state?.match ? state.match.mine + '/' + state.match.theirs : null)
+async function receive(a, m, data, expected) {
   if (m.working) return
   m.working = true
   try {
+    if (typeof data === 'string' && isMeetingCode(localCode(data)))
+      return await openMeetingCode(a, m, localCode(data))
     checkUpdateType(a, data)
-    const result = await a.s.receive(data, m.kind === 'link' ? (m.id ?? m.expected) : undefined)
+    // Their update may complete a meeting that was already under way here.
+    const before = new Map(pendingLinks(a.s.net, a.me).map((x) => [x.peer, stampOf(x)]))
+    const result = await a.s.receive(data, m.kind === 'link' ? m.id || expected : undefined)
     if (a.modal !== m) return
     if (m.kind === 'link') {
-      const peerKnown = m.id === result.sender
+      stopMeeting(m)
+      m.id = result.sender
+      m.direct = m.received = true
+      if (!('baseline' in m))
+        m.baseline = before.has(m.id) ? before.get(m.id) : stampOf(linkStatus(a.s.net, a.me, m.id))
       if (result.linkMatch) m.peerMatch = result.linkMatch
-      choose(a, m, result.sender)
-      if (peerKnown && result.linkMatch) a.renderModal()
+      await sign(a, m).finally(() => a.modal === m && a.renderModal())
     } else {
       m.result = result
       a.renderModal(true)
     }
   } finally {
     m.working = false
+  }
+}
+const consentOf = (m) => (m.approved?.until > Date.now() ? m.approved : null)
+// Sign only for the person and link history this device compared. Until their
+// profile arrives there’s nothing to sign yet, so come back to it then.
+async function sign(a, m) {
+  const { s, me } = a
+  const { id } = m
+  const state = linkStatus(s.net, me, id)
+  const agreed = () =>
+    a.modal === m && m.id === id && consentOf(m)?.epoch === canon(s.net.epoch(me, id))
+  const stamp = stampOf(state)
+  const finished = stamp && stamp !== m.baseline
+  if (!agreed() || !state.available || state.mine || finished) return
+  try {
+    await s.send(() => {
+      if (!agreed()) throw Error('This meeting changed. Check both screens and compare again.')
+      s.expired.delete(id)
+      return { type: 'meet', to: id, epoch: s.net.epoch(me, id) }
+    })
+  } catch (error) {
+    delete m.approved
+    throw error
   }
 }
 function exchange(a, m, signal, returnTo) {
@@ -137,6 +178,21 @@ function exchange(a, m, signal, returnTo) {
   void show().catch((e) => {
     if (!signal.aborted) packet.replaceChildren(warn(errorText(e)))
   })
+  const linking = m.kind === 'link' && !returnTo
+  const sendFile = btn(
+    returnTo ? 'Save file for ' + returnTo : 'Save update',
+    async () => download('302-update.llap', JSON.stringify(await outgoing)),
+    'secondary',
+    'Download',
+  )
+  const limit = m.kind === 'transfer' ? maxDeliveryBytes : maxBundleBytes
+  const open = fileButton('Open update', '.llap,application/json,.txt,text/plain', async (file) => {
+    if (file.size > limit) throw Error('This update is too large.')
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const text = bytes.length < 4096 && new TextDecoder().decode(bytes).trim()
+    await receive(a, m, text && isMeetingCode(localCode(text)) ? text : bytes)
+  })
+  const files = div('transferActions', sendFile, open)
   const manual = h(
     'details',
     {
@@ -146,13 +202,16 @@ function exchange(a, m, signal, returnTo) {
         if (!signal.aborted) m.manual = e.target.open
       },
     },
-    h('summary', null, 'Use copy and paste instead'),
+    h('summary', null, linking ? 'Can’t scan?' : 'Use copy and paste instead'),
     stack(
       p(
         returnTo
           ? 'Give this update to ' + returnTo + '.'
-          : 'Copy your update into a message or file for the other person. Paste their update below.',
+          : linking
+            ? 'Swap updates as files or text, any way that works between your two devices.'
+            : 'Copy your update into a message or file for the other person. Paste their update below.',
       ),
+      linking && files,
       label('My signed update', text),
       btn('Copy my update', () => copyText(text.value), 'secondary', 'Copy'),
       !returnTo &&
@@ -167,21 +226,6 @@ function exchange(a, m, signal, returnTo) {
         ),
     ),
   )
-  const sendFile = btn(
-    returnTo ? 'Save file for ' + returnTo : 'Save update',
-    async () => download('302-update.llap', JSON.stringify(await outgoing)),
-    'secondary',
-    'Download',
-  )
-  const open = fileButton(
-    'Open update',
-    m.kind === 'transfer' ? '.llap,application/json,.txt,text/plain' : '.llap,application/json',
-    async (file) => {
-      if (file.size > (m.kind === 'transfer' ? maxDeliveryBytes : maxBundleBytes))
-        throw Error('This update is too large.')
-      await receive(a, m, new Uint8Array(await file.arrayBuffer()))
-    },
-  )
   return div(
     'exchange stack',
     packet,
@@ -190,8 +234,9 @@ function exchange(a, m, signal, returnTo) {
         signal,
         readCode(a, m),
         m.kind === 'transfer' ? ['transfer', 'delivery', 'changes'] : ['transfer'],
+        linking ? 'Open “Can’t scan?” below.' : undefined,
       ),
-    returnTo ? sendFile : div('transferActions', sendFile, open),
+    returnTo ? sendFile : !linking && files,
     manual,
   )
 }
@@ -425,6 +470,254 @@ function groupScan(a, m, signal) {
   refresh()
   return panel.view(null, pending, lookup)
 }
+const publicHistory =
+  'your public history, including profiles, posts, links, reports, blocks and who messaged whom'
+const disclaimer = () =>
+  fine(
+    'The words are public. They can’t unlock a profile or prove that someone is honest, unique or using their own device.',
+  )
+const mark = (active, label) =>
+  div('step' + (active ? ' done' : ''), icon(active ? 'CircleCheck' : 'CircleDot'), label)
+const bothSteps = (mine, theirs) =>
+  div(
+    'progressSteps',
+    mark(mine, mine ? 'You confirmed' : 'Your turn'),
+    mark(theirs, theirs ? 'They confirmed' : 'Their turn'),
+  )
+
+// Follow one meeting across redraws. Report whether it finished here and
+// whether an unanswered confirmation ran out while this screen was open.
+function progress(a, m) {
+  const state = linkStatus(a.s.net, a.me, m.id)
+  const stamp = stampOf(state)
+  if (!('baseline' in m)) m.baseline = stamp
+  const done = !!stamp && stamp !== m.baseline
+  if (m.deadline && m.deadline <= Date.now() && state.expires !== m.deadline) m.comparison = {}
+  if (state.expires) {
+    m.waited = true
+    m.expired = false
+  } else if (m.waited && !done) {
+    m.expired = m.deadline <= Date.now()
+    m.waited = false
+    m.comparison = {}
+  }
+  if (state.expires) m.deadline = state.expires
+  return { state, stamp, done }
+}
+function clockWarning() {
+  return warn(
+    'Both confirmations arrived, but they’re at least ten minutes apart. Check the time on each device. Once the earlier confirmation expires, compare again in person.',
+  )
+}
+function expiryNotes(a, m, state, name) {
+  const { s } = a
+  const { id } = m
+  if (state.mine) return []
+  if (state.direct)
+    return m.expired
+      ? [warn('The ten minutes are up. Compare again together before confirming.')]
+      : []
+  const lapsed = s.lapsed.some((entry) => entry.peer === id)
+  const past = s.expired.has(id)
+    ? 'Your earlier confirmation expired before ' +
+      name +
+      ' answered, so it no longer counts. Compare again together to link.'
+    : lapsed && !s.primary
+      ? 'Your confirmation from this device expired before ' +
+        name +
+        ' answered. Open your original device to clear it, then compare again together.'
+      : m.expired
+        ? 'The ten minutes are up. Compare again together before confirming.'
+        : null
+  return [
+    past && warn(past),
+    ...s
+      .lapsedElsewhere(id)
+      .flatMap((entry) => [
+        warn(
+          'A confirmation from one of your other devices expired before ' +
+            name +
+            ' answered. If you didn’t finish linking there, clear it so it can’t be completed later.',
+        ),
+        btn('Clear expired confirmation', () => s.clearLapsed(id, entry.half), 'secondary'),
+      ]),
+  ]
+}
+const checkInNote = () =>
+  note('Your existing link stays active while you check in. Ask if this is still their device.')
+function finishBefore(a, signal, state) {
+  refreshAt(signal, state.expires, () => a.renderModal(true))
+  return fine(
+    'Finish before ' +
+      new Date(state.expires).toLocaleTimeString() +
+      (state.direct ? '.' : '. A single confirmation gives no access.'),
+  )
+}
+function withdrawChoice(a, m, state) {
+  if (!state.mine || state.theirs || state.direct) return null
+  return a.s.primary
+    ? btn(
+        'Withdraw my confirmation',
+        () => a.show('withdrawLink', { id: m.id, expected: state.mine }),
+        'text danger',
+      )
+    : fine('Only your original device can withdraw a confirmation. Send it an update first.')
+}
+function linkedView(a, m, signal) {
+  const { s } = a
+  const next = afterMeeting(a, m.id, signal)
+  const { name } = s.person(m.id)
+  return stack(
+    title('You’re linked!'),
+    row(face(s, m.id, 44), strong(name)),
+    bothSteps(true, true),
+    note('You and ' + name + ' both confirmed.'),
+    next,
+    btn('Done', () => a.dismiss(), next ? 'secondary' : 'primary', 'Check'),
+  )
+}
+
+// The two devices have no connection, so each person scans or opens what the
+// other one shows. The first codes name both people and nothing more. A public
+// history only appears on this screen after this person approves the words.
+function directLink(a, m, signal) {
+  const { s, me } = a
+  const { id } = m
+  if (s.net.blocked(me, id) || (!a.v.available(id) && !m.peer))
+    return warn('That profile isn’t available to link.')
+  const name = s.person(id)?.name ?? m.peer.name
+  const { state, stamp, done } = progress(a, m)
+  // A link can be complete here while the other screen is still waiting.
+  // For a check-in, a receipt for the previous meeting is not enough.
+  if (
+    done &&
+    m.checkedScreens !== stamp &&
+    (m.peerMatch?.mine !== state.match.mine || m.peerMatch?.theirs !== state.match.theirs)
+  )
+    return stack(
+      title('Check both screens'),
+      p('If ' + name + ' is still waiting, let them scan below or open your file.'),
+      fine('Keep this screen open until they see “You’re linked!” or “Check both screens” too.'),
+      exchange(a, m, signal, name),
+      btn(
+        'Both screens are ready',
+        () => {
+          m.checkedScreens = stamp
+          a.renderModal()
+        },
+        'secondary',
+        'Check',
+      ),
+    )
+  if (done) return linkedView(a, m, signal)
+
+  // Their history can hold a removal this device hasn’t seen. Until it’s here,
+  // compare the two profiles alone so both screens show the same words.
+  const epoch = m.received || !m.peer ? s.net.epoch(me, id) : []
+  const consent = consentOf(m)
+  const reviewing = !m.peer && !!state.mine
+  const released = !!consent || reviewing
+  const agreed = reviewing || consent?.epoch === canon(epoch)
+  const notes = expiryNotes(a, m, state, name)
+  const replaced =
+    m.replacing &&
+    note('Check the new profile with the person in front of you. The old profile stays blocked.')
+  if (!released && (m.approved || m.expired))
+    return stack(
+      title('Start again together'),
+      notes.some(Boolean)
+        ? notes
+        : warn('The ten minutes are up. Compare again together before confirming.'),
+      btn('Start again', () => restart(a, m), 'primary', 'RefreshCw'),
+    )
+  if (consent) refreshAt(signal, consent.until, () => a.renderModal(true))
+
+  const words = (ready) =>
+    comparison(meetingFingerprint(me, id, epoch), (m.comparison ??= {}), signal, {
+      meeting: true,
+      ready,
+    })
+  const confirm = btn(
+    'Words match · Link and share',
+    async () => {
+      if (signal.aborted) throw Error('The link changed. Compare the new words first.')
+      m.approved = { epoch: canon(epoch), until: Date.now() + windowMs }
+      await sign(a, m).finally(() => a.modal === m && a.renderModal())
+    },
+    'primary',
+    'Link2',
+    { disabled: true },
+  )
+  const compare = [
+    words((ok) => (confirm.disabled = !ok)),
+    fine('When you confirm, your screen shares ' + publicHistory + '.'),
+    confirm,
+    btn('Something doesn’t match', () => a.dismiss(), 'text danger'),
+  ]
+  if (!released) {
+    const waiting = m.code?.expires > Date.now()
+    if (waiting) refreshAt(signal, m.code.expires, () => a.renderModal(true))
+    return div(
+      'stack meetingCompare',
+      title(state.theirs ? 'Your turn to confirm' : 'Compare with ' + name),
+      replaced,
+      state.direct && checkInNote(),
+      notes,
+      state.theirs && bothSteps(false, true),
+      compare,
+      state.expires && finishBefore(a, signal, state),
+      waiting &&
+        scanOptions(
+          'Show my code again',
+          'localSetup meetingOptions',
+          div('meetingCode', qr(m.code.text, 'Your five-minute meeting code')),
+        ),
+      disclaimer(),
+    )
+  }
+  const apart = !!(state.mine && state.theirs)
+  return stack(
+    title(
+      apart
+        ? 'Check both clocks'
+        : !agreed
+          ? 'Compare once more'
+          : m.peer && !m.received
+            ? 'Take turns scanning'
+            : 'Waiting for ' + name,
+    ),
+    replaced,
+    row(face(s, id, 44, name), strong(name)),
+    agreed && bothSteps(true, !!state.theirs),
+    apart && clockWarning(),
+    state.direct && checkInNote(),
+    !agreed && [
+      notes,
+      note(
+        'An earlier link or confirmation between you was cleared, so there’s a new set of words. Let ' +
+          name +
+          ' scan your new code below, then compare again.',
+      ),
+      div('stack meetingCompare', compare),
+    ],
+    agreed &&
+      p(
+        m.peer && !m.received
+          ? 'Scan each other’s new codes, one at a time. Either of you can go first.'
+          : 'Now let ' + name + ' scan your new code. Then scan theirs once more.',
+      ),
+    exchange(a, m, signal),
+    agreed &&
+      scanOptions(
+        'Check the words again',
+        'localSetup meetingOptions',
+        words(() => {}),
+      ),
+    state.expires && finishBefore(a, signal, state),
+    withdrawChoice(a, m, state),
+  )
+}
+
 export function linkUp(a, m, signal) {
   const { s, me } = a
   if (m.guest && !s.browser)
@@ -443,255 +736,97 @@ export function linkUp(a, m, signal) {
         'QrCode',
       ),
     )
-  if (s.browser && !m.offline) return linkChoice(a, m, signal)
+  if (s.browser)
+    return m.direct
+      ? directLink(a, m, signal)
+      : linkChoice(a, m, signal, {
+          receive: (data, from) => receive(a, m, data, from),
+          compare: (peer) => {
+            m.peer = peer
+            m.id = invitationOwner(peer)
+            m.direct = true
+            m.baseline = stampOf(linkStatus(s.net, me, m.id))
+            a.renderModal()
+          },
+        })
   // Starting from a profile pins the lookup to that person. An unfinished
   // meeting already has a peer and can go directly back to the comparison.
-  if (
-    !s.browser &&
-    !s.demo &&
-    m.id &&
-    !m.scan &&
-    !m.offline &&
-    !linkStatus(s.net, me, m.id).expires
-  ) {
+  if (!s.demo && m.id && !m.scan && !m.direct && !linkStatus(s.net, me, m.id).expires) {
     m.expected = m.id
     delete m.id
   }
-  if (!s.browser && m.expected && !a.v.available(m.expected))
-    return warn('That profile isn’t available to link.')
-  if (!s.browser && !m.id) return groupScan(a, m, signal)
-  const id = m.id
-  if (id && !a.v.available(id)) return warn('That profile isn’t available to link.')
-  const state = id && linkStatus(s.net, me, id)
-  const stamp = state?.match ? state.match.mine + '/' + state.match.theirs : null
-  if (id && !('baseline' in m)) m.baseline = stamp
-  const done = !!stamp && stamp !== m.baseline
-  // A link can be complete here while the other screen is still waiting.
-  // For a check-in, a receipt for the previous meeting is not enough.
-  const handoff =
-    done &&
-    s.browser &&
-    !s.demo &&
-    m.checkedScreens !== stamp &&
-    (m.peerMatch?.mine !== state.match.mine || m.peerMatch?.theirs !== state.match.theirs)
-  const mine = state?.mine,
-    theirs = state?.theirs
+  if (m.expected && !a.v.available(m.expected)) return warn('That profile isn’t available to link.')
+  if (!m.id) return groupScan(a, m, signal)
+  const { id } = m
+  if (!a.v.available(id)) return warn('That profile isn’t available to link.')
+  const { state, done } = progress(a, m)
+  if (done) return linkedView(a, m, signal)
+  const { mine, theirs } = state
   const apart = !!(mine && theirs)
-  if (m.deadline && m.deadline <= Date.now() && state?.expires !== m.deadline) m.comparison = {}
-  if (state?.expires) {
-    m.waited = true
-    m.expired = false
-  } else if (m.waited && !done) {
-    m.expired = m.deadline <= Date.now()
-    m.waited = false
-    m.comparison = {}
-  }
-  if (state?.expires) m.deadline = state.expires
-  const peer = id && s.person(id)
-  if (handoff)
-    return stack(
-      title('Check both screens'),
-      p('If ' + peer.name + ' is still waiting, let them scan below or open your file.'),
-      fine('Keep this screen open until they see “You’re linked!” or “Check both screens” too.'),
-      exchange(a, m, signal, peer.name),
-      btn(
-        'Both screens are ready',
-        () => {
-          m.checkedScreens = stamp
-          a.renderModal()
-        },
-        'secondary',
-        'Check',
-      ),
-    )
-  const scanned = m.scan?.read?.owner === id && !!id
-  const content = stack(
+  const { name } = s.person(id)
+  const scanned = m.scan?.read?.owner === id
+  const plain = scanned && !mine && !theirs
+  const epoch = s.net.epoch(me, id)
+  const confirm = btn(
+    'We’re together · Confirm',
+    () => {
+      if (signal.aborted) throw Error('The link changed. Compare the new words first.')
+      return s.send(() => {
+        if (a.modal !== m || signal.aborted || (state.expires && Date.now() >= state.expires))
+          throw Error('This meeting changed. Check both screens and compare again.')
+        s.expired.delete(id)
+        return { type: 'meet', to: id, epoch }
+      })
+    },
+    'primary',
+    'Check',
+    { disabled: true },
+  )
+  return div(
+    'stack meetingCompare',
     title(
-      done
-        ? 'You’re linked!'
-        : !id
-          ? 'Link up'
-          : apart
-            ? 'Check both clocks'
-            : mine
-              ? 'Waiting for ' + peer.name
-              : theirs
-                ? 'Your turn to confirm'
-                : state.direct
-                  ? 'Check in again'
-                  : scanned
-                    ? 'Compare with ' + peer.name
-                    : 'Is this who you met?',
+      apart
+        ? 'Check both clocks'
+        : mine
+          ? 'Waiting for ' + name
+          : theirs
+            ? 'Your turn to confirm'
+            : state.direct
+              ? 'Check in again'
+              : scanned
+                ? 'Compare with ' + name
+                : 'Is this who you met?',
     ),
     m.replacing &&
-      !done &&
       note('Check the new profile with the person in front of you. The old profile stays blocked.'),
+    (!plain || state.direct) && row(face(s, id, 44), strong(name)),
+    !plain && bothSteps(!!mine, !!theirs),
+    apart && clockWarning(),
+    state.direct && checkInNote(),
+    expiryNotes(a, m, state, name),
+    comparison(meetingFingerprint(me, id, epoch), (m.comparison ??= {}), signal, {
+      meeting: true,
+      ready: (ok) => (confirm.disabled = !ok),
+    }),
+    !mine && [
+      scanned && fine('Your confirmation will be visible to your group.'),
+      confirm,
+      scanned && btn('Something doesn’t match', () => a.dismiss(), 'text danger'),
+    ],
+    state.expires && finishBefore(a, signal, state),
+    mine &&
+      !apart &&
+      s.demo &&
+      btn(
+        'Simulate their confirmation',
+        () =>
+          s.meet(
+            me,
+            s.demo.keys.find((k) => k.id === id),
+          ),
+        'secondary',
+      ),
+    withdrawChoice(a, m, state),
+    !scanned && disclaimer(),
   )
-  if (id) {
-    if (!s.browser && !done) content.classList.add('meetingCompare')
-    if (!scanned || done || mine || theirs || state.direct)
-      content.append(row(face(s, id, 44), strong(peer.name)))
-    const check = (active, label) =>
-      div('step' + (active ? ' done' : ''), icon(active ? 'CircleCheck' : 'CircleDot'), label)
-    if (!scanned || done || mine || theirs)
-      content.append(
-        div(
-          'progressSteps',
-          check(done || mine, done || mine ? 'You confirmed' : 'Your turn'),
-          check(done || theirs, done || theirs ? 'They confirmed' : 'Their turn'),
-        ),
-      )
-    if (done) {
-      content.append(note('You and ' + peer.name + ' both confirmed.'))
-    } else {
-      const epoch = s.net.epoch(me, id)
-      if (apart)
-        content.append(
-          warn(
-            'Both confirmations arrived, but they’re at least ten minutes apart. Check the time on each device. Once the earlier confirmation expires, compare again in person.',
-          ),
-        )
-      if (state.direct)
-        content.append(
-          note(
-            'Your existing link stays active while you check in. Ask if this is still their device.',
-          ),
-        )
-      const lapsed = !state.direct && !mine && s.lapsed.some((entry) => entry.peer === id)
-      const elsewhere = !state.direct && !mine ? s.lapsedElsewhere(id) : []
-      if (s.expired.has(id) && !mine && !state.direct)
-        content.append(
-          warn(
-            'Your earlier confirmation expired before ' +
-              peer.name +
-              ' answered, so it no longer counts. Compare again together to link.',
-          ),
-        )
-      else if (lapsed && !s.primary)
-        content.append(
-          warn(
-            'Your confirmation from this device expired before ' +
-              peer.name +
-              ' answered. Open your original device to clear it, then compare again together.',
-          ),
-        )
-      else if (m.expired)
-        content.append(
-          warn('The ten minutes are up. Compare again together before confirming.'),
-        )
-      for (const entry of elsewhere)
-        content.append(
-          warn(
-            'A confirmation from one of your other devices expired before ' +
-              peer.name +
-              ' answered. If you didn’t finish linking there, clear it so it can’t be completed later.',
-          ),
-          btn(
-            'Clear expired confirmation',
-            () => s.clearLapsed(id, entry.half),
-            'secondary',
-          ),
-        )
-      const confirm = btn(
-        'We’re together · Confirm',
-        () => {
-          if (signal.aborted) throw Error('The link changed. Compare the new words first.')
-          return s.send(() => {
-            if (a.modal !== m || signal.aborted || (state.expires && Date.now() >= state.expires))
-              throw Error('This meeting changed. Check both screens and compare again.')
-            s.expired.delete(id)
-            return { type: 'meet', to: id, epoch }
-          })
-        },
-        'primary',
-        'Check',
-        { disabled: true },
-      )
-      if (s.browser)
-        content.append(
-          p('While you’re together, read all eight words in order. If any differ, stop.'),
-        )
-      content.append(
-        comparison(meetingFingerprint(me, id, epoch), (m.comparison ??= {}), signal, {
-          meeting: !s.browser,
-          ready: (ok) => (confirm.disabled = !ok),
-        }),
-      )
-      if (!mine) {
-        if (scanned) content.append(fine('Your confirmation will be visible to your group.'))
-        content.append(confirm)
-        if (scanned)
-          content.append(btn('Something doesn’t match', () => a.dismiss(), 'text danger'))
-      }
-      if (mine || theirs) {
-        content.append(
-          fine(
-            'Finish before ' +
-              new Date(state.expires).toLocaleTimeString() +
-              (state.direct ? '.' : '. A single confirmation gives no access.'),
-          ),
-        )
-        refreshAt(signal, state.expires, () => a.renderModal(true))
-      }
-      if (mine && !apart && s.demo)
-        content.append(
-          btn(
-            'Simulate their confirmation',
-            () =>
-              s.meet(
-                me,
-                s.demo.keys.find((k) => k.id === id),
-              ),
-            'secondary',
-          ),
-        )
-      if (mine && !apart && s.browser)
-        content.append(
-          note(
-            'Your code changed. Have them scan it, confirm, then scan their newest code. If you’re using files, exchange the new files.',
-          ),
-        )
-      if (mine && !theirs && !state.direct)
-        content.append(
-          s.primary
-            ? btn(
-                'Withdraw my confirmation',
-                () => a.show('withdrawLink', { id, expected: mine }),
-                'text danger',
-              )
-            : fine(
-                'Only your original device can withdraw a confirmation. Send it an update first.',
-              ),
-        )
-    }
-  } else {
-    content.append(
-      p(
-        'Choose offline exchange on both devices. Take turns scanning your latest codes or swapping files.',
-      ),
-    )
-    const waiting = pendingButton(a, signal, { inline: !s.browser })
-    if (waiting) content.append(waiting)
-  }
-  if (s.browser && !done) {
-    if (!id)
-      content.append(
-        warn(
-          'Anyone who scans or opens this update gets your public history, including profiles, posts, links, reports, blocks and who messaged whom. Your private keys and drafts stay private.',
-        ),
-      )
-    content.append(exchange(a, m, signal))
-  }
-  if (done) {
-    const next = afterMeeting(a, id, signal)
-    if (next) content.append(next)
-    content.append(btn('Done', () => a.dismiss(), next ? 'secondary' : 'primary', 'Check'))
-  }
-  if (!done && !scanned)
-    content.append(
-      fine(
-        'The words are public. They can’t unlock a profile or prove that someone is honest, unique or using their own device.',
-      ),
-    )
-  return content
 }

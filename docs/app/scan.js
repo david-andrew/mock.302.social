@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { h, div, title, fine, btn, icon, errorText } from './dom.js'
 import { camera } from './qr.js'
+import { partReader } from './qr-series.js'
 
 const step = (done, text) =>
   div('step' + (done ? ' done' : ''), icon(done ? 'CircleCheck' : 'CircleDot'), text)
@@ -22,8 +23,9 @@ export function scanOptions(label, name, ...body) {
 }
 
 // Update in place. A scan on the other phone must not move the QR code,
-// restart the camera or interrupt someone entering a code by hand.
-export function scanPanel(signal, read, withoutCamera, onUnavailable) {
+// restart the camera or interrupt someone entering a code by hand. Name the
+// kinds of update this screen can also open from a series of smaller codes.
+export function scanPanel(signal, read, withoutCamera, { onUnavailable, kinds } = {}) {
   const code = div('meetingCode', fine('Preparing your code…'))
   const reader = div('meetingReader')
   const progress = h('div', { class: 'scanProgress', role: 'status', 'aria-atomic': 'true' })
@@ -35,8 +37,9 @@ export function scanPanel(signal, read, withoutCamera, onUnavailable) {
   async function detect(data) {
     if (data === badCode || finished || signal.aborted) return
     try {
-      await read(data)
+      const result = await read(data)
       badCode = null
+      return result
     } catch (error) {
       if (signal.aborted || finished) return
       badCode = data
@@ -44,6 +47,7 @@ export function scanPanel(signal, read, withoutCamera, onUnavailable) {
       hint.hidden = false
     }
   }
+  const parts = kinds && partReader(signal, detect, kinds)
   function start() {
     if (signal.aborted || finished) return
     scanner?.abort()
@@ -51,14 +55,18 @@ export function scanPanel(signal, read, withoutCamera, onUnavailable) {
     unavailable = false
     badCode = null
     reader.replaceChildren(
-      camera(scanner.signal, detect, () => {
+      camera(scanner.signal, parts?.detect ?? detect, () => {
         unavailable = true
         if (onUnavailable)
           queueMicrotask(() => {
             if (!signal.aborted && unavailable && !finished) onUnavailable()
           })
         const retry = btn('Try camera again', start, 'text', 'Camera')
-        return div('cameraFallback', fine(withoutCamera), retry)
+        return div(
+          'cameraFallback',
+          fine(typeof withoutCamera === 'function' ? withoutCamera() : withoutCamera),
+          retry,
+        )
       }),
     )
   }
@@ -81,6 +89,7 @@ export function scanPanel(signal, read, withoutCamera, onUnavailable) {
       scanner?.abort()
       finished = true
       hint.hidden = true
+      if (parts) parts.progress.hidden = true
       reader.replaceChildren(
         h(
           'div',
@@ -97,6 +106,7 @@ export function scanPanel(signal, read, withoutCamera, onUnavailable) {
         before,
         progress,
         div('meetingCodes', code, reader),
+        parts?.progress,
         hint,
         ...after,
       )

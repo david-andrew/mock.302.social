@@ -342,25 +342,24 @@ export function offline(a, m, signal) {
             h(
               'li',
               null,
-              'In person, choose Link up → Use offline exchange. Take turns scanning each other’s updates or exchange files.',
+              'In person, both choose Link up and scan each other’s codes. The app notices there’s no connection and shows you each step.',
             ),
             h(
               'li',
               null,
-              'Compare the eight words. You each have to confirm. Exchange the updated codes or files until both screens say you’re linked.',
+              'Compare the eight words. You each have to confirm. Then take turns scanning until both screens say you’re linked.',
             ),
           ),
           fine(
-            'An update shows profiles, public posts, links, reports, blocks and who messaged whom. Only share with someone you trust. Keep your backup private.',
+            'After you confirm, your code shows profiles, public posts, links, reports, blocks and who messaged whom. Keep your backup private.',
           ),
           !s.frozen &&
             btn(
-              'Open offline exchange',
-              m.resume ??
-                (() => {
-                  a.dismiss()
-                  a.show('link', { offline: true })
-                }),
+              'Link up',
+              () => {
+                a.dismiss()
+                a.show('link')
+              },
               'secondary',
               'QrCode',
             ),
