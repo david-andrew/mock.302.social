@@ -349,7 +349,9 @@ export function start(a, m) {
       ? p('Still have your other device? Link this one to use both.')
       : m.invited
         ? fine('You’ll review the invitation before sharing your profile.')
-        : fine('Saved in this browser. Leave out sensitive details.'),
+        : fine(
+            'Your profile is kept on this device. You can add your phone or computer next. Leave out sensitive details.',
+          ),
     m.existing && btn('Link this device', () => newDevice(a, m), 'primary', 'MonitorSmartphone'),
     m.existing &&
       fine('Replacing a device? Use its backup file and passphrase. Stop using the old copy.'),
@@ -691,9 +693,62 @@ export function edit(a) {
   )
 }
 export function backupDialog(a, m) {
+  const download = (after) =>
+    btn(
+      'Download backup',
+      async () => {
+        await a.s.backup()
+        after()
+        toast('Backup requested. Check your downloads.')
+      },
+      m.saved ? 'secondary' : 'primary',
+      'Download',
+    )
+  const contents = h(
+    'details',
+    { class: 'localSetup' },
+    h('summary', null, 'What’s in the backup?'),
+    p(
+      'An encrypted copy of your profile, keys, posts, messages, bookmarks, follows and drafts. Save a new copy after important changes.',
+    ),
+    p(
+      'Restoring replaces this device. To use two at once, choose Settings → Devices → Add device.',
+    ),
+    link('guide.html#recovery', 'How recovery works'),
+  )
+  // A first visit answers where the profile lives before asking for a file.
+  // The backup is a spare key. Linked devices are how people use two screens.
+  if (m.fresh)
+    return stack(
+      title('Your profile is ready'),
+      p('It’s kept on this device. No company holds your account, so two things are worth doing.'),
+      h('h3', null, m.saved ? 'Backup saved' : '1. Save a backup file'),
+      p(
+        m.saved
+          ? 'Keep the file anywhere safe, such as a password manager or cloud drive. You only need it if you lose every device.'
+          : 'It’s a spare key. If you lose this device or clear this browser, the file and your passphrase get you back in. Keep it anywhere safe, such as a password manager or cloud drive.',
+      ),
+      download(() => {
+        m.saved = true
+        if (a.modal === m) a.renderModal()
+      }),
+      h('h3', null, '2. Add your phone or computer'),
+      p(
+        'Use the same profile on your other devices. They stay in sync by themselves, so a post made on one shows up on the others.',
+      ),
+      a.s.primary &&
+        btn(
+          'Add a device',
+          () => a.show('addDevice'),
+          m.saved ? 'primary' : 'secondary',
+          'MonitorSmartphone',
+        ),
+      btn(m.saved ? 'Done' : 'Later in Settings', () => a.dismiss(), 'text'),
+      contents,
+    )
   return stack(
-    title(m.fresh ? 'Save a backup' : 'Back up profile'),
-    !m.fresh && backupNote(a.s),
+    title('Back up profile'),
+    backupNote(a.s),
     p(
       'If you lose this device or clear your browser, you’ll need this file and your passphrase. Keep them in separate places.',
     ),
@@ -701,31 +756,9 @@ export function backupDialog(a, m) {
       warn(
         'This backup can only replace this linked device. Keep a separate backup of your original device to manage the profile.',
       ),
-    btn(
-      'Download backup',
-      async () => {
-        await a.s.backup()
-        a.dismiss()
-        toast('Backup requested. Check your downloads.')
-      },
-      'primary',
-      'Download',
-    ),
-    m.fresh
-      ? btn('Later in Settings', () => a.dismiss(), 'text')
-      : btn('Check a backup file', () => a.show('checkBackup'), 'secondary', 'ShieldCheck'),
-    h(
-      'details',
-      { class: 'localSetup' },
-      h('summary', null, 'What’s in the backup?'),
-      p(
-        'An encrypted copy of your profile, keys, posts, messages, bookmarks, follows and drafts. Save a new copy after important changes.',
-      ),
-      p(
-        'Restoring replaces this device. To use two at once, choose Settings → Devices → Add device.',
-      ),
-      link('guide.html#recovery', 'How recovery works'),
-    ),
+    download(() => a.dismiss()),
+    btn('Check a backup file', () => a.show('checkBackup'), 'secondary', 'ShieldCheck'),
+    contents,
   )
 }
 function erase(v, s) {

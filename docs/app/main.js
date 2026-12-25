@@ -62,7 +62,13 @@ import { inboxLabel, inboxOffer } from './inbox-view.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
 import { liveSettings, sharingLabel, deviceSync, syncLabel } from './live-view.js'
-import { syncEnabled, hasOtherDevice, automaticSync, canOfferInbox } from './device-sync.js'
+import {
+  syncEnabled,
+  hasOtherDevice,
+  automaticSync,
+  canOfferInbox,
+  chooseAutomatic,
+} from './device-sync.js'
 import { view } from './views.js'
 import {
   start,
@@ -1001,6 +1007,17 @@ function open(s, fresh = false) {
   else if (invitation) current.show('joinService', { invitation, fresh })
   else if (fresh) current.show('backup', { fresh: true, dispose: () => queueMicrotask(offer) })
   else offer()
+  // Linked devices stay in sync unless this device was told otherwise. A
+  // choice to keep it off, a restore and a relay switch all record that.
+  if (canOfferInbox(s) && hasOtherDevice(s) && !s.prefs.transport.has('inbox'))
+    chooseAutomatic(s, true).then(
+      () => {
+        if (current?.s === s && automaticSync(s))
+          toast('Your devices now stay in sync. To change this, see Settings → Devices.')
+      },
+      // The offer on Home remains if this browser couldn't save the setting.
+      () => {},
+    )
 }
 function welcome() {
   const dialog = root.querySelector('dialog')

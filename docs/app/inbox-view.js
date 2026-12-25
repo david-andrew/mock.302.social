@@ -33,7 +33,7 @@ export function inboxOffer(a) {
     'syncLink syncOffer',
     strong('Keep your devices in sync'),
     p(
-      'Turn this on once per device. Encrypted updates wait up to 7 days, so you can open 302 at different times.',
+      'Encrypted updates wait up to 7 days, so you can open 302 on each device at different times.',
     ),
     row(
       btn('Turn on sync', () => chooseAutomatic(a.s, true), 'primary compact', 'RefreshCw'),
@@ -62,7 +62,7 @@ export function inboxSettings(a, m, signal) {
     )
     instructions.textContent =
       {
-        waiting: 'Open 302 on your other device and unlock it. If it asks, turn on sync there too.',
+        waiting: 'Open 302 on your other device and unlock it.',
         saved: 'Your other devices have confirmed saving these changes.',
         sending: 'Keep this tab open while it sends.',
         offline: 'Your changes are saved here. Sync will try again when you’re online.',
@@ -87,9 +87,7 @@ export function inboxSettings(a, m, signal) {
       : enabled
         ? [panel, instructions]
         : [
-            p(
-              'Turn this on once per device. You can open your phone and computer at different times.',
-            ),
+            p('Sync is off on this device. Turn it on to pick up changes from your other devices.'),
             fine(
               'The service holds encrypted updates for up to 7 days. It can see network addresses, timing and sizes.',
             ),

@@ -42,8 +42,9 @@ export function enableDeviceSync(s, active, ice = false) {
   })
 }
 
-// Separate consent for temporary store-and-forward. An earlier choice to
-// meet online, a relay address or a restored backup never turns this on.
+// Temporary store-and-forward between one person's own devices. It is on by
+// default once a second device is linked. A recorded choice to keep it off,
+// a relay address or a restored backup never turns it on.
 export function canOfferInbox(s) {
   return !!inboxURL && s.browser && !s.demo && !s.frozen && !s.closed && !!s.vault
 }
