@@ -1688,6 +1688,38 @@ button[data-progress][aria-busy='true'] {
   gap: 2px;
   overflow-wrap: anywhere;
 }
+.presets { display: grid; gap: 8px; margin-bottom: 8px; }
+.presets h3 { margin: 0; }
+.preset {
+  display: flex;
+  align-items: start;
+  justify-content: start;
+  gap: 11px;
+  width: 100%;
+  padding: 12px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+}
+.preset svg { flex: none; width: 20px; margin-top: 1px; color: var(--muted); }
+.presetMark { flex: none; width: 17px; height: 17px; margin: 3px 1.5px 0; border: 2px solid var(--muted); border-radius: 50%; }
+.preset > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.preset small { font-weight: 400; line-height: 1.45; }
+button.preset:hover { background: #f1f6f3; border-color: var(--green); }
+.preset[aria-current] { background: var(--mint); border-color: var(--green); }
+.preset[aria-current] svg { color: var(--green); }
+.preset[aria-current] small { color: #4d675b; }
+.presetChanges { display: grid; margin: 0; border-block: 1px solid var(--line); }
+.presetChanges > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 10px 0;
+}
+.presetChanges > div + div { border-top: 1px solid var(--line); }
+.presetChanges dd { margin: 0; }
+.presetChanges dd span { color: var(--muted); }
 .settingsMenu .search { margin-bottom: 8px; }
 .settingsMenu .search:focus-within { border-color: var(--green); }
 .settingsMore { border-top: 1px solid var(--line); }

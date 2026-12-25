@@ -62,22 +62,48 @@ export function trackInbox(prefs, slot) {
   if (!prefs.transport.has(key)) prefs.transport.set(key, {})
 }
 
-export function setAutomatic(prefs, enabled) {
+// Record who turned sync off. A restore or a change of relay does it for
+// safety, and older versions didn't say. Only an off switch the person used
+// may be undone by a preset. Otherwise they turn sync on again themselves.
+export function setAutomatic(prefs, enabled, { held = false } = {}) {
   if (enabled && !inboxURL) throw Error('Automatic sync isn’t available here.')
   for (const key of prefs.transport.keys()) {
     if (typeof key === 'string' && key.startsWith('inbox:')) prefs.transport.delete(key)
   }
   prefs.transport.set('inbox', enabled ? inboxURL : false)
+  if (enabled || held) prefs.transport.delete('syncOff')
+  else prefs.transport.set('syncOff', 'chosen')
   if (enabled) prefs.transport.set('inbox:welcome', freshNonce())
+}
+
+// On, off or not chosen yet. An address we no longer use counts as off.
+export function syncChoice(prefs) {
+  const saved = prefs.transport.get('inbox')
+  return saved === undefined ? undefined : !!inboxURL && saved === inboxURL
+}
+
+export const syncHeld = (prefs) =>
+  prefs.transport.get('inbox') === false && prefs.transport.get('syncOff') !== 'chosen'
+
+function startAutomatic(s, prefs) {
+  setAutomatic(prefs, true)
+  if (!s.primary) return
+  for (const device of devicesFor(s.net, s.user))
+    if (device.state === 'active') trackInbox(prefs, device.grant)
+}
+
+// Go back to the default. Alone, that means sync starts with the next device.
+export function resumeAutomatic(s, prefs) {
+  if (hasOtherDevice(s)) return startAutomatic(s, prefs)
+  prefs.transport.delete('inbox')
+  prefs.transport.delete('syncOff')
 }
 
 export function chooseAutomatic(s, enabled) {
   return s.changePreferences((prefs) => {
     if (!canOfferInbox(s) || (enabled && !hasOtherDevice(s)))
       throw Error('Link an active device first.')
-    setAutomatic(prefs, enabled)
-    if (enabled && s.primary)
-      for (const device of devicesFor(s.net, s.user))
-        if (device.state === 'active') trackInbox(prefs, device.grant)
+    if (enabled) startAutomatic(s, prefs)
+    else setAutomatic(prefs, false)
   })
 }

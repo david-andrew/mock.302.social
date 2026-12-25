@@ -96,6 +96,7 @@
           <h3>Your devices</h3>
           <a href="#devices" data-find="link add pair new phone laptop computer tablet log in scan qr code">Use two devices</a>
           <a href="#device-sync" data-find="phone laptop computer transfer private update draft message setting">Keep my devices in sync</a>
+          <a href="#presets" data-find="preset automatic private custom setting simple helper service privacy">Choose how much runs by itself</a>
           <a href="#unlock" data-find="fingerprint login sign in quick unlock face id biometric passkey bitwarden password manager phone">Remember this device</a>
           <a href="#automatic-lock" data-find="automatic logout timeout idle stay logged in lock phone sign out">Stay signed in or lock when you leave</a>
           <a href="#lock-help">Choose who can lock a lost device</a>
@@ -518,7 +519,7 @@
     <section class="prose" id="device-sync">
       <h2>Keep my devices in sync</h2>
       <p>Linked a phone and a computer? Open 302 on either one to catch up. You can use them at different times.</p>
-      <p>Sync is on by default. <b>Already linked before automatic sync?</b> It turns on the next time you unlock each device. Keep your existing profiles. No address or new pairing needed. To turn it off on one device, go to <b>Settings → Devices → Sync my devices</b>.</p>
+      <p>Sync is on by default. <b>Already linked before automatic sync?</b> It turns on the next time you unlock each device. Keep your existing profiles. No address or new pairing needed. To turn it off on one device, go to <b>Settings → Devices → Sync my devices</b> or <a href="#presets">choose Private</a>.</p>
       <p>After posting, leave 302 open and unlocked until you see <b>Ready for your other device</b>. Now you can close it. <b>Saved on both devices</b> means your other device confirmed saving those changes.</p>
       <details>
         <summary>What gets shared?</summary>
@@ -538,6 +539,23 @@
       <details>
         <summary>Stop syncing</summary>
         <p>Choose <b>Turn off automatic sync here</b> on each device you want to pause. Earlier uploads can still be picked up. Your other devices can keep sending updates for active devices. Direct sync and <a href="#live">direct connections</a> have separate switches. To stop a lost device from receiving new updates, <a href="#recovery">remove it</a>.</p>
+      </details>
+    </section>
+    <section class="prose" id="presets">
+      <h2>Choose how much runs by itself</h2>
+      <p>Open <b>Settings</b> and look under <b>How 302 runs on this device</b>. Pick a name to see what would change. Nothing changes until you confirm.</p>
+      <ul>
+        <li><b>Automatic</b> is the default. Your devices keep each other up to date through our sync service. Google can help your devices connect across networks when you use a direct connection.</li>
+        <li><b>Private</b> turns off <a href="#device-sync">sync between your devices</a>, <a href="#live">direct connections</a> and Google’s help. This device contacts no helper service until you ask it to, for example when you link up with someone. 302 still loads and updates from this website.</li>
+        <li><b>Custom</b> means you’ve mixed settings yourself. Change them one at a time under <b>Devices</b> and <b>Chats and sharing</b>.</li>
+      </ul>
+      <p>With Private on, send changes to your other devices with <b>Devices → Send update</b>. A lock or removal from another device also waits until you sync. Encrypted updates already sent can still be picked up for up to seven days.</p>
+      <details>
+        <summary>What a choice here won’t do</summary>
+        <p>It only changes the device you’re using. Choose again on each of your others. Your passphrase, quick unlock and <a href="#automatic-lock">automatic lock</a> stay as they are.</p>
+        <p>Automatic never turns on direct connections with other people. That shares more, so it has its own review.</p>
+        <p>If sync was turned off when you restored a backup or left a shared service, Automatic leaves it off. Check that the device is up to date, then turn it on under <b>Devices → Sync my devices</b>.</p>
+        <p>On a profile that uses a shared service there’s nothing to choose. The service is contacted whenever 302 is open.</p>
       </details>
     </section>
     <section class="prose" id="unlock">

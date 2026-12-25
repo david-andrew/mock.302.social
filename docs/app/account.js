@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { about, defaults, saveProfile } from './visibility.js'
 import { picker } from './privacy.js'
+import { presetControl } from './presets.js'
 import { openDiagnostics } from './troubleshoot.js'
 import { traced } from './diagnostics.js'
 import { inviteButton } from './service-invite.js'
@@ -445,6 +446,7 @@ export function settings(a, m, signal) {
   const host = s.restricted && s.primary && !s.offline && s.access?.canInvite
   return stack(
     title('Settings'),
+    presetControl(a),
     updates && updates.notice,
     s.demo && a.startButton(),
     real &&

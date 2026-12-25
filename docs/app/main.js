@@ -59,6 +59,7 @@ import {
 import { Live } from './live.js'
 import { DeviceInbox } from './inbox.js'
 import { inboxLabel, inboxOffer } from './inbox-view.js'
+import { presetReview } from './presets.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
 import { liveSettings, sharingLabel, deviceSync, syncLabel } from './live-view.js'
@@ -176,6 +177,7 @@ const modalViews = {
   deviceSync,
   start,
   settings,
+  preset: presetReview,
   devices,
   deviceAccess,
   audience,
@@ -391,6 +393,7 @@ class App {
           'myEntries',
           'listAction',
           'settings',
+          'preset',
           'storage',
           'serviceStatus',
           'compareHistory',

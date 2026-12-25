@@ -625,7 +625,7 @@ export class Session {
         const prefs = afterBlocks(net, this.me, personal(this.state()))
         prefs.live = false
         setDeviceSync(prefs, false)
-        setAutomatic(prefs, false)
+        setAutomatic(prefs, false, { held: true })
         prefs.transport.delete('confirmSaves')
         prefs.transport.delete('joining')
         if (access) prefs.transport.set('authorizedOrigin', base)
@@ -1513,7 +1513,7 @@ export class Session {
         s.prefs.exchangeHints.clear()
         s.prefs.live = false
         setDeviceSync(s.prefs, false)
-        setAutomatic(s.prefs, false)
+        setAutomatic(s.prefs, false, { held: true })
         s.prefs.transport.delete('confirmSaves')
         s.prefs.transport.delete('relayPosition')
         s.prefs.transport.delete('authorizedOrigin')
