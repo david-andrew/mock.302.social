@@ -557,10 +557,39 @@ export function linkUp(a, m, signal) {
             'Your existing link stays active while you check in. Ask if this is still their device.',
           ),
         )
-      if (m.expired)
+      const lapsed = !state.direct && !mine && s.lapsed.some((entry) => entry.peer === id)
+      const elsewhere = !state.direct && !mine ? s.lapsedElsewhere(id) : []
+      if (s.expired.has(id) && !mine && !state.direct)
         content.append(
           warn(
-            'The ten minutes are up. Compare again before confirming. An update signed in time can still arrive later.',
+            'Your earlier confirmation expired before ' +
+              peer.name +
+              ' answered, so it no longer counts. Compare again together to link.',
+          ),
+        )
+      else if (lapsed && !s.primary)
+        content.append(
+          warn(
+            'Your confirmation from this device expired before ' +
+              peer.name +
+              ' answered. Open your original device to clear it, then compare again together.',
+          ),
+        )
+      else if (m.expired)
+        content.append(
+          warn('The ten minutes are up. Compare again together before confirming.'),
+        )
+      for (const entry of elsewhere)
+        content.append(
+          warn(
+            'A confirmation from one of your other devices expired before ' +
+              peer.name +
+              ' answered. If you didn’t finish linking there, clear it so it can’t be completed later.',
+          ),
+          btn(
+            'Clear expired confirmation',
+            () => s.clearLapsed(id, entry.half),
+            'secondary',
           ),
         )
       const confirm = btn(
@@ -570,6 +599,7 @@ export function linkUp(a, m, signal) {
           return s.send(() => {
             if (a.modal !== m || signal.aborted || (state.expires && Date.now() >= state.expires))
               throw Error('This meeting changed. Check both screens and compare again.')
+            s.expired.delete(id)
             return { type: 'meet', to: id, epoch }
           })
         },

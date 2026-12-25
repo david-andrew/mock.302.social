@@ -112,6 +112,7 @@ import {
   invitationButton,
 } from './service-invite.js'
 import { pendingMeetings, withdrawLink } from './pending.js'
+import { pendingLinks } from '../protocol/links.js'
 import { polls } from './polls.js'
 import { explore } from './explore.js'
 import { makeList, sharedList, addEntry, myEntries, listAction } from './tools.js'
@@ -416,6 +417,7 @@ class App {
   }
   disconnect() {
     clearTimeout(this.visibilityTimer)
+    clearTimeout(this.lapseTimer)
     this.pageLifetime?.abort()
     this.observeCalls?.()
     this.calls.close()
@@ -596,6 +598,30 @@ class App {
       next?.focus({ preventScroll: true })
     }
   }
+  // Reset an unanswered first confirmation when its ten minutes end, and say so.
+  expire() {
+    const s = this.s
+    clearTimeout(this.lapseTimer)
+    if (!s.primary || s.frozen || s.demo) return
+    const now = Date.now()
+    const open = pendingLinks(s.net, s.user, now).filter((state) => state.mine && !state.direct)
+    if (open.length)
+      this.lapseTimer = setTimeout(() => s.notify(), Math.max(0, open[0].expires - now) + 50)
+    if (this.lapsing || !s.lapsed.length || now - (this.lapseTried ?? 0) < 60000) return
+    this.lapsing = true
+    this.lapseTried = now
+    s.resetLapsed()
+      .then((peers) => {
+        if (peers.length)
+          toast(
+            'Your confirmation with ' +
+              peers.map((id) => s.person(id)?.name ?? 'someone').join(', ') +
+              ' expired before they answered. Compare again together to link.',
+          )
+      })
+      .catch(() => {})
+      .finally(() => (this.lapsing = false))
+  }
   render() {
     this.pageLifetime?.abort()
     this.pageLifetime = new AbortController()
@@ -606,6 +632,7 @@ class App {
     for (const { until } of s.shared.paused.values()) if (until > now) next = Math.min(next, until)
     if (Number.isFinite(next))
       this.visibilityTimer = setTimeout(() => s.notify(), Math.min(2147483647, next - now + 1))
+    this.expire()
     this.v = view(s)
     this.threads = activeThreads(s)
     captureState(this)

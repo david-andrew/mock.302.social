@@ -3,8 +3,15 @@
 // License, v. 2.0. See https://mozilla.org/MPL/2.0/ for a copy.
 
 import { matches, literal, id, signature } from './fields.js'
-import { maxBundleBytes, maxBatch, parseJson, readBounded, utf } from './codec.js'
-import { canon, decode, encode } from './events.js'
+import {
+  maxBundleBytes,
+  maxBatch,
+  parseJson,
+  readBounded,
+  utf,
+  TransferLimit,
+} from './codec.js'
+import { canon, decode, encode, verifyBytes } from './events.js'
 import { Network, wireOf } from './network.js'
 import { currentDevice, canSign } from './devices.js'
 
@@ -50,10 +57,7 @@ export async function unpack(raw) {
   if (!matches(parsed, shape(parsed))) throw Error('Choose a signed LLAP transfer file.')
   const { events, signature, ...h } = parsed
   if (events.length !== h.records) throw Error('Incomplete network transfer.')
-  const key = await crypto.subtle.importKey('raw', decode(h.device ?? h.sender), 'Ed25519', false, [
-    'verify',
-  ])
-  if (!(await crypto.subtle.verify('Ed25519', key, decode(signature), message(h))))
+  if (!(await verifyBytes(h.device ?? h.sender, signature, message(h))))
     throw Error('Could not verify the sender of this transfer.')
   const net = new Network()
   for (const w of events) await net.replay(w)
@@ -64,9 +68,27 @@ export async function unpack(raw) {
   return { net, sender: h.sender, ...(h.device ? { device: h.device, grant: h.grant } : {}) }
 }
 
+// Count each record once however often its history is measured.
+const sizes = new WeakMap()
+function recordBytes(event) {
+  let size = sizes.get(event)
+  if (size === undefined) sizes.set(event, (size = utf(JSON.stringify(wireOf(event))).length + 1))
+  return size
+}
+// What `pack` would write for this history, with room for its signed header.
+export function transferBytes(net) {
+  let total = 1024
+  for (const event of net.events.values()) total += recordBytes(event)
+  return total
+}
+const fits = (net) => net.events.size <= maxBatch && transferBytes(net) <= maxBundleBytes
+
 // Build a preview so a caller can commit to durable local storage before
 // replacing the active view. Input undergoes fresh signature verification.
-export async function merge(local, other) {
+// A copy that still fits in one transfer refuses an import that would end
+// that, since its owner could then neither export it nor meet anyone. Pass
+// `bounded: false` only for a view that is never packed, such as a relay's.
+export async function merge(local, other, { bounded = true } = {}) {
   const next = local.copy()
   const records = []
   for (const e of other.events.values()) {
@@ -75,6 +97,10 @@ export async function merge(local, other) {
     await next.replay(wire)
     records.push(wire)
   }
+  if (bounded && records.length && !fits(next) && fits(local))
+    throw new TransferLimit(
+      'This update would make your history too large to share or back up. Nothing was added.',
+    )
   return { next, records }
 }
 export const transferPrefix = 'llap:transfer:1:'

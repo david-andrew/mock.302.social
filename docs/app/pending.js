@@ -70,7 +70,7 @@ export function pendingMeetings(a, m, signal) {
     title('Unfinished meetings'),
     !rows.length
       ? note(
-          'Nothing waiting. If the ten minutes are up, compare again in person. A confirmation signed in time can still arrive later.',
+          'Nothing waiting. A confirmation expires if the other person hasn’t answered within ten minutes. Compare again in person.',
         )
       : [
           p(

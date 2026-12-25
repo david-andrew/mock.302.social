@@ -27,11 +27,11 @@ export function view(session) {
     if (e.body.type === 'post') {
       if (prefs.cards.has(e.author) && !linked(e.author)) continue
       posts.push(e)
-    } else if (e.body.type === 'reply' && linked(e.author)) {
+    } else if (e.body.type === 'reply' && linked(e.author) && net.shows(e)) {
       const children = replies.get(e.body.parent) ?? []
       children.push(e)
       replies.set(e.body.parent, children)
-    } else if (e.body.type === 'vote' && linked(e.author)) {
+    } else if (e.body.type === 'vote' && linked(e.author) && net.shows(e)) {
       const key = e.body.parent
       const votes = reactions.get(key) ?? new Map()
       votes.set(e.author, net.votes.get(e.author + '/' + key) ?? 0)

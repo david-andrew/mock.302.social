@@ -47,6 +47,7 @@ import {
   revokeDevice,
   compareCopies,
   signingHead,
+  devicesFor,
 } from '../protocol/devices.js'
 import { grantFor, deviceFile, receiveDeviceFile } from '../protocol/pairing.js'
 import {
@@ -58,7 +59,7 @@ import {
   withReceipt,
 } from './device-state.js'
 import { Network, wireOf } from '../protocol/network.js'
-import { linkStatus } from '../protocol/links.js'
+import { linkStatus, lapsedConfirmations, lapseConfirmation } from '../protocol/links.js'
 import { accessOrigin, RelayAccess, RelayDenied } from '../protocol/relay-access.js'
 import { RelayView, seriesRequest } from '../protocol/relay-view.js'
 import { pack, merge, readTransferText, unpack } from '../protocol/transfer.js'
@@ -305,8 +306,55 @@ export class Session {
     }
     throw Error('This device was locked. Unlock the profile again.')
   }
+  // An unanswered first confirmation ends with its ten minutes. The original
+  // device resets it, so an answer that turns up later cannot complete it.
+  expired = new Set()
+  get lapsed() {
+    if (this.demo || this.closed || !this.me || !this.vault || this.restoring) return []
+    return lapsedConfirmations(this.net, this.me)
+  }
+  // Halves another of this profile's devices left unanswered. That device may
+  // hold an answer this one has not seen, so only the person clears these.
+  lapsedElsewhere(peer) {
+    if (!this.primary || !this.me || this.demo) return []
+    return devicesFor(this.net, this.user)
+      .flatMap((d) => lapsedConfirmations(this.net, { id: this.user, grant: d.grant }))
+      .filter((entry) => entry.peer === peer)
+  }
+  async #lapse(net) {
+    if (!this.browser || !this.primary) return net
+    let next = net
+    for (const { peer, half } of this.lapsed) {
+      try {
+        const body = lapseConfirmation(next, this.me, peer, half)
+        if (next === net) next = net.copy()
+        await next.ingest(await next.make(this.me, body))
+        this.expired.add(peer)
+      } catch {
+        // The pair changed first, for example through a cut from the other side.
+      }
+    }
+    return next
+  }
+  async resetLapsed() {
+    if (!this.primary || this.frozen) return []
+    const held = this.lapsed
+    if (!held.length) return []
+    if (this.browser) await this.serialize(() => this.persist(this.net), true)
+    else
+      for (const { peer, half } of held)
+        await this.send(() => lapseConfirmation(this.net, this.me, peer, half)).then(
+          () => this.expired.add(peer),
+          () => {},
+        )
+    return held.map(({ peer }) => peer).filter((peer) => this.expired.has(peer))
+  }
+  clearLapsed(peer, half) {
+    return this.send(() => lapseConfirmation(this.net, this.me, peer, half))
+  }
   async persist(net, prefs = this.prefs, options) {
     if (this.closed) throw Error('This tab is locked.')
+    net = await this.#lapse(net)
     prefs = afterBlocks(net, this.me, prefs)
     if (options?.receipt) prefs = withReceipt(prefs, options.receipt)
     if (
@@ -874,6 +922,12 @@ export class Session {
     if (!response.ok && receipt?.code === 'relay-busy')
       throw Error(
         'The service is busy. Keep your draft and check Service status before trying again.',
+      )
+    if (!response.ok && receipt?.code === 'author-capacity')
+      throw Error(
+        this.paths.size > 1
+          ? 'Your profile has reached its share of this service’s space. Ask its operator for help. Your copy is unchanged.'
+          : 'This service keeps only a little space for a profile with no link here. Link with someone, then try again. Your copy is unchanged.',
       )
     if (!response.ok && receipt?.code === 'history-capacity')
       throw Error(
