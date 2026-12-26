@@ -1,3 +1,4 @@
+// Modified for 302.social to correct the fourth alignment center of QR version 23.
 (function webpackUniversalModuleDefinition(root, factory) {
 	if(typeof exports === 'object' && typeof module === 'object')
 		module.exports = factory();
@@ -8961,7 +8962,7 @@ exports.VERSIONS = [
     {
         infoBits: 0x177EC,
         versionNumber: 23,
-        alignmentPatternCenters: [6, 30, 54, 74, 102],
+        alignmentPatternCenters: [6, 30, 54, 78, 102],
         errorCorrectionLevels: [
             {
                 ecCodewordsPerBlock: 30,

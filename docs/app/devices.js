@@ -17,7 +17,9 @@ import { lockAll } from './store.js'
 import { openApprovalData } from './device-state.js'
 import { comparison } from './compare.js'
 import { shareTextFile } from './carrier.js'
-import { camera } from './qr.js'
+import { camera, qr } from './qr.js'
+import { nearby } from './nearby.js'
+import { nearbyPrefix, readNearby } from '../protocol/nearby.js'
 import { updateQr, updateCamera } from './qr-series.js'
 import {
   h,
@@ -47,15 +49,16 @@ import {
 
 const until = (request) =>
   fine('Use by ' + new Date(request.until).toLocaleTimeString() + '. Keep both screens open.')
-function showCode(code, what, signal, next) {
+function showCode(code, what, signal, next, introduction) {
+  const large = !introduction && what === 'Approval' && code.length > 2200
   const fileName = '302-' + what.toLowerCase().replaceAll(' ', '-') + '.302device'
   return div(
     'exchange stack',
-    updateQr(signal, code, what),
+    introduction ?? (!large && updateQr(signal, code, what)),
     next,
     h(
       'details',
-      { class: 'localSetup' },
+      { class: 'localSetup', open: large },
       h('summary', null, 'Copy text or send a file'),
       div(
         'transferActions',
@@ -76,17 +79,27 @@ function showCode(code, what, signal, next) {
         'aria-label': what,
       }),
     ),
+    large &&
+      h(
+        'details',
+        { class: 'localSetup' },
+        h('summary', null, 'Use the camera instead'),
+        updateQr(signal, code, what),
+      ),
   )
 }
 function receive(signal, what, apply, { scan = false, limit = maxDeviceFile, alternative } = {}) {
   let active = false
+  const progress = h('small', { role: 'status', hidden: true }, 'Receiving your approval…')
   const read = async (value) => {
     if (signal.aborted || active) return
     active = true
     try {
       if (value.length > limit) throw Error('This file is too big for a ' + what + '.')
+      if (what === 'approval' && value.trim().startsWith(nearbyPrefix)) progress.hidden = false
       await apply(value.trim())
     } finally {
+      progress.hidden = true
       active = false
     }
   }
@@ -108,6 +121,7 @@ function receive(signal, what, apply, { scan = false, limit = maxDeviceFile, alt
     )
   return div(
     'stack deviceInput',
+    progress,
     scanner,
     alternative,
     h(
@@ -179,6 +193,32 @@ export async function newDevice(a, m) {
   const signal = a.signal
   const pending = await traced('request', () => startPairing())
   if (signal.aborted) return
+  if (window.RTCPeerConnection) {
+    // This offer spans the code and comparison screens. It is never saved.
+    const scope = new AbortController()
+    m.dispose = () => {
+      scope.abort()
+      delete m.local
+    }
+    try {
+      const link = nearby(
+        pending.me,
+        { request: pending.code },
+        scope.signal,
+        (link) => m.onConnect?.(link),
+        () => m.dispose(),
+      )
+      await link.prepare()
+      if (signal.aborted) return m.dispose()
+      scope.signal.throwIfAborted()
+      m.local = link
+      const timeout = setTimeout(m.dispose, Math.max(0, pending.request.until - Date.now()))
+      scope.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
+    } catch {
+      m.dispose()
+    }
+  }
+  if (signal.aborted) return
   m.pending = pending
   a.renderModal()
 }
@@ -204,7 +244,7 @@ function focusWords(m, signal, print, label) {
 function wifiChoice(a, m) {
   if (!canReturn() && !m.wifi) return null
   return btn(
-    m.wifi ? 'Use a code or file instead' : 'Use Wi-Fi instead',
+    m.wifi ? 'Use a code or file instead' : 'Connect online',
     () => {
       if (!m.wifi && !canReturn()) throw Error('Check your connection and try again.')
       m.wifi = !m.wifi
@@ -242,6 +282,97 @@ function devicePassphrase(field) {
 
 const canReturn = () =>
   !!(window.RTCPeerConnection && window.WebSocket && navigator.onLine !== false)
+
+// The original answers only after the normal device grant. The code returns
+// connection details, never the approval or older messages.
+function localApproval(a, m, signal) {
+  const panel = div('stack', fine('Preparing your code…'))
+  const scope = new AbortController()
+  const stop = () => scope.abort()
+  signal.addEventListener('abort', stop, { once: true })
+  const fail = () => {
+    if (scope.signal.aborted) return
+    stop()
+    panel.replaceChildren(
+      fine('Couldn’t connect. Save the approval file below and open it on your new device.'),
+    )
+  }
+  async function send(link) {
+    const { channel } = link
+    const timer = setTimeout(fail, 10000)
+    scope.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+    channel.onmessage = async ({ data }) => {
+      channel.onmessage = null
+      clearTimeout(timer)
+      if (data !== 'ready') return fail()
+      try {
+        panel.replaceChildren(fine('Sending approval…'))
+        await a.s.refresh()
+        if (scope.signal.aborted || a.s.frozen) return fail()
+        await sendApproval(a.s.net, a.s.me, m.grant, m.invite.code, m.sent.file, {
+          signal: scope.signal,
+          nearby: link,
+        })
+        if (signal.aborted) return
+        m.received = true
+        pairView(a, m, true)
+      } catch {
+        fail()
+      }
+    }
+  }
+  async function prepare() {
+    const { remote, raw } = m.nearbyOffer
+    const link = nearby(a.s.me, { request: m.invite.code }, scope.signal, send, fail)
+    const code = await link.prepare(remote, raw)
+    if (!scope.signal.aborted)
+      panel.replaceChildren(
+        qr(code, 'Approval'),
+        fine('Use the same Wi-Fi or one device’s hotspot.'),
+      )
+  }
+  void prepare().catch(fail)
+  return panel
+}
+
+async function acceptLocal(m, raw, signal) {
+  const link = m.local
+  if (!link) throw Error('Open the approval file instead or start over.')
+  const remote = await readNearby(raw, {
+    purpose: 'approve',
+    offer: link.code,
+    request: m.pending.code,
+  })
+  signal.throwIfAborted()
+  try {
+    await new Promise((resolve, reject) => {
+      const done = () => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', cancel)
+        delete m.onConnect
+      }
+      const cancel = () => {
+        done()
+        reject(Error('Couldn’t connect. Open the approval file instead.'))
+      }
+      const timer = setTimeout(cancel, 10000)
+      signal.addEventListener('abort', cancel, { once: true })
+      m.onConnect = () => {
+        done()
+        resolve()
+      }
+      void link.accept(remote).catch(cancel)
+    })
+    signal.throwIfAborted()
+    return await receiveApproval(m.pending, {
+      signal,
+      nearby: link,
+      connected: () => link.channel.send('ready'),
+    })
+  } finally {
+    m.dispose()
+  }
+}
 
 // A direct return and a file carry exactly the same signed approval.
 // Closing either screen releases the connection, including while waiting.
@@ -297,6 +428,7 @@ function directReturn(a, m, signal, automatic = false) {
             receiveApproval(m.pending, options),
           )
           if (signal.aborted || stop.signal.aborted) return
+          m.dispose?.()
           m.approved = { ...approved, ...openApprovalData(approved.applicationData) }
           a.renderModal()
         }
@@ -410,8 +542,11 @@ export function enrollment(a, m, newPassphrase) {
           'Device request',
           signal,
           btn('Compare words', () => pairView(a, m, true), 'primary pairJump', 'ArrowRight'),
+          m.local && qr(m.local.code, 'Device request'),
         ),
         until(pending.request),
+        m.local &&
+          fine('Show only your own device. This code can include a local network address.'),
         cancel,
       )
     if (m.wifi)
@@ -432,8 +567,16 @@ export function enrollment(a, m, newPassphrase) {
         signal,
         'approval',
         async (raw) => {
+          if (raw.startsWith(nearbyPrefix)) {
+            const approved = await acceptLocal(m, raw, signal)
+            if (signal.aborted) return
+            m.approved = { ...approved, ...openApprovalData(approved.applicationData) }
+            a.renderModal()
+            return
+          }
           const approved = await traced('receiveApproval', () => inspectApproval(raw, pending))
           if (signal.aborted) return
+          m.dispose?.()
           m.approved = { ...approved, ...openApprovalData(approved.applicationData) }
           a.renderModal()
         },
@@ -860,12 +1003,15 @@ export function addDevice(a, m, signal) {
           unfinished,
           remove,
         )
-      const code = showCode(m.sent.file, 'Approval', signal)
-      const scan = code.querySelector('.qrChoice, canvas')
+      const intro = m.nearbyOffer && localApproval(a, m, signal)
+      const code = showCode(m.sent.file, 'Approval', signal, null, intro || undefined)
+      const scan = intro || code.querySelector(':scope > .qrChoice, :scope > canvas')
       return div(
         'stack pairStep',
         title('Open this approval'),
-        scan && p('On your new device, choose ', strong('Scan approval'), ' and point it here.'),
+        scan
+          ? p('On your new device, choose ', strong('Scan approval'), ' and point it here.')
+          : p('Send this file to your new device. Choose “Open a file or paste approval” there.'),
         code,
         wifiChoice(a, m),
         btn('Compare new words', () => pairView(a, m, true), 'secondary pairJump', 'ArrowRight'),
@@ -907,12 +1053,16 @@ export function addDevice(a, m, signal) {
         signal,
         'device request',
         async (raw) => {
-          const invite = await traced('scan', () => inspectDevice(raw))
+          const remote = raw.startsWith(nearbyPrefix)
+            ? await readNearby(raw, { purpose: 'approve' })
+            : null
+          const invite = remote?.peer ?? (await traced('scan', () => inspectDevice(raw)))
           if (signal.aborted) return
+          if (remote) m.nearbyOffer = { remote, raw }
           m.invite = invite
           a.renderModal()
         },
-        { scan: true, limit: 2048 },
+        { scan: true, limit: 2200 },
       ),
       s.canJoinInvitation &&
         div(
@@ -987,9 +1137,9 @@ export function addDevice(a, m, signal) {
       canReturn() &&
         div(
           'autoReturn',
-          check('sendOnce', 'Send approval automatically over Wi-Fi'),
+          check('sendOnce', 'Send approval automatically online'),
           fine(
-            'On the new device, choose Use Wi-Fi instead → Receive directly first. The connection service sees both network addresses.',
+            'On the new device, choose Connect online → Receive directly first. The connection service sees both network addresses.',
           ),
         ),
       offer &&

@@ -7,6 +7,7 @@ The copy here includes its license. A local ES module export was appended and tr
 jsQR 1.4.0 by Cosmo Wolfe and contributors (Apache-2.0)
 https://github.com/cozmo/jsQR
 The self-contained jsQR.js distribution is loaded for camera scanning on browsers without a native QR reader. See jsQR-license.txt.
+Local correction to the QR version 23 alignment centers (78 in place of 74).
 
 Lucide icons (ISC, with Feather-derived icons under MIT)
 https://lucide.dev/

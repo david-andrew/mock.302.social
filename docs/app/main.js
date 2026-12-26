@@ -1060,6 +1060,7 @@ function welcome() {
     controller
   const clear = () => {
     controller?.abort()
+    m.dispose?.()
     m = {}
     dialog.replaceChildren()
   }
@@ -1104,6 +1105,7 @@ function welcome() {
     },
   }
   const begin = (existing) => {
+    m.dispose?.()
     m = { existing, invited: !!pendingService }
     ui.renderModal()
   }

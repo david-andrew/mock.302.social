@@ -8,6 +8,8 @@ import {
   readInvitation,
   ceremony,
 } from '../protocol/encounter.js'
+import { nearbyPrefix, readNearby } from '../protocol/nearby.js'
+import { nearby, authenticate } from './nearby.js'
 import { hostMeeting, joinMeeting } from '../protocol/rendezvous.js'
 import { freshNonce } from '../protocol/live.js'
 import { frames } from '../protocol/channel.js'
@@ -62,7 +64,17 @@ export function stopMeeting(m) {
 export function restart(a, m) {
   stopMeeting(m)
   // Keep only who this screen was opened for. Everything read so far goes.
-  const read = ['guest', 'direct', 'peer', 'peerMatch', 'code', 'approved', 'received', 'last']
+  const read = [
+    'guest',
+    'files',
+    'direct',
+    'peer',
+    'peerMatch',
+    'code',
+    'approved',
+    'received',
+    'last',
+  ]
   const progress = ['baseline', 'comparison', 'deadline', 'waited', 'expired']
   for (const key of [...read, ...progress]) delete m[key]
   a.renderModal()
@@ -165,6 +177,94 @@ function ensureGuest(s, guest) {
 
 class Meeting {
   sockets = new AbortController()
+  local = new AbortController()
+  makeLink() {
+    return nearby(
+      this.s.me,
+      { ticket: this.ticket },
+      this.local.signal,
+      (link) => this.connected(link),
+      (link) => {
+        if (link === this.active) this.fail(disconnected)
+        else if (link === this.response || (link === this.offer && !this.response)) this.fallback()
+      },
+    )
+  }
+  async prepareLocal() {
+    try {
+      this.offer = this.makeLink()
+      await this.offer.prepare()
+    } catch {
+      this.offer?.close()
+      this.offer = null
+    }
+    if (this.local.signal.aborted || this.scanned) return
+    this.ready = true
+    this.updateScan?.()
+  }
+  fallback() {
+    if (this.local.signal.aborted || this.active) return
+    clearTimeout(this.localTimer)
+    this.local.abort()
+    this.offer = this.response = null
+    if (this.scanned) this.m.files = true
+    this.connecting = false
+    this.ready = true
+    this.updateScan?.()
+  }
+  async localScan(remote, code) {
+    if (this.target && invitationText(this.target) !== invitationText(remote.peer))
+      throw Error('That’s a different person. Start again together.')
+    if (this.incoming || this.m.guest) throw Error('Start again together to switch connections.')
+    this.target ??= remote.peer
+    this.scanned = true
+    if (!this.direct) this.goDirect('apart', true)
+    try {
+      if (remote.answer) {
+        // When both cameras read offers simultaneously, keep one channel.
+        if (this.response && this.ticket.slot > remote.peer.slot) return
+        this.response?.close()
+        this.response = null
+        this.connecting = true
+        this.localTimer = setTimeout(() => this.fallback(), 9000)
+        this.updateScan?.()
+        await this.offer.accept(remote)
+      } else {
+        if (this.response) return
+        this.response = this.makeLink()
+        await this.response.prepare(remote, code)
+        this.updateScan?.()
+      }
+    } catch {
+      this.fallback()
+    }
+  }
+  connected(link) {
+    if (
+      this.active ||
+      this.local.signal.aborted ||
+      !this.target ||
+      this.closed ||
+      this.error ||
+      (link !== this.offer && link !== this.response)
+    )
+      return link.close()
+    this.active = link
+    for (const other of [this.offer, this.response]) if (other && link !== other) other.close()
+    clearTimeout(this.localTimer)
+    this.localTimer = setTimeout(() => this.fail(disconnected), 10000)
+    try {
+      authenticate(
+        this.s,
+        this.ticket,
+        link,
+        (c) => this.open(c, true),
+        (e) => this.fail(e),
+      )
+    } catch (e) {
+      this.fail(e)
+    }
+  }
   work = Promise.resolve()
   compare = {}
   state = 'scan'
@@ -251,7 +351,7 @@ class Meeting {
   }
   // Without a connection the codes already on screen still name both people.
   // Closing our room tells a friend who dials it to carry on the same way.
-  goDirect(cause) {
+  goDirect(cause, switching = false) {
     if (this.closed || this.error || this.connection || this.direct) return
     this.direct = cause
     this.ready = true
@@ -259,9 +359,15 @@ class Meeting {
     clearTimeout(this.waiting)
     clearTimeout(this.grace)
     this.sockets.abort()
+    if (switching) return
     if (this.m.guest) {
       this.returnReady = true
       this.draw()
+    }
+    if (!this.m.guest && !this.target && !this.scanned && window.RTCPeerConnection) {
+      this.ready = false
+      void this.prepareLocal()
+      return
     }
     if (!this.settle()) this.updateScan?.()
   }
@@ -287,6 +393,9 @@ class Meeting {
     this.incoming = this.target = peer
     this.updateScan?.()
     return true
+  }
+  get awaitingResponse() {
+    return !!this.offer?.code && !this.manual && !this.connecting && !this.local.signal.aborted
   }
   acceptCode(manual) {
     this.scanned = true
@@ -347,12 +456,24 @@ class Meeting {
       this.error ||
       this.state !== 'scan' ||
       this.scanning ||
-      this.scanned
+      this.active ||
+      this.connecting ||
+      (this.scanned && !this.response && !this.awaitingResponse)
     )
       return false
     this.scanning = true
     try {
       const value = typeof raw === 'string' ? raw.trim() : raw
+      if (typeof value === 'string' && value.startsWith(nearbyPrefix)) {
+        if (this.local.signal.aborted) return
+        const remote = await readNearby(value, { offer: this.offer?.code })
+        if (this.closed || this.error || this.active || this.state !== 'scan') return
+        ensureGuest(this.s, remote.peer)
+        if (this.m.id && this.m.id !== invitationOwner(remote.peer))
+          throw Error('You’re checking a different person.')
+        return await this.localScan(remote, value)
+      }
+      if (this.scanned) return
       // Their screen is already further along. Its code holds the same
       // identity as a meeting code, so carry on from there.
       if (typeof value !== 'string' || value.startsWith(transferPrefix)) {
@@ -410,11 +531,21 @@ class Meeting {
       this.scanning = false
     }
   }
-  open(connection) {
-    if (!this.allow(connection.peer, connection.outgoing)) {
+  open(connection, local = false) {
+    if (
+      local
+        ? this.closed ||
+          this.error ||
+          this.s.closed ||
+          this.connection ||
+          connection.pc !== this.active?.pc
+        : !this.allow(connection.peer, connection.outgoing)
+    ) {
       connection.pc.close()
       return
     }
+    clearTimeout(this.localTimer)
+    this.local.abort()
     this.connection = connection
     this.sockets.abort()
     clearTimeout(this.waiting)
@@ -501,6 +632,8 @@ class Meeting {
     clearTimeout(this.waiting)
     clearTimeout(this.grace)
     this.sockets.abort()
+    this.local.abort()
+    clearTimeout(this.localTimer)
     this.gate?.close()
     this.stream?.close()
     this.connection?.pc.close()
@@ -550,14 +683,29 @@ class Meeting {
     const fallback = div('oneCamera', oneCode)
     const text = div('meetingText', fine('Preparing your code…'))
     const manual = scanOptions('Can’t scan?', 'localSetup meetingOptions', fallback, text)
+    const localPrivacy = fine(
+      'Your code includes your name, public keys and local connection details, which can include your IP address. Camera images stay here.',
+    )
     const options = scanOptions(
       'More options',
       'localSetup meetingOptions meetingMore',
       connection,
+      localPrivacy,
       joinFirst(a),
       btn('Start again', () => restart(a, m), 'text', 'RefreshCw'),
     )
-    let displayed = false
+    let displayed
+    const noRoute = btn(
+      'Use files instead',
+      () => {
+        if (!this.active) {
+          m.files = true
+          this.settle(true)
+        }
+      },
+      'text',
+    )
+    noRoute.hidden = true
     signal.addEventListener(
       'abort',
       () => {
@@ -567,18 +715,33 @@ class Meeting {
     )
     this.updateScan = () => {
       if (signal.aborted || this.closed || this.error) return
-      if (this.ready && !displayed) {
-        displayed = true
-        const code = this.codeText()
-        panel.code.replaceChildren(qr(code, 'Your five-minute meeting code'))
-        text.replaceChildren(this.textOptions(invitationText(this.ticket), code))
+      if (this.ready) {
+        const code = this.response?.code ?? this.offer?.code ?? this.codeText()
+        if (displayed !== code) {
+          panel.code.replaceChildren(qr(code, 'Your five-minute meeting code'))
+          if (!displayed)
+            text.replaceChildren(this.textOptions(invitationText(this.ticket), this.codeText()))
+          displayed = code
+        }
       }
       const read = this.scanned
-      const received = !!this.incoming
+      const received = !!this.incoming || !!this.connecting
       panel.checks(received, read, this.manual)
       status.hidden = !this.direct
       status.textContent = causes[this.direct] ?? ''
+      if (this.response?.code || this.connecting)
+        status.textContent = this.connecting
+          ? 'Connecting over Wi-Fi…'
+          : 'Let ' +
+            this.target.name +
+            ' scan your new code. Keep both cameras pointed at the screens.'
+      else if (this.offer?.code && !read)
+        status.textContent =
+          (this.direct === 'offline' ? 'You’re offline. ' : '') +
+          'Use the same Wi-Fi or join one phone’s hotspot.'
+      noRoute.hidden = !(this.response?.code || this.connecting || (read && this.awaitingResponse))
       connection.hidden = !!this.direct
+      localPrivacy.hidden = !(this.response?.code || this.offer?.code)
       fallback.hidden = read || !received
       if (panel.unavailable && !read) {
         if (received) panel.reader.replaceChildren(fallback)
@@ -592,6 +755,12 @@ class Meeting {
       if (paste) paste.hidden = read
       if (!read) return
       options.open = false
+      if (this.response || this.awaitingResponse) {
+        if (!this.response)
+          status.textContent = 'Keep showing your code to ' + this.target.name + '.'
+        return
+      }
+      if (this.connecting) return panel.wait(true, 'Connecting…')
       if (this.direct)
         panel.wait(
           false,
@@ -605,12 +774,13 @@ class Meeting {
         )
     }
     this.updateScan()
-    if (!this.scanned && !m.guest) panel.start()
+    if ((!this.scanned || this.response || this.awaitingResponse) && !m.guest) panel.start()
     return panel.view(
       [
         m.replacing && note('Meet their new profile in person. The old profile stays blocked.'),
         status,
       ],
+      noRoute,
       pendingButton(a, signal, { id: m.id }),
       manual,
       options,

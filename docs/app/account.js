@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { savePortrait } from './visibility.js'
 import { about, defaults, saveProfile } from './visibility.js'
 import { picker } from './privacy.js'
 import { presetControl } from './presets.js'
@@ -13,7 +14,7 @@ import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
 import { appUpdates } from './offline.js'
-import { photoButton } from './profile-photo.js'
+import { photoButton, signupPhoto } from './profile-photo.js'
 import { forget, lockAll, stored } from './store.js'
 import { leaveAlerts } from './alerts.js'
 import { backupNote } from './storage.js'
@@ -314,16 +315,19 @@ export function start(a, m) {
         problem.hidden = true
       },
     })
+  const photo = signupPhoto()
   const signup = form(
     async (d) => {
       problem.hidden = true
       let session
+      let image
       try {
         const displayName = d.get('name').trim()
         if (!displayName) throw Error('Enter a name your friends will recognize.')
         if (!d.get('consent')) throw Error('Confirm this is your personal profile.')
         const relay = advanced?.open ? d.get('relay').trim() : ''
         if (relay && !d.get('publish')) throw Error('Review the sharing terms for this relay.')
+        image = photo.get()
         session = await Session.create(displayName, d.get('password'), relay)
       } catch (e) {
         if (!problem.isConnected) throw e
@@ -332,9 +336,19 @@ export function start(a, m) {
         problem.scrollIntoView({ block: 'nearest' })
         return
       }
+      if (image) {
+        try {
+          await savePortrait(session, undefined, image, 'public')
+        } catch {
+          a.open(session, true)
+          toast('Your profile is ready. Add your photo again in Edit profile.', true)
+          return
+        }
+      }
       a.open(session, true)
     },
     label('Your name', name),
+    photo.field,
     newPassphrase(),
     fine('Save it somewhere safe. 302 can’t reset it.'),
     check('consent', 'This profile is mine. Others can copy my profile, links and public posts.', {

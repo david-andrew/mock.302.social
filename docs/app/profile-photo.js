@@ -93,3 +93,58 @@ export function profilePhoto(a, m, signal) {
     ],
   )
 }
+
+// Keep the signup form (including a password-manager fill) intact while cropping.
+export function signupPhoto() {
+  const preview = div('portraitPreview')
+  const status = h('small', { role: 'status' })
+  let image,
+    preparing = false
+  const remove = btn(
+    'Remove photo',
+    () => {
+      image = undefined
+      preview.replaceChildren()
+      selected.hidden = true
+      choose.hidden = false
+      choose.querySelector('input').focus()
+    },
+    'text',
+  )
+  const selected = stack(
+    preview,
+    fine(
+      'Public photo. People can keep a copy. For more privacy options, add it later in Edit profile.',
+    ),
+    remove,
+  )
+  selected.hidden = true
+  const choose = fileButton(
+    'Choose a photo',
+    'image/*',
+    async (file) => {
+      preparing = true
+      status.textContent = 'Preparing photo…'
+      try {
+        image = await traced('photo', () => portrait(file))
+        preview.replaceChildren(
+          h('img', { src: image, width: 80, height: 80, alt: 'Profile photo preview' }),
+        )
+        choose.hidden = true
+        selected.hidden = false
+        remove.focus()
+      } finally {
+        preparing = false
+        status.textContent = ''
+      }
+    },
+    'Image',
+  )
+  return {
+    field: h('details', {}, h('summary', {}, 'Add a photo (optional)'), choose, status, selected),
+    get() {
+      if (preparing) throw Error('Wait for your photo to finish loading.')
+      return image
+    },
+  }
+}

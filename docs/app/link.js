@@ -26,6 +26,7 @@ import {
   icon,
   errorText,
 } from './dom.js'
+import { shareTextFile } from './carrier.js'
 import { qr } from './qr.js'
 import { scanPanel, scanOptions } from './scan.js'
 import { scanCode, readScanCode, scanTag } from '../protocol/relay-access.js'
@@ -154,7 +155,7 @@ async function sign(a, m) {
     throw error
   }
 }
-function exchange(a, m, signal, returnTo) {
+function exchange(a, m, signal, returnTo, instruction, heading) {
   const { s, me } = a
   const packet = div('packetCode', fine('Preparing your update…'))
   const text = area('mine', '', { 'aria-label': 'My signed update', readonly: true, rows: 2 })
@@ -166,6 +167,20 @@ function exchange(a, m, signal, returnTo) {
     oninput: (e) => (m.paste = e.target.value),
   })
   const outgoing = s.packet()
+  const camera = h('div', { class: 'exchangeCamera', hidden: true })
+  function startCamera() {
+    if (!returnTo && !signal.aborted && !camera.childElementCount) {
+      camera.hidden = false
+      camera.append(
+        updateCamera(
+          signal,
+          readCode(a, m),
+          m.kind === 'transfer' ? ['transfer', 'delivery', 'changes'] : ['transfer'],
+          linking ? 'Open “Can’t scan?” below.' : undefined,
+        ),
+      )
+    }
+  }
   async function show() {
     const data = await outgoing
     if (signal.aborted) return
@@ -173,7 +188,44 @@ function exchange(a, m, signal, returnTo) {
     if (signal.aborted) return
     m.current = body
     text.value = body
-    packet.replaceChildren(updateQr(signal, body, 'Your current signed update'))
+    const codes = updateQr(signal, body, 'Your current signed update')
+    const file =
+      navigator.share &&
+      shareTextFile('302-update.llap.txt', JSON.stringify(data), () => {
+        if (signal.aborted) throw Error('Open the latest update first.')
+      })
+    if (file) files.prepend(file)
+    if (m.kind === 'link' && (body.length > 2200 || m.files)) {
+      const person = returnTo ?? s.person(m.id)?.name ?? m.peer?.name
+      const alternative = scanOptions('Use the camera instead', 'localSetup', codes)
+      alternative.addEventListener(
+        'toggle',
+        () => {
+          if (alternative.open) startCamera()
+        },
+        { signal },
+      )
+      packet.replaceChildren(
+        fine(
+          'Send this update only to ' +
+            person +
+            '. Anyone who opens it can keep a copy of your public history.',
+        ),
+        files,
+        alternative,
+      )
+      if (instruction) {
+        if (heading && !m.received) heading.textContent = 'Exchange updates'
+        instruction.textContent = returnTo
+          ? 'If ' + person + ' is still waiting, send this last update.'
+          : m.received
+            ? 'Send your new update back to ' + person + '.'
+            : 'Send your update, then open theirs. Use nearby sharing if your device offers it.'
+      }
+    } else {
+      packet.replaceChildren(codes)
+      startCamera()
+    }
   }
   void show().catch((e) => {
     if (!signal.aborted) packet.replaceChildren(warn(errorText(e)))
@@ -192,7 +244,7 @@ function exchange(a, m, signal, returnTo) {
     const text = bytes.length < 4096 && new TextDecoder().decode(bytes).trim()
     await receive(a, m, text && isMeetingCode(localCode(text)) ? text : bytes)
   })
-  const files = div('transferActions', sendFile, open)
+  const files = div('transferActions', sendFile, !returnTo && open)
   const manual = h(
     'details',
     {
@@ -226,19 +278,7 @@ function exchange(a, m, signal, returnTo) {
         ),
     ),
   )
-  return div(
-    'exchange stack',
-    packet,
-    !returnTo &&
-      updateCamera(
-        signal,
-        readCode(a, m),
-        m.kind === 'transfer' ? ['transfer', 'delivery', 'changes'] : ['transfer'],
-        linking ? 'Open “Can’t scan?” below.' : undefined,
-      ),
-    returnTo ? sendFile : !linking && files,
-    manual,
-  )
+  return div('exchange stack', packet, !returnTo && camera, !linking && files, manual)
 }
 export function transfer(a, m, signal) {
   const sender = m.result?.sender
@@ -593,12 +633,15 @@ function directLink(a, m, signal) {
     done &&
     m.checkedScreens !== stamp &&
     (m.peerMatch?.mine !== state.match.mine || m.peerMatch?.theirs !== state.match.theirs)
-  )
+  ) {
+    const instruction = p(
+      'If ' + name + ' is still waiting, let them scan below or open your file.',
+    )
     return stack(
       title('Check both screens'),
-      p('If ' + name + ' is still waiting, let them scan below or open your file.'),
+      instruction,
       fine('Keep this screen open until they see “You’re linked!” or “Check both screens” too.'),
-      exchange(a, m, signal, name),
+      exchange(a, m, signal, name, instruction),
       btn(
         'Both screens are ready',
         () => {
@@ -609,6 +652,7 @@ function directLink(a, m, signal) {
         'Check',
       ),
     )
+  }
   if (done) return linkedView(a, m, signal)
 
   // Their history can hold a removal this device hasn’t seen. Until it’s here,
@@ -676,16 +720,22 @@ function directLink(a, m, signal) {
     )
   }
   const apart = !!(state.mine && state.theirs)
+  const instruction = p(
+    m.peer && !m.received
+      ? 'Scan each other’s new codes, one at a time. Either of you can go first.'
+      : 'Now let ' + name + ' scan your new code. Then scan theirs once more.',
+  )
+  const heading = title(
+    apart
+      ? 'Check both clocks'
+      : !agreed
+        ? 'Compare once more'
+        : m.peer && !m.received
+          ? 'Take turns scanning'
+          : 'Waiting for ' + name,
+  )
   return stack(
-    title(
-      apart
-        ? 'Check both clocks'
-        : !agreed
-          ? 'Compare once more'
-          : m.peer && !m.received
-            ? 'Take turns scanning'
-            : 'Waiting for ' + name,
-    ),
+    heading,
     replaced,
     row(face(s, id, 44, name), strong(name)),
     agreed && bothSteps(true, !!state.theirs),
@@ -700,13 +750,8 @@ function directLink(a, m, signal) {
       ),
       div('stack meetingCompare', compare),
     ],
-    agreed &&
-      p(
-        m.peer && !m.received
-          ? 'Scan each other’s new codes, one at a time. Either of you can go first.'
-          : 'Now let ' + name + ' scan your new code. Then scan theirs once more.',
-      ),
-    exchange(a, m, signal),
+    agreed && instruction,
+    exchange(a, m, signal, undefined, agreed && instruction, !apart && heading),
     agreed &&
       scanOptions(
         'Check the words again',
