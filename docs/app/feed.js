@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { postPhoto, reference, largePhoto } from './public-photos.js'
 import { pausedFiles } from './service-status.js'
 import { previewShare } from '../protocol/sharing.js'
 import { defaults, pausedUntil, removeRestricted } from './visibility.js'
@@ -499,11 +500,35 @@ function attachedClaims(a, id) {
     ? btn('Consensus · ' + count, () => a.show('related', { id }), 'text', 'MessagesSquare')
     : null
 }
+export function postPicture(a, m) {
+  const image = (src) => h('img', { class: 'largePhoto', src, alt: m.alt })
+  if (!m.key) return image(m.src)
+  const e = a.v.item(m.key)
+  if (!e || !a.v.posts.includes(e)) return note('This photo is no longer available.')
+  const full = a.s.prefs.photoFiles.get(m.key)
+  if (full) return image(full)
+  const connections = a.live.connected(e.author).filter((p) => p.photos.canRequest(m.key))
+  return stack(
+    image(e.body.image),
+    fine('Preview · The larger photo isn’t on this device.'),
+    connections.length
+      ? btn(
+          'Load larger photo',
+          () => {
+            for (const p of connections) p.photos.request(m.key)
+            a.renderModal()
+          },
+          'secondary',
+        )
+      : null,
+  )
+}
+
 export function post(a, e, expanded = false) {
   const { s, v } = a
   const open = () => a.show('post', { id: e.id })
   const outside = !v.linked(e.author)
-  const image = e.body.image
+  const image = postPhoto(s, e)
   const saved = s.saved.has(e.id)
   const count = v.count(e)
   const replyText = count + ' ' + (count === 1 ? 'reply' : 'replies')
@@ -548,7 +573,12 @@ export function post(a, e, expanded = false) {
     image &&
       btn(
         h('img', { src: image, alt: e.body.alt || 'Post photo', loading: 'lazy' }),
-        () => a.show('photo', { src: image, alt: e.body.alt || 'Post photo' }),
+        () =>
+          a.show('photo', {
+            src: image,
+            alt: e.body.alt || 'Post photo',
+            key: !e.access && reference(s.net, e.id) ? e.id : null,
+          }),
         'picture',
       ),
     tag(a, e.body, outside),
@@ -937,6 +967,9 @@ export function compose(a, m) {
     editor.change({ photo: false, alt: '' })
     image.replaceChildren()
   }
+  const photoHint = fine(
+    'Public posts include a preview. Friends can get the larger photo when you connect directly.',
+  )
   const renderPhoto = () => {
     if (!data.photo) return
     image.replaceChildren(
@@ -949,6 +982,10 @@ export function compose(a, m) {
       image.append(
         fine('Photos stay out of drafts. Posting removes the file’s camera and location details.'),
       )
+    if (a.s.browser && largePhoto(editor.image)) {
+      photoHint.hidden = data.audience !== 'public'
+      image.append(photoHint)
+    }
     image.append(btn('Remove photo', remove, 'text'))
   }
   renderPhoto()
@@ -1006,6 +1043,7 @@ export function compose(a, m) {
     changed: (rule, expected, edited) => {
       postButton.lastChild.textContent =
         rule === 'public' ? 'Post publicly' : rule === 'self' ? 'Save for me' : 'Share post'
+      photoHint.hidden = rule !== 'public'
       postButton.disabled = !expected
       delivery.hidden = (!local && !invitation) || (rule === 'self' && !invitation)
       delivery.replaceChildren()

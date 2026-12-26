@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { postPhoto } from './public-photos.js'
 import { membership, profileBook, requireCaregiver, addPhoto, removePhoto } from './pet-photos.js'
 import { picker, audienceLabel } from './privacy.js'
 import {
@@ -96,10 +97,10 @@ export function album(a, m, card) {
   ]
 }
 
-function preview(post) {
+function preview(s, post) {
   return h('img', {
     class: 'petPreview',
-    src: post.body.image,
+    src: postPhoto(s, post),
     alt: post.body.alt || post.body.text.slice(0, 100),
   })
 }
@@ -109,7 +110,7 @@ function showPhoto(a, m, signal, card) {
     return note('This photo is no longer available.')
   const { post } = item
   return stack(
-    preview(post),
+    preview(a.s, post),
     p(post.body.text),
     fine('Posted by ' + (post.author === a.me ? 'you' : a.s.person(post.author).name)),
     audienceLabel(a, post),
@@ -186,7 +187,7 @@ function pick(a, m, signal, card) {
           m.busy = true
           try {
             const image = await traced('photo', () => photo(file))
-            const existing = a.v.profilePosts(a.me).find((item) => item.body.image === image)
+            const existing = a.v.profilePosts(a.me).find((item) => postPhoto(a.s, item) === image)
             if (existing)
               return choose({
                 post: existing.id,
@@ -318,7 +319,7 @@ export function photoPanel(a, m, signal, card) {
             signal.throwIfAborted()
             // Refresh runs inside the serialized send. A previous attempt may
             // have lost its receipt, or another device may have just posted it.
-            const old = a.v.profilePosts(a.me).find((item) => item.body.image === m.image)
+            const old = a.v.profilePosts(a.me).find((item) => postPhoto(a.s, item) === m.image)
             if (old) {
               m.post = old.id
               m.expected = refreshed.removals?.get(old.id)
@@ -367,7 +368,9 @@ export function photoPanel(a, m, signal, card) {
   return stack(
     m.posted && warn('The photo was posted. Add it here to finish.'),
     m.matched && note('You already posted this photo. You can use that post.'),
-    post ? preview(post) : h('img', { class: 'petPreview', src: m.image, alt: 'Selected photo' }),
+    post
+      ? preview(a.s, post)
+      : h('img', { class: 'petPreview', src: m.image, alt: 'Selected photo' }),
     post && p(post.body.text),
     form(
       submitPhoto,

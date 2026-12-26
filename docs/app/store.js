@@ -8,6 +8,8 @@ const key = '302-v1'
 const loginKey = '302-signed-in'
 const clockKey = '302-last-use'
 const pendingLockKey = '302-lock-pending'
+const photoKey = (iv) => [key, 'photo', iv]
+const photoRange = () => IDBKeyRange.bound(photoKey(''), photoKey('~'))
 const pageKey = (i) => [key, i]
 const pageRange = (end = Number.MAX_SAFE_INTEGER) => IDBKeyRange.bound(pageKey(0), pageKey(end))
 let database
@@ -86,6 +88,13 @@ export function readPages(count) {
     tx.oncomplete = () => resolve(request.result)
   })
 }
+export function readPhotoPages(marks) {
+  return access(false, (tx, resolve) => {
+    const store = tx.objectStore('keyval')
+    const requests = marks.map(({ iv }) => store.get(photoKey(iv)))
+    tx.oncomplete = () => resolve(requests.map((r) => r.result))
+  })
+}
 function transaction(change, pages = [], login) {
   return access(!!change, (tx, resolve, reject) => {
     const data = tx.objectStore('keyval')
@@ -126,12 +135,17 @@ function transaction(change, pages = [], login) {
         if (
           !req.result ||
           result === undefined ||
-          (req.result.history?.format === 2 && result.history?.format !== 2)
+          (req.result.history?.format >= 2 && !(result.history?.format >= 2))
         )
           data.delete(pageRange())
+        if (!old || !result || (old.history?.format === 3 && result.history?.format !== 3))
+          data.delete(photoRange())
         if (result === undefined) data.delete(key)
         else {
-          for (const { index, data: encrypted } of pages) data.add(encrypted, pageKey(index))
+          for (const { index, photo, data: encrypted } of pages) {
+            if (photo && encrypted === undefined) data.delete(photoKey(photo))
+            else data.add(encrypted, photo ? photoKey(photo) : pageKey(index))
+          }
           data.put(result, key)
         }
       } catch (error) {

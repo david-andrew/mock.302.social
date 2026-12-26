@@ -8,7 +8,7 @@ import { h, div, stack, btn, fine, strong, title, sub, p, note, warn, link } fro
 export function usage(s) {
   const length = s.vault?.history?.data?.length ?? 0
   const bytes =
-    s.vault?.history?.format === 2
+    s.vault?.history?.format >= 2
       ? s.vault.history.bytes
       : Math.max(0, Math.floor((length * 3) / 4) - 16)
   const records = s.net.events.size

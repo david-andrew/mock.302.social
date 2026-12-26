@@ -81,7 +81,15 @@ import {
   forgetDialog,
   changePassphrase,
 } from './account.js'
-import { feed, topics, compose, thread, removeDialog, readingPosition } from './feed.js'
+import {
+  feed,
+  topics,
+  compose,
+  thread,
+  removeDialog,
+  readingPosition,
+  postPicture,
+} from './feed.js'
 import { writingDrafts, writingReview } from './writing.js'
 import { guide, allGuides } from './guides.js'
 import { activity } from './activity.js'
@@ -248,7 +256,7 @@ const modalViews = {
   findInChat,
   newGroup,
   letterView,
-  photo: (_, m) => h('img', { class: 'largePhoto', src: m.src, alt: m.alt }),
+  photo: postPicture,
   find: (a) =>
     form(
       (d) => a.search(d.get('query')),
@@ -364,6 +372,7 @@ class App {
           'reviewDrafts',
           'attachment',
           'photoViewer',
+          'photo',
           'findInChat',
           'delivery',
           'letterView',
@@ -1027,7 +1036,12 @@ function open(s, fresh = false) {
   dismissMeeting()
   current = new App(s)
   trace('open')
-  if (s.loginUnavailable)
+  if (s.missingPhotos)
+    toast(
+      'Some larger photos couldn’t be opened. Previews are still here. Keep any earlier backups.',
+      true,
+    )
+  else if (s.loginUnavailable)
     toast('You’re signed in for this tab. This browser couldn’t save your sign-in.', true)
   const page = requestedWriter
   requestedWriter = null

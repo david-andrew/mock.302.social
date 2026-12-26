@@ -21,6 +21,7 @@ import {
 import { audienceSlots, checkAudience } from '../protocol/audience.js'
 import { shareNamespace } from '../protocol/sharing.js'
 import { emptyVisibility, readVisibility, shown } from './visibility.js'
+import { available, photoOffer } from './public-photos.js'
 import { isPortraitRecord } from './portraits.js'
 import {
   prepareDelivery,
@@ -167,7 +168,9 @@ export class Session {
       if (
         event.v !== 1 ||
         event.author !== this.user ||
-        (!['profile', 'post'].includes(event.body.type) && !isPortraitRecord(event))
+        (!['profile', 'post'].includes(event.body.type) &&
+          !isPortraitRecord(event) &&
+          !photoOffer(event))
       )
         return false
     }
@@ -363,6 +366,12 @@ export class Session {
     if (this.closed) throw Error('This tab is locked.')
     net = await this.#lapse(net)
     prefs = afterBlocks(net, this.me, prefs)
+    if (prefs.photoFiles.size && net !== this.net) {
+      const files = new Map()
+      for (const [key, image] of prefs.photoFiles)
+        if (available(net, this.user, key)) files.set(key, image)
+      if (files.size !== prefs.photoFiles.size) prefs = { ...prefs, photoFiles: files }
+    }
     if (options?.receipt) prefs = withReceipt(prefs, options.receipt)
     if (
       prefs !== this.prefs &&
@@ -381,8 +390,12 @@ export class Session {
         saved = await prepare()
       } catch (error) {
         // An optional size optimization must never crowd out signed records.
-        if (!(error instanceof SnapshotLimit) || !prefs.exchangeHints.size) throw error
-        prefs = { ...prefs, exchangeHints: new Map() }
+        if (!(error instanceof SnapshotLimit)) throw error
+        const originals = new Map(
+          [...prefs.photoFiles].filter(([key]) => net.events.get(key)?.author === this.user),
+        )
+        if (!prefs.exchangeHints.size && originals.size === prefs.photoFiles.size) throw error
+        prefs = { ...prefs, exchangeHints: new Map(), photoFiles: originals }
         saved = await prepare()
       }
       if (this.closed) throw Error('This tab is locked.')
@@ -1013,7 +1026,12 @@ export class Session {
       const { event } = records.at(-1)
       review?.()
       const pending = draft && { id: event.id, key: draft.key, revision: draftStamp(draft.base) }
-      const saved = afterPublication(this.me, this.prefs, pending)
+      let saved = afterPublication(this.me, this.prefs, pending)
+      if (built.photoFile) {
+        if (!this.browser || !available(next, this.user, event.id))
+          throw Error('Check the photo post.')
+        saved = { ...saved, photoFiles: new Map(saved.photoFiles).set(event.id, built.photoFile) }
+      }
       if (!this.browser && !this.demo) {
         const prefs = afterBlocks(next, this.me, saved)
         // Reject a known local size failure before releasing a signature.
@@ -1128,7 +1146,7 @@ export class Session {
     await this.serialize(async () => {
       await this.readDevice()
       const file =
-        this.vault.history?.format === 2
+        this.vault.history?.format >= 2
           ? await snapshot(this.me, this.net, this.state())
           : this.vault.history
       if (this.closed) throw Error('This tab is locked.')
@@ -1280,7 +1298,7 @@ export class Session {
     if (this.demo || this.browser || !this.primary || !accessOrigin(this.base)) return null
     return Object.freeze({ origin: this.base, restricted: this.restricted })
   }
-  privateUpdate(target, { request = null, history = true, service = null } = {}) {
+  privateUpdate(target, { request = null, history = true, service = null, sentPhotos } = {}) {
     return this.serialize(async () => {
       await this.load()
       this.requireReady()
@@ -1302,6 +1320,7 @@ export class Session {
         history,
         service,
         accessSummary(this.vault),
+        sentPhotos,
       )
       // Only the reviewed new-device screen can accept this suggestion.
       // Never put a service URL or a standing permission in a synced setting.
@@ -1566,7 +1585,8 @@ export class Session {
   static async openProfile(v, me, restore, requireOnline) {
     const s = new Session(me, v)
     if (v.history) {
-      const { net, state } = await openDeviceSnapshot(me, v.history)
+      const { net, state, missingPhotos } = await openDeviceSnapshot(me, v.history)
+      s.missingPhotos = missingPhotos
       s.net = net
       s.prefs = personal(state)
       if (restore) {

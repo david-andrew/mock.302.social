@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { ownPhotos } from './public-photos.js'
+import { photoTransfer } from './photo-transfer.js'
+import { contentLabel } from '../protocol/content-channel.js'
 import { trace } from './diagnostics.js'
 import { privateStamp } from './drafts.js'
 import { canConnect, syncEnabled, setDeviceSync, hasOtherDevice } from './device-sync.js'
@@ -68,7 +71,14 @@ class Peer {
       share: () => this.s.prefs.transport.get('confirmSaves') === true,
       confirmed: (key, owner) => live.confirmed(key, owner),
     })
-    this.pc.ondatachannel = (event) => this.receipts.accept(event.channel)
+    this.photos = photoTransfer(
+      this.s,
+      this.pc,
+      this.slot,
+      () => this.valid() && this.canRelay && !this.same,
+    )
+    this.pc.ondatachannel = ({ channel }) =>
+      channel.label === contentLabel ? this.photos.accept(channel) : this.receipts.accept(channel)
     this.lastSeen = Date.now()
     this.send('hello', JSON.stringify({ v: 1, browser: this.s.browser, devices: this.privateSync }))
   }
@@ -150,9 +160,14 @@ class Peer {
         })
       }
       this.tip = this.s.net.tip
+      this.photos.refresh()
     }
     if (this.privateSync) {
-      const snapshot = (this.s.vault?.unlockRevision ?? 0) + '/' + privateStamp(this.s.prefs)
+      const snapshot = JSON.stringify([
+        this.s.vault?.unlockRevision ?? 0,
+        privateStamp(this.s.prefs),
+        ownPhotos(this.s.net, this.s.prefs, this.s.user),
+      ])
       if (snapshot !== this.versions) {
         this.versions = snapshot
         clearTimeout(this.timer)
@@ -163,9 +178,17 @@ class Peer {
   async sync(snapshot) {
     try {
       if (!this.valid()) return
-      const { file } = await this.s.privateUpdate(this.slot, { history: false })
+      // Ordered, reliable stream only. A new connection starts with no
+      // assumptions about which originals the other device saved.
+      const photos = ownPhotos(this.s.net, this.s.prefs, this.s.user)
+      const { file } = await this.s.privateUpdate(this.slot, {
+        history: false,
+        sentPhotos: this.sentPhotos,
+      })
       if (snapshot === this.versions && this.valid() && syncEnabled(this.s.prefs))
-        this.send('private', file)
+        this.send('private', file, false, () => {
+          this.sentPhotos = new Set(photos)
+        })
     } catch {
       this.close('unavailable')
     }
@@ -175,6 +198,7 @@ class Peer {
     this.closed = true
     clearTimeout(this.timer)
     this.live.disconnected(this, reason)
+    this.photos.close()
     this.receipts.close()
     this.stream.close()
     this.pc.close()

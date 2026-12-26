@@ -8,6 +8,7 @@ import {
   readInvitation,
   ceremony,
 } from '../protocol/encounter.js'
+import { photoTransfer } from './photo-transfer.js'
 import { nearbyPrefix, readNearby } from '../protocol/nearby.js'
 import { nearby, authenticate } from './nearby.js'
 import { hostMeeting, joinMeeting } from '../protocol/rendezvous.js'
@@ -559,7 +560,13 @@ class Meeting {
         (type, text) => this.enqueue(() => this.receive(type, text)),
         (e) => this.fail(e),
       )
-      pc.ondatachannel = (e) => e.channel.close()
+      this.photos = photoTransfer(
+        this.s,
+        pc,
+        meeting.peer.slot,
+        () => this.linked && !this.closed && !this.error,
+      )
+      pc.ondatachannel = (e) => this.photos.accept(e.channel)
       pc.onconnectionstatechange = () => {
         if (['closed', 'failed', 'disconnected'].includes(pc.connectionState))
           this.fail(disconnected)
@@ -629,6 +636,7 @@ class Meeting {
     }
     if (type === 'saved' && this.linked && text === this.connection.meeting.session) {
       this.state = 'done'
+      this.photos.refresh()
       clearTimeout(this.timer)
       this.draw()
       return
@@ -643,6 +651,7 @@ class Meeting {
     this.sockets.abort()
     this.local.abort()
     clearTimeout(this.localTimer)
+    this.photos?.close()
     this.gate?.close()
     this.stream?.close()
     this.connection?.pc.close()

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A private entry is addressed by field and key. A deletion has a version
 // too, so reopening an old update cannot bring a removed bookmark back.
+import { checkPhoto, available, reference } from './public-photos.js'
 import { validSummary } from './access-methods.js'
 import { lockStatus } from '../protocol/locks.js'
 import { id, instant, matches, literal, string, isRecord } from '../protocol/fields.js'
@@ -29,6 +30,7 @@ const maps = [
   ...synced.slice(lists.length),
   'versions',
   'draftBranches',
+  'photoFiles',
   'historyKeys',
   'transport',
   'sources',
@@ -184,6 +186,7 @@ export async function exportPrivate(
   withHistory = true,
   service = null,
   access = null,
+  savedPhotos = new Set(),
 ) {
   const keys = []
   if (withHistory) {
@@ -226,6 +229,21 @@ export async function exportPrivate(
     keys,
     ...(access ? { access } : {}),
   }
+  // A graph receipt does not imply that the full photo was delivered.
+  // Only skip an original the receiving device separately acknowledged.
+  const photos = []
+  for (const [key, image] of prefs.photoFiles) {
+    if (
+      net.events.get(key)?.author === me.id &&
+      !savedPhotos.has(key) &&
+      available(net, me.id, key)
+    )
+      photos.push([key, image])
+  }
+  if (photos.length) {
+    preferences.format = '302.private/7'
+    preferences.photos = photos
+  }
   if (service === null) return JSON.stringify(preferences)
   if (!serviceShape(service)) invalid()
   return JSON.stringify({ format: '302.approval/1', service, preferences })
@@ -234,27 +252,54 @@ export async function exportPrivate(
 function invalid() {
   throw Error('The private data is incomplete or uses a newer format. Nothing was saved.')
 }
-const privateFormats = [1, 2, 3, 4, 5, 6].map((n) => '302.private/' + n)
+const privateFormats = [1, 2, 3, 4, 5, 6, 7].map((n) => '302.private/' + n)
 const bounded = (rows) => Array.isArray(rows) && rows.length <= 100000
 export async function importPrivate(net, me, prefs, raw, from, source) {
   const data = parseJson(raw, maxBundleBytes)
   const version = privateFormats.indexOf(data?.format) + 1
   if (
     !version ||
-    !matches(data, {
-      format: literal(privateFormats[version - 1]),
-      ...(version >= 4 ? { access: (summary) => validSummary(summary, version) } : {}),
-      entries: bounded,
-      keys: bounded,
-    })
+    !matches(
+      data,
+      {
+        format: literal(privateFormats[version - 1]),
+        ...(version === 7 ? { photos: (rows) => Array.isArray(rows) && rows.length <= 400 } : {}),
+        ...(version >= 4 && version < 7
+          ? { access: (summary) => validSummary(summary, version) }
+          : {}),
+        entries: bounded,
+        keys: bounded,
+      },
+      version === 7 ? { access: (summary) => validSummary(summary, summary?.mode ? 6 : 5) } : {},
+    )
   )
     invalid()
   const seen = new Set()
   const updated = personal(prefs)
   let changes = 0
+  if (version === 7) {
+    const files = new Set()
+    for (const row of data.photos) {
+      if (!Array.isArray(row) || row.length !== 2) invalid()
+      const [key, image] = row
+      if (
+        !id(key) ||
+        files.has(key) ||
+        net.events.get(key)?.author !== me.id ||
+        !reference(net, key)
+      )
+        invalid()
+      files.add(key)
+      if (!available(net, me.id, key)) continue
+      await checkPhoto(net, key, image)
+      if (updated.photoFiles.has(key)) continue
+      updated.photoFiles.set(key, image)
+      changes++
+    }
+  }
   // The verified envelope, never a claim inside the description, identifies
   // the source. A report does not enroll, remove or authorize any method.
-  if (version >= 4) {
+  if (version >= 4 && data.access) {
     if (!id(from) || from === slot(me) || !known(net, me.id, from)) invalid()
     const previous = prefs.unlockReports.get(from)
     if (!previous || previous.revision <= data.access.revision) {
@@ -382,6 +427,13 @@ export async function importPrivate(net, me, prefs, raw, from, source) {
 // private content too. A complete signing chain can still lack newer drafts.
 export function privateChanges(previous, next) {
   const changes = new Set()
+  // Each key already commits to one verified image. Comparing IDs avoids
+  // serializing every full JPEG again during a backup check.
+  if (
+    previous.photoFiles.size !== next.photoFiles.size ||
+    [...next.photoFiles.keys()].some((key) => !previous.photoFiles.has(key))
+  )
+    changes.add('larger photos')
   const labels = {
     drafts: 'drafts',
     draftBranches: 'drafts',

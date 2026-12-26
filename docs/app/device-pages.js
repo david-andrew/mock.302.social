@@ -6,11 +6,13 @@
 import { Network, wireOf } from '../protocol/network.js'
 import { maxBatch, maxBundleBytes, parseJson, utf } from '../protocol/codec.js'
 import { id, binary } from '../protocol/fields.js'
-import { readPages } from './store.js'
+import { readPages, readPhotoPages } from './store.js'
 import { checkLength, checkedCopy, sealBytes, openBytes, openSnapshot, snapshot } from './local.js'
 
 const target = 128 * 1024
 const verified = new WeakMap()
+const originals = new WeakMap()
+const photoScope = (key) => 'public-photo/' + key
 const invalid = () => {
   throw Error(
     'This device’s saved history is incomplete or changed. Keep the original and check your backup.',
@@ -21,7 +23,9 @@ const indexScope = (bytes) => 'index/' + bytes
 const pageScope = (index) => 'events/' + index
 const endOf = (pages) => pages.at(-1)?.end ?? 0
 function prefix(net, previous) {
-  if (previous?.format !== 2) return []
+  if (previous?.format !== 2 && previous?.format !== 3) return []
+  if (previous.format === 3 && !originals.has(previous)) invalid()
+  if (verified.get(previous)?.length === 0 && previous.format === 3) return []
   const pages = verified.get(previous)
   if (!pages?.length || net.checkpoints[endOf(pages) - 1] !== pages.at(-1).tip) invalid()
   return pages
@@ -30,8 +34,14 @@ function prefix(net, previous) {
 // Exact byte cost of the portable JSON, including commas between pages.
 // The outer [ ] are already charged to the empty array in the state.
 function measure(state, pages, tail) {
+  // A validated JPEG data URL uses only unescaped ASCII. Count its bytes
+  // without copying large files through the encoder on every keystroke.
+  const small = state.photoFiles
+    ? { ...state, photoFiles: state.photoFiles.map(([key]) => [key, '']) }
+    : state
   const bytes =
-    json({ ...state, events: tail }).length +
+    (state.photoFiles?.reduce((n, [, image]) => n + image.length, 0) ?? 0) +
+    json({ ...small, events: tail }).length +
     pages.reduce((sum, page) => sum + page.cost, 0) -
     (pages.length && !tail.length ? 1 : 0)
   checkLength(bytes)
@@ -72,20 +82,65 @@ export async function deviceSnapshot(me, net, state, previous) {
       start = i + 1
       cost = 0
     }
-  if (!pages.length) return { history: await snapshot(me, net, state), writes }
-  const raw = json({ ...state, pageIndex: pages, events: events.slice(start) })
-  const history = { format: 2, bytes, ...(await sealBytes(me, tip, raw, indexScope(bytes))) }
+  const hasPhotos = !!state.photoFiles?.length
+  if (!pages.length && !hasPhotos) return { history: await snapshot(me, net, state), writes }
+  const index = { ...state, pageIndex: pages, events: events.slice(start) }
+  const marks = new Map()
+  if (hasPhotos) {
+    const prior = originals.get(previous)
+    for (const [key, image] of state.photoFiles) {
+      const old = prior?.get(key)
+      if (old) marks.set(key, old)
+      else {
+        const { data, ...mark } = await sealBytes(me, tip, utf(image), photoScope(key))
+        writes.push({ photo: mark.iv, data })
+        marks.set(key, { ...mark, key, length: image.length })
+      }
+    }
+    for (const [key, mark] of prior ?? []) if (!marks.has(key)) writes.push({ photo: mark.iv })
+    delete index.photoFiles
+    index.photoIndex = [...marks.values()]
+  }
+  const raw = json(index)
+  const history = {
+    format: hasPhotos ? 3 : 2,
+    bytes,
+    ...(await sealBytes(me, tip, raw, indexScope(bytes))),
+  }
+  if (hasPhotos) originals.set(history, marks)
   verified.set(history, pages)
   return { history, writes }
 }
 export async function openDeviceSnapshot(me, file) {
-  if (file?.format !== 2) return openSnapshot(me, file)
+  if (file?.format !== 2 && file?.format !== 3) return openSnapshot(me, file)
   checkLength(file.bytes)
   const raw = await openBytes(me, file, indexScope(file.bytes))
-  const { pageIndex: pages, events: tail, ...state } = parseJson(raw, maxBundleBytes)
+  const { pageIndex: pages, photoIndex, events: tail, ...state } = parseJson(raw, maxBundleBytes)
+  if (file.format === 3) {
+    if (
+      !Array.isArray(photoIndex) ||
+      !photoIndex.length ||
+      photoIndex.length > 400 ||
+      !photoIndex.every(
+        (m) =>
+          id(m?.key) &&
+          binary(12)(m.iv) &&
+          binary(16)(m.salt) &&
+          id(m.tip) &&
+          Number.isSafeInteger(m.length) &&
+          m.length > 64000 &&
+          m.length <= 420000,
+      ) ||
+      new Set(photoIndex.map((m) => m.key)).size !== photoIndex.length
+    )
+      invalid()
+    // The authenticated index lets us check the exact portable size even
+    // if an optional page has gone missing. Never relax history checks.
+    state.photoFiles = photoIndex.map((m) => [m.key, { length: m.length }])
+  }
   if (
     !Array.isArray(pages) ||
-    !pages.length ||
+    (!pages.length && file.format !== 3) ||
     pages.length > Math.floor(maxBundleBytes / target) ||
     !Array.isArray(tail) ||
     tail.length > maxBatch
@@ -109,7 +164,7 @@ export async function openDeviceSnapshot(me, file) {
     end = mark.end
   }
   if (end + tail.length > maxBatch || measure(state, pages, tail) !== file.bytes) invalid()
-  const encrypted = await readPages(pages.length)
+  const encrypted = pages.length ? await readPages(pages.length) : []
   if (encrypted.length !== pages.length) invalid()
   const net = new Network()
   for (const [i, mark] of pages.entries()) {
@@ -125,7 +180,28 @@ export async function openDeviceSnapshot(me, file) {
   }
   for (const event of tail) await net.replay(event)
   if (net.events.size !== end + tail.length) invalid()
+  let missingPhotos = 0
+  if (file.format === 3) {
+    const files = await readPhotoPages(photoIndex)
+    const good = new Map()
+    state.photoFiles = []
+    for (const [i, mark] of photoIndex.entries()) {
+      try {
+        const data = files[i]
+        if (typeof data !== 'string' || data.length !== Math.ceil(((mark.length + 16) * 4) / 3))
+          invalid()
+        const image = await openBytes(me, { ...mark, data }, photoScope(mark.key))
+        if (image.length !== mark.length) invalid()
+        state.photoFiles.push([mark.key, new TextDecoder().decode(image)])
+        good.set(mark.key, mark)
+      } catch {
+        missingPhotos++
+      }
+    }
+    originals.set(file, good)
+  }
   const copy = await checkedCopy(me, net, file.tip, state)
+  if (missingPhotos) copy.missingPhotos = missingPhotos
   verified.set(file, pages)
   return copy
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Never insert a decrypted body in Network, a writer page or a public event.
 // This projection belongs to one unlocked session and one verified history.
+import { postPhoto, publicPhoto, reference } from './public-photos.js'
 import {
   shares,
   shareRule,
@@ -153,6 +154,7 @@ export function emptyVisibility() {
     bios: new Map(),
     details: new Map(),
     portraits: new Map(),
+    photoPosts: new Map(),
     cards: new Map(),
     posts: new Map(),
     replies: new Map(),
@@ -164,8 +166,21 @@ export function emptyVisibility() {
 export async function readVisibility(net, me, prefs, before) {
   const data = emptyVisibility()
   data.agreements = await readAgreements(net, me, prefs.historyKeys)
-  for (const event of net.activeEvents())
+  // Index once per view, alongside profiles. Opening several direct
+  // connections should not require scanning the whole log per friend.
+  for (const event of net.activeEvents()) {
     if (event.body.type === 'profile') data.profiles.set(event.author, event.id)
+    if (
+      event.body.type === 'post' &&
+      event.body.image &&
+      !net.removed.has(event.id) &&
+      reference(net, event.id)
+    ) {
+      const list = data.photoPosts.get(event.author) ?? []
+      list.push(event.id)
+      data.photoPosts.set(event.author, list)
+    }
+  }
   const removed = new Set()
   for (const { author, id, value } of details.read(net, me.id)) {
     if (value.kind === 'remove') removed.add(author + '/' + value.target)
@@ -387,6 +402,16 @@ export function publishContent(s, value, audience, draft, validate) {
   const checked = structuredClone(value)
   return s.publishSeries(async () => {
     await validate?.()
+    if (
+      s.browser &&
+      !s.demo &&
+      audience === 'public' &&
+      checked.kind === 'post' &&
+      validContent(checked)
+    ) {
+      const split = await publicPhoto(checked.body)
+      if (split) return split
+    }
     return {
       series: await write(s, checked, audience),
       review: () => reviewAudience(s, audience),
@@ -503,10 +528,19 @@ export async function ownItems(s, book) {
       posts.push(event)
   posts.sort((a, b) => b.time - a.time || a.id.localeCompare(b.id))
   for (const e of posts)
-    add(e.id, e.access?.value ?? { kind: 'post', body: e.body }, e.access, e.body.text, {
-      time: e.time,
-      inAlbum: inAlbum.has(e.id),
-    })
+    add(
+      e.id,
+      e.access?.value ?? {
+        kind: 'post',
+        body: e.body.image ? { ...e.body, image: postPhoto(s, e) } : e.body,
+      },
+      e.access,
+      e.body.text,
+      {
+        time: e.time,
+        inAlbum: inAlbum.has(e.id),
+      },
+    )
   return entries
 }
 

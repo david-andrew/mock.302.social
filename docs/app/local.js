@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { checkPhoto } from './public-photos.js'
 import { decode, encode, utf } from '../protocol/events.js'
 import { parseJson, maxBundleBytes } from '../protocol/codec.js'
 import { Network, wireOf } from '../protocol/network.js'
@@ -76,6 +77,12 @@ export async function openSnapshot(me, file) {
 export async function checkedCopy(me, net, tip, state) {
   if (!ownsKeys(net, me) || net.tip !== tip)
     throw Error('This copy doesn’t match the signed history.')
+  if (state.photoFiles !== undefined) {
+    const rows = state.photoFiles
+    if (!Array.isArray(rows) || rows.length > 400 || new Map(rows).size !== rows.length)
+      throw Error('Check the photos in this copy.')
+    for (const [key, image] of rows) await checkPhoto(net, key, image)
+  }
   for (const row of state.cards ?? []) {
     if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' || row[0] === me.id)
       throw Error('This copy has an invalid writer page.')

@@ -13,6 +13,7 @@ import { hash, encode } from '../protocol/events.js'
 import { id, matches, isRecord } from '../protocol/fields.js'
 import { parseJson, maxBundleBytes, TransferLimit } from '../protocol/codec.js'
 import { SnapshotLimit } from './local.js'
+import { ownPhotos } from './public-photos.js'
 import { privateStamp } from './drafts.js'
 import { accessSummary } from './access-methods.js'
 import { automaticSync, inboxKey as key } from './device-sync.js'
@@ -22,7 +23,12 @@ import { exchange, tagFor, SyncIssue } from './inbox-transport.js'
 
 const progress = (s, slot) => s.prefs.transport.get(key(slot)) ?? {}
 const version = (s) =>
-  JSON.stringify([s.net.tip, s.vault.unlockRevision ?? 0, privateStamp(s.prefs)])
+  JSON.stringify([
+    s.net.tip,
+    s.vault.unlockRevision ?? 0,
+    privateStamp(s.prefs),
+    ownPhotos(s.net, s.prefs, s.user),
+  ])
 const stamp = async (s) => encode(await hash(version(s)))
 const current = (s) => automaticSync(s) && !s.offline && !s.locking
 const active = (s, slot) => slot !== s.slot && endpoint(s.net, slot)?.owner === s.user
@@ -83,6 +89,11 @@ async function accept(s, slot, data, signal) {
     const before = progress(s, slot)
     const welcome = content.welcome
     const after = { ...before, welcome, remote: historyTips(next, claimed) }
+    // A file received from this slot need not be sent straight back.
+    // Never infer that from preview records or from another device's state.
+    const supplied = new Set(before.welcome === welcome ? before.supplied : [])
+    for (const [key] of content.preferences.photos ?? []) supplied.add(key)
+    after.supplied = ownPhotos(next, prefs, s.user).filter((key) => supplied.has(key))
     // A re-enabled device or restored backup may be missing older updates
     // even if this browser hasn't changed. Send an answer once per welcome.
     if (before.welcome && welcome !== before.welcome) {
@@ -118,7 +129,7 @@ async function pull(s, slot, address, signal) {
 
 // Take an immutable view for compression and encryption. Never hold the
 // session write queue over a network request.
-async function prepare(s, slot, known, signal) {
+async function prepare(s, slot, known, signal, savedPhotos) {
   const { net, me, prefs, access, revision } = await s.serialize(async () => {
     await s.readDevice()
     check(s, slot, signal)
@@ -130,14 +141,19 @@ async function prepare(s, slot, known, signal) {
       revision: await stamp(s),
     }
   })
-  const raw = await exportPrivate(net, me, prefs, slot, false, null, access)
+  const raw = await exportPrivate(net, me, prefs, slot, false, null, access, new Set(savedPhotos))
   const app = JSON.stringify({
     welcome: prefs.transport.get('inbox:welcome'),
     preferences: JSON.parse(raw),
   })
   const update = await prepareInbox(net, me, slot, app, known)
   check(s, slot, signal)
-  return { ...update, revision, tag: await tagFor(update.data) }
+  return {
+    ...update,
+    photos: ownPhotos(net, prefs, me.id),
+    revision,
+    tag: await tagFor(update.data),
+  }
 }
 
 async function push(s, slot, address, signal) {
@@ -151,7 +167,7 @@ async function push(s, slot, address, signal) {
   const full = remote.receipt === 'full'
   if (pending && remote.tag === pending.tag) {
     if (remote.receipt === pending.receipt) {
-      saved = { revision: pending.revision, tips: pending.tips }
+      saved = { revision: pending.revision, tips: pending.tips, photos: pending.photos }
       if (pending.revision === revision) {
         const after = { ...before, saved }
         delete after.pending
@@ -168,8 +184,20 @@ async function push(s, slot, address, signal) {
     for (const id of ancestors(s.net, before.remote) ?? []) ids.add(id)
     if (ids.size) known = historyTips(s.net, ids)
   }
-  const copy = await prepare(s, slot, known, signal)
-  pending = { tag: copy.tag, receipt: copy.receipt, tips: copy.tips, revision: copy.revision }
+  const copy = await prepare(
+    s,
+    slot,
+    known,
+    signal,
+    full ? [] : [...(saved?.photos ?? []), ...(before.supplied ?? [])],
+  )
+  pending = {
+    photos: copy.photos,
+    tag: copy.tag,
+    receipt: copy.receipt,
+    tips: copy.tips,
+    revision: copy.revision,
+  }
   // Save the expected receipt first. An interrupted write is retried on
   // unlock, and a stale tab cannot overwrite a newer successful upload.
   await remember(s, slot, before, { ...before, saved, pending }, signal)

@@ -4,6 +4,7 @@ import { invitationText, readRelayInvitation, invitationPrefix } from '../protoc
 import { isMeetingCode, readInvitation } from '../protocol/encounter.js'
 import { qr } from './qr.js'
 import { pausedFiles } from './service-status.js'
+import { photoOffer, reference } from './public-photos.js'
 import { isPortraitPiece, isPortraitRecord, portraitImage } from './portraits.js'
 import {
   h,
@@ -346,6 +347,13 @@ function portraitEntry(net, event) {
 }
 function entry(net, event, index) {
   const { body, time } = event
+  if (photoOffer(event))
+    return h(
+      'li',
+      null,
+      fine('Public photo reference'),
+      p('The host gets the preview in the next post and a fingerprint of the larger photo.'),
+    )
   const profile = body.type === 'profile'
   const portrait = isPortraitRecord(event)
   const line = (text) => text && h('p', { dir: 'auto' }, text)
@@ -371,6 +379,10 @@ function entry(net, event, index) {
             line(body.text),
             body.image &&
               h('img', { src: body.image, alt: body.alt || 'Post photo', loading: 'lazy' }),
+            reference(net, event.id) &&
+              fine(
+                'The group gets this preview and a reference to the larger photo. The larger file stays on your devices.',
+              ),
             body.alt && line('Photo description · ' + body.alt),
             body.topic && line('Topic · ' + body.topic),
             body.place && line('Place · ' + body.place),
@@ -465,7 +477,12 @@ export function joinService(a, m, signal) {
     m.offset = 0
     m.tip = tip
   }
-  const records = [...s.net.events.values()]
+  // Review a valid photo offer with the exact post that signed it as
+  // its predecessor. Never omit an orphaned record from the review.
+  const records = [...s.net.events.values()].filter((event, i, events) => {
+    const next = events[i + 1]
+    return !(next?.prev === event.id && reference(s.net, next.id))
+  })
   const earlier = records.length > 1
   const last = m.offset + reviewSize >= records.length
   return stack(
