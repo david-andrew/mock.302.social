@@ -2,6 +2,7 @@
 import { savePortrait, removePortrait } from './visibility.js'
 import { audienceLabel, picker } from './privacy.js'
 import { portrait } from './capture.js'
+import { openCrop, cropEditor } from './portrait-crop.js'
 import { traced } from './diagnostics.js'
 import { h, stack, title, p, fine, btn, form, face, fileButton, submit, div, toast } from './dom.js'
 
@@ -17,58 +18,63 @@ export function profilePhoto(a, m, signal) {
   const { s } = a
   const current = s.shared.portraits.get(a.me)
   const status = h('small', { role: 'status', hidden: true }, 'Preparing photo…')
+  const load = async (file) => {
+    if (!status.hidden) return
+    status.hidden = false
+    try {
+      const crop = await traced('photo', () => openCrop(file))
+      if (signal.aborted) return crop.bitmap.close()
+      m.dispose?.()
+      m.crop = crop
+      m.dispose = () => crop.bitmap.close()
+      m.replaces = current?.id
+      a.renderModal()
+    } finally {
+      status.hidden = true
+    }
+  }
   const choose = fileButton(
-    current || m.image ? 'Choose another photo' : 'Choose a photo',
+    current || m.crop ? 'Choose another photo' : 'Choose a photo',
     'image/*',
-    async (file) => {
-      status.hidden = false
-      try {
-        const image = await traced('photo', () => portrait(file))
-        if (signal.aborted) return
-        m.image = image
-        m.replaces = current?.id
-        a.renderModal()
-      } finally {
-        status.hidden = true
-      }
-    },
+    load,
     'Image',
   )
-  const preview = div('portraitPreview', face(s, a.me, 144, undefined, m.image ?? current?.image))
-  if (m.image) {
+  if (m.crop) {
     const audience = picker(a, {
       caption: 'Who can see your photo?',
-      hint: 'Anyone who can see your profile can see this photo.',
+      hint: '',
       rule: m.rule ?? current?.access?.rule ?? (current ? 'public' : undefined),
       previousSlots: current?.access?.record.box.keys.map((k) => k.slot),
       changed: (rule) => (m.rule = rule),
     })
     return stack(
       title('Profile photo'),
-      preview,
       form(
         async () => {
-          await savePortrait(s, m.replaces, m.image, audience.get())
+          if (!status.hidden) throw Error('Wait for your photo to finish loading.')
+          await savePortrait(s, m.replaces, portrait(m.crop), audience.get())
           if (a.modal !== m) return
           a.back()
           toast('Photo saved.')
         },
+        cropEditor(m.crop),
         audience.field,
-        fine('People can keep a copy, even if you change or remove it later.'),
+        fine('Anyone who sees this photo can keep a copy.'),
         submit('Save photo', 'Check', 'primary', 'Saving…'),
+        choose,
+        status,
       ),
-      choose,
-      status,
     )
   }
   return stack(
     title('Profile photo'),
-    preview,
+    div('portraitPreview', face(s, a.me, 144, undefined, current?.image)),
     current
       ? audienceLabel(a, { ...current, author: a.me })
       : p(
           'It appears next to your name on posts and messages. Until then, people see your initial.',
         ),
+    current && btn('Adjust crop', () => load(current.image), 'secondary'),
     choose,
     status,
     current && [
@@ -95,15 +101,17 @@ export function profilePhoto(a, m, signal) {
 }
 
 // Keep the signup form (including a password-manager fill) intact while cropping.
-export function signupPhoto() {
-  const preview = div('portraitPreview')
+export function signupPhoto(signal) {
+  const preview = div('')
   const status = h('small', { role: 'status' })
-  let image,
+  let crop,
     preparing = false
+  signal.addEventListener('abort', () => crop?.bitmap.close(), { once: true })
   const remove = btn(
     'Remove photo',
     () => {
-      image = undefined
+      crop?.bitmap.close()
+      crop = undefined
       preview.replaceChildren()
       selected.hidden = true
       choose.hidden = false
@@ -126,13 +134,14 @@ export function signupPhoto() {
       preparing = true
       status.textContent = 'Preparing photo…'
       try {
-        image = await traced('photo', () => portrait(file))
-        preview.replaceChildren(
-          h('img', { src: image, width: 80, height: 80, alt: 'Profile photo preview' }),
-        )
+        const next = await traced('photo', () => openCrop(file))
+        if (signal.aborted) return next.bitmap.close()
+        crop = next
+        preview.replaceChildren(cropEditor(crop))
         choose.hidden = true
         selected.hidden = false
-        remove.focus()
+        preview.querySelector('canvas').focus({ preventScroll: true })
+        preview.scrollIntoView({ block: 'nearest' })
       } finally {
         preparing = false
         status.textContent = ''
@@ -144,7 +153,7 @@ export function signupPhoto() {
     field: h('details', {}, h('summary', {}, 'Add a photo (optional)'), choose, status, selected),
     get() {
       if (preparing) throw Error('Wait for your photo to finish loading.')
-      return image
+      return crop && portrait(crop)
     },
   }
 }

@@ -287,7 +287,7 @@ export function gate(v, open, restore = false, notice) {
     )
   return content
 }
-export function start(a, m) {
+export function start(a, m, signal = a.signal) {
   if (m.pending) return enrollment(a, m, newPassphrase)
   if (m.restore)
     return stack(
@@ -315,7 +315,7 @@ export function start(a, m) {
         problem.hidden = true
       },
     })
-  const photo = signupPhoto()
+  const photo = signupPhoto(signal)
   const signup = form(
     async (d) => {
       problem.hidden = true
