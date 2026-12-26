@@ -275,6 +275,7 @@ class Meeting {
     this.s = a.s
     this.options = {
       url: service,
+      reuseHistory: true,
       iceServers: [],
       signal: this.sockets.signal,
     }
@@ -587,9 +588,16 @@ class Meeting {
       this.draw(true)
       return
     }
+    if (this.gate.reuse) {
+      this.state = 'inventory'
+      this.draw()
+      await this.stream.send('have', await this.checked(() => this.gate.inventory()), true)
+    } else await this.sendHistory()
+  }
+  async sendHistory(have) {
     this.state = 'exchanging'
     this.draw()
-    await this.stream.send('history', await this.checked(() => this.gate.share()), true)
+    await this.stream.send('history', await this.checked(() => this.gate.share(have)), true)
   }
   async receive(type, text) {
     const { s, gate } = this
@@ -597,6 +605,7 @@ class Meeting {
       await gate.accept(text)
       return this.share()
     }
+    if (type === 'have' && this.state === 'inventory') return this.sendHistory(text)
     if (type === 'history' && this.state === 'exchanging') {
       const wire = await this.checked(async () => {
         const { next, wire, receipt } = await gate.prepare(text)
@@ -864,7 +873,7 @@ class Meeting {
       step(mine, mine ? 'You confirmed' : 'Your turn'),
       step(theirs, theirs ? name + ' confirmed' : 'Waiting for ' + name),
     )
-    if (this.state === 'exchanging')
+    if (this.state === 'exchanging' || this.state === 'inventory')
       return stack(title('Saving the link…'), steps, p('Keep both screens open.'), cancel)
     const button = btn(
       'Words match · Link and share',

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { nearbyCode } from '../protocol/nearby.js'
-import { encounterHandshake, invitationText } from '../protocol/encounter.js'
+import { encounterHandshake, invitationText, offerHistoryReuse } from '../protocol/encounter.js'
 
 // Gather once. No server or trickle messages are needed. Browsers may hide
 // every usable interface or the access point may isolate its clients.
@@ -62,7 +62,8 @@ export function nearby(me, context, signal, opened, failed) {
       link.remote = remote.sdp
       await pc.setRemoteDescription({ type: 'offer', sdp: remote.sdp })
     }
-    link.sdp = await description(pc)
+    const sdp = await description(pc)
+    link.sdp = context.ticket ? offerHistoryReuse(sdp) : sdp
     link.code = await nearbyCode(me, context, link.sdp, offer)
     return link.code
   }
