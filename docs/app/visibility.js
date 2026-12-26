@@ -11,12 +11,22 @@ import {
   canReadShare,
   retireShare,
 } from '../protocol/sharing.js'
-import { id, instant, literal, matches, postBody, string, sortedKeys } from '../protocol/fields.js'
+import {
+  encode,
+  id,
+  instant,
+  literal,
+  matches,
+  postBody,
+  string,
+  sortedKeys,
+} from '../protocol/fields.js'
 import { extension } from '../protocol/extensions.js'
 import { parseJson } from '../protocol/codec.js'
 import { archiveCard, bonds } from '../protocol/bonds.js'
 import { agreementApp, readAgreements, includeAgreements } from '../protocol/agreements.js'
 import { profileBook } from './pet-photos.js'
+import { currentPortraits, photoUrl, portraitImage, portraitRecords } from './portraits.js'
 
 export const publication = 'social.302.content.v1'
 export const audienceRule = (v) => v === 'public' || shareRule(v)
@@ -125,6 +135,7 @@ function validContent(value) {
   if (matches(value, { kind: literal('photo'), pet: id, post: id, member: id })) return true
   if (matches(value, { kind: literal('bio'), text: string(240, true) })) return true
   if (matches(value, detailShape)) return true
+  if (matches(value, { kind: literal('portrait'), key: id, image: photoUrl })) return true
   if (matches(value, { kind: literal('reply'), root: id, parent: id, text: string(2000, true) }))
     return true
   if (matches(value, { kind: literal('card'), card: (v) => v?.type === 'card' })) {
@@ -141,6 +152,7 @@ export function emptyVisibility() {
     profiles: new Map(),
     bios: new Map(),
     details: new Map(),
+    portraits: new Map(),
     cards: new Map(),
     posts: new Map(),
     replies: new Map(),
@@ -161,6 +173,12 @@ export async function readVisibility(net, me, prefs, before) {
   }
   for (const [id, e] of data.details) if (removed.has(e.author + '/' + id)) data.details.delete(id)
   displayRequests(net, data)
+  const portraits = currentPortraits(net)
+  for (const [author, { id, event }] of portraits) {
+    const old = before?.portraits.get(author)
+    const image = old?.id === id ? old.image : portraitImage(net, event)
+    if (image) data.portraits.set(author, { id, author, image })
+  }
   for (const record of shares(net, publication)) {
     if (!canReadShare(net, me, record)) continue
     const { id, author, time } = record
@@ -198,6 +216,12 @@ export async function readVisibility(net, me, prefs, before) {
         break
       case 'detail':
         data.details.set(id, { ...projected, value })
+        break
+      case 'portrait':
+        // Every reader follows the same public record, so a copy that lost to
+        // a change on another device stays out of sight for all of them.
+        if (portraits.get(author)?.value.key === value.key)
+          data.portraits.set(author, { ...projected, image: value.image })
         break
       case 'card':
         data.cards.set(id, { ...projected, owner: author, ...value.card })
@@ -401,6 +425,35 @@ export function saveProfile(s, expected, name, bio, audience) {
   }))
 }
 
+// Any device can set the photo. Name and bio changes need the original one.
+async function portraitChanges(s, expected, image, audience) {
+  const current = s.shared.portraits.get(s.user)
+  if (current?.id !== expected)
+    throw Error('Your photo changed. Check the latest one before saving.')
+  const series = []
+  const key = encode(crypto.getRandomValues(new Uint8Array(32)))
+  const limited = image && audience !== 'public'
+  if (limited)
+    series.push(...(await write(s, { kind: 'portrait', key, image }, audience, current?.access)))
+  series.push(...portraitRecords(s.net, s.user, image && !limited ? { image } : { key }))
+  // Also close any restricted copy another device added at the same time.
+  for (const entry of s.shared.records.values())
+    if (
+      entry.author === s.user &&
+      entry.value.kind === 'portrait' &&
+      !(limited && entry.id === current?.id)
+    )
+      series.push(retireShare(s.net, s.me, entry.record))
+  return series
+}
+export function savePortrait(s, expected, image, audience) {
+  return s.publishSeries(async () => ({
+    series: await portraitChanges(s, expected, image, audience),
+    review: () => reviewAudience(s, audience),
+  }))
+}
+export const removePortrait = (s, expected) => savePortrait(s, expected, null, 'public')
+
 export async function ownItems(s, book) {
   const entries = []
   function add(id, value, access, title, extra) {
@@ -412,6 +465,9 @@ export async function ownItems(s, book) {
       current,
       original: !s.primary,
     })
+  const portrait = s.shared.portraits.get(s.user)
+  if (portrait)
+    add(portrait.id, { kind: 'portrait', image: portrait.image }, portrait.access, 'Profile photo')
   for (const item of s.shared.details.values())
     if (item.author === s.user) add(item.id, item.value, item.access, item.value.label)
   book ??= includeRestricted(s, await profileBook(s.net, s.user))
@@ -566,6 +622,10 @@ export function changeItems(s, selected, audience, duration) {
         series.push(
           ...(await profileChanges(s, item.current, s.person(s.user).name, value.text, audience)),
         )
+        continue
+      }
+      if (value.kind === 'portrait') {
+        series.push(...(await portraitChanges(s, item.id, value.image, audience)))
         continue
       }
       const update = await write(s, value, audience, access)

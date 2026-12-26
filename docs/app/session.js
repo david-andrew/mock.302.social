@@ -20,7 +20,8 @@ import {
 } from './drafts.js'
 import { audienceSlots, checkAudience } from '../protocol/audience.js'
 import { shareNamespace } from '../protocol/sharing.js'
-import { emptyVisibility, readVisibility } from './visibility.js'
+import { emptyVisibility, readVisibility, shown } from './visibility.js'
+import { isPortraitRecord } from './portraits.js'
 import {
   prepareDelivery,
   openDelivery,
@@ -149,7 +150,7 @@ export class Session {
   get restricted() {
     return !this.browser && this.prefs.transport.has('authorizedOrigin')
   }
-  // Invitations can take a person's own first posts, never import a network.
+  // Invitations can take a person's own first posts and photo, never import a network.
   // Use an allowlist so a new record type cannot become shareable by accident.
   get canJoinInvitation() {
     if (
@@ -166,7 +167,7 @@ export class Session {
       if (
         event.v !== 1 ||
         event.author !== this.user ||
-        (event.body.type !== 'profile' && event.body.type !== 'post')
+        (!['profile', 'post'].includes(event.body.type) && !isPortraitRecord(event))
       )
         return false
     }
@@ -240,6 +241,12 @@ export class Session {
   }
   person(id) {
     return this.net.people.get(id) ?? this.prefs.cards.get(id)?.profile
+  }
+  // The profile photo this person may see now, if there is one.
+  picture(id) {
+    const entry = this.shared.portraits.get(id)
+    if (!entry || this.net.blocked(this.user, id) || !shown(this, id, entry.id)) return
+    return entry.image
   }
   async refreshContent() {
     if (

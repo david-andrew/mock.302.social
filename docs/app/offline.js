@@ -110,6 +110,7 @@ export function prepareOffline() {
   })
   watchRelease()
   void register().then(() => readRelease())
+  watchCopy()
 }
 function ask(worker, message, signal) {
   return new Promise((resolve) => {
@@ -136,17 +137,17 @@ function waitForInstall(worker, signal) {
   return new Promise((resolve, reject) => {
     const finish = () => {
       clearTimeout(timer)
-      signal.removeEventListener('abort', finish)
+      signal?.removeEventListener('abort', finish)
       worker.removeEventListener('statechange', check)
       if (worker.state === 'activated') resolve()
       else reject(Error('The update didn’t finish.'))
     }
     const check = () => {
-      if (signal.aborted || ['activated', 'redundant'].includes(worker.state)) finish()
+      if (signal?.aborted || ['activated', 'redundant'].includes(worker.state)) finish()
     }
     const timer = setTimeout(finish, 60000)
     worker.addEventListener('statechange', check)
-    signal.addEventListener('abort', finish, { once: true })
+    signal?.addEventListener('abort', finish, { once: true })
     check()
   })
 }
@@ -230,7 +231,9 @@ export async function alertRegistration(signal) {
   if (!reg?.pushManager || !reg.active || signal.aborted) return
   const status = await ask(reg.active, '302.check', signal)
   if (!status?.alerts || !status.complete)
-    throw Error('Reload this tab to finish updating. Check Use offline if this continues.')
+    throw Error(
+      'Reload this tab to finish updating. Check Settings → Offline copy if this continues.',
+    )
   return reg
 }
 function appInstall() {
@@ -255,63 +258,138 @@ function appInstall() {
     'Download',
   )
 }
+
+// Ask the active worker, not the one controlling this tab. A forced reload
+// leaves a tab without a controller although the saved copy is complete.
+async function askWorker(worker, message, signal) {
+  const reply = await ask(worker, message, signal)
+  return reply === null ? 'unknown' : reply?.complete === true ? 'ready' : 'missing'
+}
+async function inspect(signal) {
+  const reg = await register()
+  if (!reg) return 'unavailable'
+  // A question to the active worker can hold back the release replacing it.
+  if (saving(reg)) return 'saving'
+  return reg.active ? askWorker(reg.active, '302.check', signal) : 'missing'
+}
+const saving = (reg) =>
+  [reg.installing, reg.waiting].some((worker) => worker && worker.state !== 'redundant')
+async function repair(signal) {
+  let reg = await register()
+  // When a first download fails, the browser discards its registration. The
+  // object left in this tab can't update, so register again.
+  if (reg && !reg.active && !saving(reg)) {
+    setup = null
+    reg = await register()
+  } else if (reg) await reg.update()
+  if (!reg) return 'unavailable'
+  const next = reg.installing || reg.waiting
+  if (next) await waitForInstall(next, signal)
+  return reg.active ? askWorker(reg.active, '302.repair', signal) : 'missing'
+}
+
+// The app saves itself without being asked. Only mention it when that
+// didn't work and this device has a connection to try again with.
+let copy = 'unknown'
+let checks = 0
+function setCopy(state) {
+  if (state === copy) return
+  copy = state
+  events.dispatchEvent(new Event('copy'))
+}
+async function checkCopy() {
+  const n = ++checks
+  const state = await inspect()
+  if (n === checks) setCopy(state)
+}
+function watchCopy() {
+  events.addEventListener('change', () => void checkCopy())
+  // A connection that dropped during the download is the usual cause.
+  window.addEventListener('online', async () => {
+    if (copy !== 'missing') return
+    setCopy(await repair().catch(() => 'missing'))
+  })
+  void checkCopy()
+}
+export function offlineNotice(signal, open) {
+  const text = h('span', { role: 'status' })
+  const retry = btn(
+    'Save it now',
+    async () => {
+      setCopy(await repair(signal).catch(() => 'missing'))
+      if (copy !== 'ready' && !signal.aborted)
+        throw Error('Couldn’t save the app. Check your connection and free some space, then retry.')
+    },
+    'text',
+    'Download',
+    { 'data-progress': 'Saving…' },
+  )
+  const details = btn('Details', open, 'text')
+  const line = h('div', { class: 'offlineNotice' }, text, retry, details)
+  const draw = () => {
+    const blocked = copy === 'unavailable'
+    line.hidden = navigator.onLine === false || (copy !== 'missing' && !blocked)
+    retry.hidden = blocked
+    details.hidden = !blocked
+    text.textContent = blocked
+      ? 'This browser won’t save the app, so it needs a connection to open.'
+      : 'The app isn’t fully saved for offline use.'
+  }
+  events.addEventListener('copy', draw, { signal })
+  window.addEventListener('online', draw, { signal })
+  window.addEventListener('offline', draw, { signal })
+  draw()
+  return line
+}
+
 function status(signal) {
-  const box = h('div', { class: 'stack', 'aria-live': 'polite' })
+  const box = h('div', { class: 'stack offlineState', 'aria-live': 'polite' })
   let generation = 0
-  async function draw(repair = false) {
+  async function draw(again = false) {
     const n = ++generation
     const stale = () => signal.aborted || generation !== n
-    const refresh = btn('Check again', () => draw(), 'text', 'RefreshCw')
-    if (repair || !box.childNodes.length)
-      box.replaceChildren(fine(repair ? 'Saving the app again…' : 'Checking saved files…'))
-    const reg = await register()
-    if (stale()) return
-    if (!reg) {
-      box.replaceChildren(
-        warn(
-          'Offline access is unavailable here. Open the site online in a browser that allows site storage.',
-        ),
-        refresh,
-      )
-      return
+    if (again || !box.childNodes.length)
+      box.replaceChildren(fine(again ? 'Saving the app again…' : 'Checking saved files…'))
+    let state,
+      failed = false
+    try {
+      state = again ? await repair(signal) : await inspect(signal)
+    } catch {
+      failed = true
+      state = 'missing'
     }
-    if (repair) {
-      try {
-        await reg.update()
-      } catch {
-        if (!stale())
-          box.replaceChildren(warn('Couldn’t check for updates. Reconnect and try again.'), refresh)
-        return
-      }
-      if (stale()) return
-    }
-    const worker = navigator.serviceWorker.controller
-    const saved =
-      worker?.scriptURL === script &&
-      (await ask(worker, repair ? '302.repair' : '302.check', signal))
     if (stale()) return
-    const ready = saved?.complete === true
-    const newCopy = reg.waiting || reg.installing
+    if (state !== 'unknown') setCopy(state)
+    box.dataset.state = state
     box.replaceChildren(
-      ready
-        ? note(
+      ...{
+        ready: [
+          note(
             icon('CircleCheck'),
-            strong(' Ready offline. '),
-            'The app, guide and comparison words are saved in this browser.',
-          )
-        : reg.installing
-          ? note('Saving offline files. Keep this page open.')
-          : warn(
-              'Offline files are missing or couldn’t be checked. Keep this tab open until you can connect again.',
-            ),
-      outdated
-        ? fine(reloadHint)
-        : newCopy
-          ? fine('The status will update here.')
-          : !ready
-            ? btn('Save offline files again', () => draw(true), 'secondary', 'Download')
-            : refresh,
-      ...(!ready || newCopy || outdated ? [refresh] : []),
+            strong(' Saved in this browser. '),
+            'The app, guide and comparison words open without a connection.',
+          ),
+        ],
+        saving: [note('Saving the app in this browser. This updates when it’s done.')],
+        unavailable: [
+          warn(
+            'This browser won’t save the app, so it needs a connection to open. Private windows and blocked site storage can cause this.',
+          ),
+        ],
+        missing: [
+          warn(
+            failed
+              ? 'Couldn’t save the app. Check your connection and free some space, then try again.'
+              : 'Some of the app isn’t saved in this browser. It may not open without a connection.',
+          ),
+        ],
+        unknown: [warn('Couldn’t check the saved copy.')],
+      }[state],
+      ...(outdated ? [fine(reloadHint)] : []),
+      ...(state === 'missing' || state === 'unavailable'
+        ? [btn('Save it again', () => draw(true), 'secondary', 'Download')]
+        : []),
+      ...(state === 'saving' ? [] : [btn('Check again', () => draw(), 'text', 'RefreshCw')]),
       appInstall(),
     )
   }
@@ -324,55 +402,22 @@ function status(signal) {
 }
 
 export function offline(a, m, signal) {
-  const s = a.s
   return stack(
-    title('Use offline'),
+    title('Offline copy'),
+    p(
+      '302.social saves itself in your browser the first time you open it, then opens with or without a connection. There’s nothing to turn on.',
+    ),
     status(signal),
-    s.browser
-      ? [
-          sub('Meet without internet'),
-          h(
-            'ol',
-            { class: 'offlineSteps' },
-            h(
-              'li',
-              null,
-              'Before leaving, open the app on both devices and check for Ready offline.',
-            ),
-            h(
-              'li',
-              null,
-              'In person, both choose Link up and scan each other’s codes. The app notices there’s no connection and shows you each step.',
-            ),
-            h(
-              'li',
-              null,
-              'Compare the eight words. You each have to confirm. Then take turns scanning until both screens say you’re linked.',
-            ),
-          ),
-          fine(
-            'After you confirm, your code shows profiles, public posts, links, reports, blocks and who messaged whom. Keep your backup private.',
-          ),
-          !s.frozen &&
-            btn(
-              'Link up',
-              () => {
-                a.dismiss()
-                a.show('link')
-              },
-              'secondary',
-              'QrCode',
-            ),
-          sub('When you’re apart'),
-          p(
-            'Read what’s already here, write a post or send a message. Others see it after you share an update. Calls and direct connections need a connection.',
-          ),
-        ]
-      : warn(
-          'This profile uses a shared relay. You need a connection to that relay to publish changes and use messages.',
+    sub('Without a connection'),
+    a.s.browser
+      ? p(
+          'You can link up in person, read what’s already here, write posts and save messages. Other people get them after you share an update. Calls and direct connections need a connection.',
+        )
+      : p(
+          'You can read what’s already here. This profile uses a shared relay, so posting and messages need a connection to it.',
         ),
     fine(
-      'Your browser can clear site data. A saved app is separate from a backup of your profile.',
+      'Your browser can clear site data. The saved app is separate from a backup of your profile.',
     ),
     btn('Storage and backups', () => a.show('storage'), 'text', 'HardDrive'),
     h(

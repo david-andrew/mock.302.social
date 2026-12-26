@@ -36,6 +36,7 @@ import { post } from './feed.js'
 import { writerControls } from './authors.js'
 import { due, pathLabels, reportReview, reviewLink } from './reviews.js'
 import { impact, knownGroups, pathButton } from './reach.js'
+import { photoButton } from './profile-photo.js'
 import { pendingButton } from './pending.js'
 import { inviteButton } from './service-invite.js'
 
@@ -490,7 +491,8 @@ export function profile(a, m, signal) {
     summary.append(
       s.primary
         ? btn('Edit profile', () => a.show('edit'), 'secondary', 'Pencil')
-        : fine('You can edit this profile on your original device.'),
+        : fine('You can edit your name and bio on your original device.'),
+      ...(s.primary || s.frozen ? [] : [photoButton(a)]),
       btn('Add a detail', () => a.show('addDetail'), 'text', 'Plus'),
       btn('Privacy', () => a.show('privacy'), 'text', 'Lock'),
       ...(s.primary && !s.demo

@@ -507,6 +507,8 @@ main {
   font-weight: 750;
   color: #203a39;
 }
+.face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.portraitPreview { display: grid; justify-items: center; }
 .composer {
   gap: 5px;
   padding: 10px 12px 10px 14px;
@@ -834,6 +836,7 @@ main {
 .signupList small { display: block; margin-bottom: .35em; }
 .signupList p { white-space: pre-wrap; color: var(--ink); }
 .signupList img { display: block; max-height: 14rem; max-width: 100%; height: auto; margin: 8px 0; }
+.signupList .signupPortrait { width: 96px; border-radius: 50%; }
 .empty {
   display: grid;
   justify-items: center;
@@ -1380,6 +1383,21 @@ dialog .toast {
 }
 .syncLink.ownSync { flex-wrap: wrap; gap: 3px 10px; padding-block: 5px; }
 .ownSync button.text { font-size: inherit; min-height: 32px; }
+.offlineNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 10px;
+  background: var(--pale);
+  border-radius: 5px;
+  padding: 5px 13px;
+  margin-bottom: 16px;
+  color: #486665;
+  font-size: 14px;
+  font-weight: 500;
+}
+.offlineNotice button { font-size: inherit; min-height: 32px; }
 .syncLink.syncOffer {
   display: grid;
   gap: 6px;
@@ -2589,14 +2607,6 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
 .incomingMeeting .text {
   justify-self: start;
 }
-.offlineSteps {
-  margin: 0;
-  padding-inline-start: 1.4em;
-  display: grid;
-  gap: 10px;
-}
-.offlineSteps li::marker { color: var(--teal); font-weight: 700; }
-.offlineSteps li { padding-inline-start: 5px; color: #505e57; }
 
 /* The order on screen matches the order read by assistive technology. */
 .comparison {

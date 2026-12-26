@@ -13,6 +13,7 @@ import { Session } from './session.js'
 import { enrollment, newDevice } from './devices.js'
 import { generatePhrase } from './passphrase.js'
 import { appUpdates } from './offline.js'
+import { photoButton } from './profile-photo.js'
 import { forget, lockAll, stored } from './store.js'
 import { leaveAlerts } from './alerts.js'
 import { backupNote } from './storage.js'
@@ -26,6 +27,8 @@ import {
   div,
   stack,
   p,
+  row,
+  face,
   fine,
   strong,
   btn,
@@ -460,7 +463,12 @@ export function settings(a, m, signal) {
     settingsMenu(
       m,
       [
-        ['name bio about', s.primary && btn('Edit profile', () => a.show('edit'), '', 'Pencil')],
+        [
+          'name bio about photo picture avatar image',
+          s.primary
+            ? btn('Edit profile', () => a.show('edit'), '', 'Pencil')
+            : !s.frozen && btn('Profile photo', () => a.show('profilePhoto'), '', 'Image'),
+        ],
         [
           'audience public private posts pets who can see sharing visibility hide',
           btn('Privacy', () => a.show('privacy'), '', 'Lock'),
@@ -549,8 +557,8 @@ export function settings(a, m, signal) {
           real && btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
         ],
         [
-          'install download cache app',
-          real && btn('Use offline', () => a.show('offline'), '', 'WifiOff'),
+          'install download cache app use without internet connection saved',
+          real && btn('Offline copy', () => a.show('offline'), '', 'WifiOff'),
         ],
         [
           'review safety bots',
@@ -662,31 +670,45 @@ export function changePassphrase(a, m) {
     ),
   )
 }
-export function edit(a) {
+export function edit(a, m) {
   const me = a.s.person(a.me)
   const current = about(a.s, a.me)
   const audience = picker(a, {
     caption: 'Who can see your bio?',
-    rule: current.access?.rule ?? (current.text ? 'public' : defaults(a.s).rule),
+    rule: m.rule ?? current.access?.rule ?? (current.text ? 'public' : defaults(a.s).rule),
     previousSlots: current.access?.record.box.keys.map((k) => k.slot),
+    changed: (rule) => (m.rule = rule),
   })
+  // Keep unsaved words while the photo is open on top of this.
+  const keep = (e) => (m[e.target.name] = e.target.value)
   return stack(
     title('Edit profile'),
+    row(face(a.s, a.me, 64), photoButton(a)),
     form(
       async (d) => {
         const bio = d.get('bio').trim()
         await saveProfile(a.s, current, d.get('name').trim(), bio, bio ? audience.get() : 'public')
+        if (a.modal !== m) return
         a.back()
         toast('Profile updated.')
       },
       label(
         'Your name',
-        input('name', 'Your name', { value: me.name, required: true, maxlength: 48 }),
+        input('name', 'Your name', {
+          value: m.name ?? me.name,
+          required: true,
+          maxlength: 48,
+          oninput: keep,
+        }),
       ),
       fine('Your display name is public.'),
       label(
         'About you',
-        area('bio', 'What brings you here?', { value: current.text, maxlength: 240 }),
+        area('bio', 'What brings you here?', {
+          value: m.bio ?? current.text,
+          maxlength: 240,
+          oninput: keep,
+        }),
       ),
       audience.field,
       current.text && fine('People can keep earlier copies of your bio.'),

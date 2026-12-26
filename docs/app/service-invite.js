@@ -4,6 +4,7 @@ import { invitationText, readRelayInvitation, invitationPrefix } from '../protoc
 import { isMeetingCode, readInvitation } from '../protocol/encounter.js'
 import { qr } from './qr.js'
 import { pausedFiles } from './service-status.js'
+import { isPortraitPiece, isPortraitRecord, portraitImage } from './portraits.js'
 import {
   h,
   btn,
@@ -335,27 +336,45 @@ export function invitationButton(root, review) {
 }
 
 const reviewSize = 4
-function entry({ body, time }, index) {
+function portraitEntry(net, event) {
+  const image = portraitImage(net, event)
+  return image
+    ? h('img', { class: 'signupPortrait', src: image, alt: 'Profile photo' })
+    : isPortraitPiece(event)
+      ? p('Part of the photo in a later entry.')
+      : p('Photo removed.')
+}
+function entry(net, event, index) {
+  const { body, time } = event
   const profile = body.type === 'profile'
+  const portrait = isPortraitRecord(event)
   const line = (text) => text && h('p', { dir: 'auto' }, text)
   return h(
     'li',
     null,
     fine(
-      (profile ? (index ? 'Profile change' : 'First profile') : 'Post') +
+      (portrait
+        ? 'Profile photo'
+        : profile
+          ? index
+            ? 'Profile change'
+            : 'First profile'
+          : 'Post') +
         ' · ' +
         new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
     ),
-    profile
-      ? [strong(h('bdi', null, body.name)), line(body.bio)]
-      : [
-          line(body.text),
-          body.image &&
-            h('img', { src: body.image, alt: body.alt || 'Post photo', loading: 'lazy' }),
-          body.alt && line('Photo description · ' + body.alt),
-          body.topic && line('Topic · ' + body.topic),
-          body.place && line('Place · ' + body.place),
-        ],
+    portrait
+      ? portraitEntry(net, event)
+      : profile
+        ? [strong(h('bdi', null, body.name)), line(body.bio)]
+        : [
+            line(body.text),
+            body.image &&
+              h('img', { src: body.image, alt: body.alt || 'Post photo', loading: 'lazy' }),
+            body.alt && line('Photo description · ' + body.alt),
+            body.topic && line('Topic · ' + body.topic),
+            body.place && line('Place · ' + body.place),
+          ],
   )
 }
 function earlierEntries(a, m, records) {
@@ -372,14 +391,14 @@ function earlierEntries(a, m, records) {
     p(
       'Joining shares all ' +
         records.length +
-        ' public entries, including any old names or bios. Drafts stay private.',
+        ' public entries, including any old names, bios or photos. Drafts stay private.',
     ),
     records.length > reviewSize &&
       fine('Showing ' + (start + 1) + '–' + end + ' of ' + records.length),
     h(
       'ol',
       { class: 'signupList', start: start + 1 },
-      records.slice(start, end).map((e, i) => entry(e, start + i)),
+      records.slice(start, end).map((e, i) => entry(a.s.net, e, start + i)),
     ),
     start > 0 && btn('Previous entries', () => page(start - reviewSize), 'text', 'ArrowLeft'),
     end < records.length && btn('Review next entries', () => page(end), 'primary', 'ArrowRight'),

@@ -166,9 +166,11 @@ export function age(t) {
           ? Math.floor(m / 1440) + 'd'
           : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
-export function face(s, id, size = 40, name = s.person(id)?.name) {
+// Every screen shows the name beside this, so neither form needs a description.
+export function face(s, id, size = 40, name = s.person(id)?.name, image = s.picture?.(id)) {
   const color = ['#fce3d3', '#c6e8e5', '#d9e4fb', '#f9e9b6'][id.charCodeAt(0) % 4]
-  return h(
+  const letter = [...(name || '?')][0].toUpperCase()
+  const box = h(
     'span',
     {
       class: 'face',
@@ -184,8 +186,9 @@ export function face(s, id, size = 40, name = s.person(id)?.name) {
         'px',
       'aria-hidden': 'true',
     },
-    [...(name || '?')][0].toUpperCase(),
+    image ? h('img', { src: image, alt: '', onerror: () => box.replaceChildren(letter) }) : letter,
   )
+  return box
 }
 export function person(a, id, action, detail) {
   return div(

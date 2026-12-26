@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { maxVoiceMs, maxAttachmentBytes } from '../protocol/mail.js'
 import { encode } from '../protocol/fields.js'
+import { usualPhotoLength } from './portraits.js'
 
 // Only send a fresh JPEG made from the pixels. This also omits the source
 // file name, camera information and GPS metadata.
@@ -22,6 +23,44 @@ export async function photo(file, limit = 420000) {
       if (jpeg.length <= limit) return jpeg
     }
     throw Error('Choose a smaller photo.')
+  } finally {
+    bitmap.close()
+  }
+}
+
+// A centered square for a small circle beside a name. Drawing the pixels again
+// drops the file name, camera details and location, as it does for a post.
+export async function portrait(file) {
+  if (file.size > 25000000) throw Error('Choose a photo under 25 MB.')
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw Error('This browser can’t open that file as a photo. Try a JPEG, PNG or WebP.')
+  })
+  try {
+    const side = Math.min(bitmap.width, bitmap.height)
+    const canvas = document.createElement('canvas')
+    for (const size of [256, 224, 192, 160, 128]) {
+      canvas.width = canvas.height = Math.min(size, side)
+      const ctx = canvas.getContext('2d')
+      ctx.imageSmoothingQuality = 'high'
+      ctx.fillStyle = 'white'
+      ctx.fillRect(0, 0, size, size)
+      ctx.drawImage(
+        bitmap,
+        (bitmap.width - side) / 2,
+        (bitmap.height - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      )
+      for (const quality of [0.8, 0.7, 0.6, 0.5]) {
+        const jpeg = canvas.toDataURL('image/jpeg', quality)
+        if (jpeg.length <= usualPhotoLength) return jpeg
+      }
+    }
+    throw Error('Choose a different photo.')
   } finally {
     bitmap.close()
   }
