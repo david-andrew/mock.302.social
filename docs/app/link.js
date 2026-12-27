@@ -298,7 +298,9 @@ export function transfer(a, m, signal) {
         'secondary',
         'MessageCircle',
       ),
-    p('Show your code or send a file, then open theirs. Both people need the new information.'),
+    p(
+      'To send updates, show your code or send a file. To receive updates, scan a code or open a file.',
+    ),
     !a.s.demo && btn('Direct connections', () => a.show('live'), 'text', 'Radio'),
     warn(
       'Anyone who opens your update can see profiles, links, posts, reports, blocks and who messaged whom. Message contents stay encrypted. Never share your backup.',

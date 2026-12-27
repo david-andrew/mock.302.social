@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { archiveCard, endBond, openBond } from '../protocol/bonds.js'
 import { endAgreement } from '../protocol/agreements.js'
-import { automaticSync } from './device-sync.js'
 import { profileBook } from './pet-photos.js'
 import { includeRestricted, removeRestricted } from './visibility.js'
 import { agreementReaders, audienceLabel } from './privacy.js'
@@ -67,11 +66,9 @@ export function withProfiles(a, signal, render, quiet = false) {
   return section
 }
 export function savedHere(a) {
-  if (!a.s.demo && a.s.browser)
+  if (!a.s.demo && a.s.browser && !a.s.prefs.live && a.s.net.edges.get(a.me)?.size)
     return note(
-      automaticSync(a.s)
-        ? 'Your devices sync automatically. Exchange updates to share with other people.'
-        : 'Saved here. Share an update to get it to other people.',
+      'Saved here. Share an update to send this along with your network history.',
       btn('Exchange updates', () => a.show('transfer'), 'text', 'RefreshCw'),
     )
 }
@@ -420,7 +417,7 @@ export function bondCard(a, m, signal) {
         fine((pet ? 'Pet' : 'Community') + ' · Added by ' + display(a, c.owner)),
         audienceLabel(a, { id: c.id, author: c.owner, access: c.access }),
         pet && album(a, m, c),
-        m.created && savedHere(a),
+        m.created && (!c.access || c.access.members.length > 1) && savedHere(a),
         owner &&
           !a.s.frozen &&
           btn('Change audience', () => a.show('changeAudience', { id: c.id }), 'text', 'Users'),

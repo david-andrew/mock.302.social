@@ -677,8 +677,8 @@ function review(a, m, items) {
         if (a.modal === m) {
           a.dismiss()
           toast(
-            s.browser && !s.demo && !s.prefs.live
-              ? 'Saved here. Exchange updates to share the change.'
+            s.browser && !s.demo && !s.prefs.live && s.net.edges.get(s.user)?.size
+              ? 'Saved. To share changes, open Settings → Sync and servers → Exchange updates.'
               : 'Changes saved.',
           )
         }

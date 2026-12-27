@@ -2,7 +2,7 @@
 import { automaticSync, chooseAutomatic, hasOtherDevice, syncEnabled } from './device-sync.js'
 import { deviceName } from './device-names.js'
 import { endpoints } from './live.js'
-import { h, p, title, strong, fine, stack, row, div, btn, link } from './dom.js'
+import { h, p, title, strong, fine, stack, div, btn, link, toast } from './dom.js'
 
 const labels = {
   off: 'Sync is paused',
@@ -10,7 +10,7 @@ const labels = {
   changed: 'Checking for changes…',
   offline: 'Offline · Saved here',
   tab: 'Syncing in another tab',
-  waiting: 'Ready for pickup',
+  waiting: 'Update ready',
   saved: 'Changes saved',
   busy: 'Sync service busy · Will retry',
   unavailable: 'Can’t sync yet · Will retry',
@@ -23,24 +23,37 @@ export function inboxLabel(inbox) {
   const multiple = inbox.details.size > 1
   if (inbox.state === 'saved')
     return multiple ? 'Saved on all your devices' : 'Saved on both devices'
-  if (inbox.state === 'waiting')
-    return multiple ? 'Waiting for your devices' : 'Ready for your other device'
+  if (inbox.state === 'waiting') return 'Waiting for pickup'
   return labels[inbox.state]
 }
 
-export function inboxOffer(a) {
-  return div(
-    'syncLink syncOffer',
-    strong('Keep your devices in sync'),
-    p(
-      'Encrypted updates wait up to 7 days, so you can open 302 on each device at different times.',
-    ),
-    row(
-      btn('Turn on sync', () => chooseAutomatic(a.s, true), 'primary compact', 'RefreshCw'),
-      btn('Keep off', () => chooseAutomatic(a.s, false), 'text'),
-      btn('Details', () => a.show('deviceSync'), 'text'),
-    ),
+// Routine progress belongs in Devices. A failed exchange can change state
+// without a new app render, including when a background retry succeeds.
+const problems = {
+  offline: 'Offline. Your devices will sync when you reconnect.',
+  busy: 'Device sync is delayed. We’ll retry automatically.',
+  unavailable: 'Can’t sync your devices yet. We’ll retry automatically.',
+  invalid: 'Couldn’t verify a device update.',
+  size: 'This update is too large to sync automatically.',
+  storage: 'Device sync needs more storage space.',
+}
+
+export function syncProblem(a, signal) {
+  const text = h('span', { role: 'status' })
+  const line = div(
+    'syncProblem',
+    text,
+    btn('Review sync', () => a.show('deviceSync'), 'text', 'RefreshCw'),
   )
+  const draw = () => {
+    const problem = problems[a.inbox.state]
+    line.hidden = !problem
+    text.textContent = problem ?? ''
+  }
+  const unsubscribe = a.inbox.subscribe(draw)
+  signal.addEventListener('abort', unsubscribe, { once: true })
+  draw()
+  return line
 }
 
 export function inboxSettings(a, m, signal) {
@@ -52,8 +65,27 @@ export function inboxSettings(a, m, signal) {
   }
   const panel = h('div', { class: 'notice syncDevices', role: 'status' })
   const instructions = p()
+  const retry = btn(
+    'Check now',
+    async () => {
+      const result = await inbox.checkNow()
+      if (signal.aborted || a.modal !== m) return
+      if (result === 'checking') toast('Already checking for changes.')
+      else if (result === 'busy')
+        toast('The sync service is busy. We’ll check again automatically.')
+      else if (result === 'waiting') toast('Checked just now. Updates are ready for pickup.')
+      else if (result === 'saved') toast('Checked just now. Your changes are saved on all devices.')
+      else toast(problems[result] ?? inboxLabel(inbox))
+    },
+    'secondary',
+    'RefreshCw',
+    { 'data-progress': 'Checking…' },
+  )
+  const storage = btn('Review storage', () => a.show('storage'), 'text', 'HardDrive')
   function render() {
     const state = inbox.state
+    retry.hidden = state === 'offline'
+    storage.hidden = state !== 'storage'
     panel.replaceChildren(
       strong(inboxLabel(inbox)),
       ...[...inbox.details].map(([slot, status]) =>
@@ -62,15 +94,16 @@ export function inboxSettings(a, m, signal) {
     )
     instructions.textContent =
       {
-        waiting: 'Open 302 on your other device and unlock it.',
+        waiting:
+          'You can close this tab. Each device picks up the changes when you unlock 302. Updates wait up to 7 days.',
         saved: 'Your other devices have confirmed saving these changes.',
         sending: 'Keep this tab open while it sends.',
         offline: 'Your changes are saved here. Sync will try again when you’re online.',
         busy: 'Your copy is safe here. We’ll try again automatically.',
         unavailable: 'Your copy is safe here. Check your connection or try again later.',
         invalid:
-          'Update 302 on both devices. If this keeps happening, send a private update instead.',
-        size: 'Send a private update or try connecting both devices directly.',
+          'Update 302 on both devices. If this keeps happening, choose Other ways to sync below.',
+        size: 'Choose Other ways to sync below to send a private update or connect both devices directly.',
         storage: 'Back up this device and free some space before trying again.',
       }[state] ?? 'Automatic sync runs when you open 302 and unlock your profile.'
   }
@@ -93,7 +126,7 @@ export function inboxSettings(a, m, signal) {
             ),
             btn('Turn on sync', () => change(true), 'primary', 'RefreshCw'),
           ],
-    enabled && others && btn('Check now', () => inbox.retry(), 'secondary', 'RefreshCw'),
+    enabled && others && [retry, storage],
     h(
       'details',
       { class: 'localSetup' },

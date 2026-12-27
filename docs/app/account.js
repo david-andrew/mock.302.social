@@ -455,7 +455,7 @@ function settingsMenu(m, ...groups) {
             class: 'settingsMore',
             open: opened.has(heading),
             ontoggle: (e) => {
-              if (m.find?.trim()) return
+              if (!e.target.isConnected || m.find?.trim()) return
               if (!e.target.open) opened.delete(heading)
               else if (!opened.has(heading)) {
                 opened.add(heading)
@@ -478,6 +478,12 @@ function settingsMenu(m, ...groups) {
     empty,
   )
   const filter = () => {
+    // A details toggle event can arrive after the first search input.
+    // Remember the visible sections before search expands them all.
+    if (!m.find?.trim() && search.value.trim()) {
+      opened.clear()
+      for (const { block, heading } of blocks) if (heading && block.open) opened.add(heading)
+    }
     m.find = search.value
     const terms = m.find.trim().toLowerCase().split(/\s+/)
     const filtering = !!terms[0]
@@ -620,9 +626,9 @@ export function settings(a, m, signal) {
           active && btn('Direct connections', () => a.show('live'), '', 'Radio'),
           active &&
             fine(
-              s.browser
-                ? 'Chat and call when you’re both online.'
-                : 'Call when you’re both online.',
+              s.prefs.live
+                ? 'Sharing network updates while 302 is open.'
+                : 'Choose who can call you and how to connect.',
             ),
         ],
       ],
@@ -657,7 +663,8 @@ export function settings(a, m, signal) {
         ['phone computer laptop automatic sync', syncButton(a)],
         [
           'manual file transfer send receive',
-          s.browser && active && btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw'),
+          s.browser && active && btn('Exchange updates', () => a.show('transfer'), '', 'FileUp'),
+          fine('Share network history with another person by code or file.'),
         ],
         [
           'group host relay',

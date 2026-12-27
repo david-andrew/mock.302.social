@@ -89,7 +89,7 @@ export function friend(a, m) {
       if (a.modal === m) a.back()
       toast(
         manualDelivery(s)
-          ? 'Saved here. Exchange updates to deliver the change.'
+          ? 'Saved. To send this change, open Settings → Sync and servers → Exchange updates.'
           : action === 'ask'
             ? 'Request saved for delivery.'
             : action === 'accept'

@@ -63,18 +63,12 @@ import { Presence } from './presence.js'
 import { MessageInbox } from './message-inbox.js'
 import { deliverySettings } from './message-delivery.js'
 import { DeviceInbox } from './inbox.js'
-import { inboxLabel, inboxOffer } from './inbox-view.js'
+import { syncProblem } from './inbox-view.js'
 import { presetReview } from './presets.js'
 import { Calls } from './calls.js'
 import { callBar, placeCall, call } from './call-view.js'
-import { liveSettings, sharingLabel, deviceSync, syncLabel } from './live-view.js'
-import {
-  syncEnabled,
-  hasOtherDevice,
-  automaticSync,
-  canOfferInbox,
-  chooseAutomatic,
-} from './device-sync.js'
+import { liveSettings, deviceSync } from './live-view.js'
+import { hasOtherDevice, automaticSync, canOfferInbox, chooseAutomatic } from './device-sync.js'
 import { view } from './views.js'
 import {
   start,
@@ -352,17 +346,7 @@ class App {
       if (this.modal?.kind === 'call') this.renderModal(true)
       else this.renderCallBar()
     })
-    this.observeLive = this.live.subscribe(() => {
-      captureState(this)
-      const label = this.main.querySelector('.liveSummary')
-      if (label) label.textContent = sharingLabel(this.live)
-      const sync = this.main.querySelector('.deviceSummary')
-      if (sync) sync.textContent = syncLabel(this.live)
-    })
-    this.observeInbox = this.inbox.subscribe(() => {
-      const label = this.main.querySelector('.inboxSummary')
-      if (label) label.textContent = inboxLabel(this.inbox)
-    })
+    this.observeLive = this.live.subscribe(() => captureState(this))
     this.lastLevel = s.serviceAccess?.service?.level
     this.unsubscribe = s.subscribe(({ revealPosts, writing, serviceChanged, inboxOnly }) => {
       if (inboxOnly) return
@@ -454,7 +438,6 @@ class App {
     this.calls.close()
     this.observeLive?.()
     this.live.close()
-    this.observeInbox?.()
     this.help.close()
     this.presence.prune(true)
     this.messages.close()
@@ -747,7 +730,7 @@ class App {
           'p',
           { class: 'warning', role: 'alert' },
           !s.primary && !s.net.forks.has(s.user)
-            ? 'This device no longer has access. Check Settings → Devices on your original device. You can forget this copy here.'
+            ? 'This device no longer has access. Check Settings → Devices on your original device. To remove this copy, go to Settings → Storage and backups → Forget this profile.'
             : 'This profile signed conflicting histories. Links and new changes are paused. Create a new profile and link up again in person.',
         ),
       )
@@ -759,85 +742,8 @@ class App {
           this.startButton(),
         ),
       )
-    // Before a first friendship, the relevant exchange is with your own
-    // devices. A public history file wouldn't sync private drafts or settings.
-    const ownOnly = s.browser && !s.net.edges.get(s.user)?.size && hasOtherDevice(s)
-    const automatic = automaticSync(s) && hasOtherDevice(s)
-    const offer =
-      canOfferInbox(s) &&
-      hasOtherDevice(s) &&
-      !s.prefs.transport.has('inbox') &&
-      this.page === 'Home'
-    if (offer) notices.push(inboxOffer(this))
-    if (automatic)
-      notices.push(
-        div(
-          'syncLink ownSync',
-          btn(
-            h(
-              'span',
-              { id: 'inboxStatus', class: 'inboxSummary', role: 'status' },
-              inboxLabel(this.inbox),
-            ),
-            () => this.show('deviceSync'),
-            'text',
-            'RefreshCw',
-            { 'aria-label': 'Sync my devices', 'aria-describedby': 'inboxStatus' },
-          ),
-          !ownOnly &&
-            !s.prefs.live &&
-            btn('Exchange updates ↗', () => this.show('transfer'), 'text'),
-        ),
-      )
-    if (s.prefs.live && !s.demo)
-      notices.push(
-        btn(
-          [h('span', { class: 'liveSummary' }, sharingLabel(this.live)), 'Manage ↗'],
-          () => this.show('live'),
-          'syncLink',
-          'Radio',
-        ),
-      )
-    else if (
-      !automatic &&
-      !offer &&
-      !s.demo &&
-      !s.frozen &&
-      syncEnabled(s.prefs) &&
-      hasOtherDevice(s)
-    )
-      notices.push(
-        div(
-          'syncLink ownSync',
-          btn(
-            h('span', { class: 'deviceSummary' }, syncLabel(this.live)),
-            () => this.show('deviceSync'),
-            'text',
-            'RefreshCw',
-            { 'aria-label': 'Sync my devices' },
-          ),
-          s.browser && !ownOnly && btn('Exchange updates ↗', () => this.show('transfer'), 'text'),
-        ),
-      )
-    else if (
-      !automatic &&
-      !offer &&
-      s.browser &&
-      !s.frozen &&
-      !(s.canJoinInvitation && s.net.events.size === 1)
-    )
-      notices.push(
-        btn(
-          [
-            h('span', null, 'Saved in this browser'),
-            ownOnly ? 'Sync my devices ↗' : 'Exchange updates ↗',
-          ],
-          () => this.show(ownOnly ? 'deviceSync' : 'transfer'),
-          'syncLink',
-          null,
-          ownOnly ? { 'aria-label': 'Sync my devices' } : {},
-        ),
-      )
+    if (automaticSync(s) && hasOtherDevice(s))
+      notices.push(syncProblem(this, this.pageLifetime.signal))
     if (s.offline)
       notices.push(
         div(
@@ -1104,14 +1010,10 @@ function open(s, fresh = false) {
   // Linked devices stay in sync unless this device was told otherwise. A
   // choice to keep it off, a restore and a relay switch all record that.
   if (canOfferInbox(s) && hasOtherDevice(s) && !s.prefs.transport.has('inbox'))
-    chooseAutomatic(s, true).then(
-      () => {
-        if (current?.s === s && automaticSync(s))
-          toast('Your devices now stay in sync. To change this, see Settings → Devices.')
-      },
-      // The offer on Home remains if this browser couldn't save the setting.
-      () => {},
-    )
+    chooseAutomatic(s, true).catch(() => {
+      if (current?.s === s && !s.closed)
+        toast('Couldn’t start sync. Try Settings → Devices → Sync my devices.', true)
+    })
 }
 function welcome() {
   const dialog = root.querySelector('dialog')

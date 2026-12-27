@@ -349,11 +349,7 @@ export function photoPanel(a, m, signal, card) {
         const parent = a.modals.at(-2)
         if (parent?.kind === 'bondCard') parent.page = 0
         a.back()
-        toast(
-          s.browser && !s.prefs.live && !s.demo
-            ? 'Saved here. Share an update to show others.'
-            : 'Photo added to ' + card.name + '.',
-        )
+        toast('Photo added to ' + card.name + '.')
       }
     } catch (error) {
       if (uploading && (m.posted || m.matched) && a.modal === m) {

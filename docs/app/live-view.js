@@ -29,13 +29,6 @@ import {
   strong,
 } from './dom.js'
 
-export function syncLabel(live) {
-  if (live.connected(live.s.user).some((p) => p.privateSync)) return 'My devices connected'
-  if (live.state === 'on') return 'Waiting for my other device'
-  if (live.state === 'starting') return 'Connecting my devices…'
-  if (live.state === 'tab') return 'Sync in another tab'
-  return 'Device sync paused'
-}
 export function sharingLabel(live) {
   if (!live.s.prefs.live) return 'Direct connections off'
   const count = [...live.peers.values()].filter((p) => p.hello).length
@@ -258,7 +251,10 @@ export function liveSettings(a, m, signal) {
       names.push(item.same ? deviceName(s, item.slot) : s.person(item.peer.owner).name)
     }
     panel.replaceChildren(
-      note(strong(sharingLabel(live)), names.length > 0 && p(names.join(' · '))),
+      note(
+        h('b', { class: 'liveSummary' }, sharingLabel(live)),
+        names.length > 0 && p(names.join(' · ')),
+      ),
     )
     const n = live.stats
     stats.textContent =
@@ -482,11 +478,7 @@ export function conversationStatus(a, m, signal) {
   if (!s.prefs.live)
     return div(
       'chatPresence',
-      fine(
-        automaticSync(s) || syncEnabled(s.prefs)
-          ? 'Your devices can sync. Exchange updates to reach other people.'
-          : 'New messages stay here until you share them.',
-      ),
+      fine('Choose Send via another app to deliver saved messages.'),
       manage,
     )
   const text = h('small')

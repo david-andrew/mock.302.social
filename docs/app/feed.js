@@ -42,7 +42,6 @@ import { subscriptions } from './authors.js'
 import { openGuide, savedGuides, findGuides, replyMatch } from './guides.js'
 import { guideKey, replyContext, fold } from './discovery.js'
 import { watchDiscussion, catchUpButton, readingWindow } from './activity.js'
-import { syncEnabled, automaticSync } from './device-sync.js'
 import {
   editorFor,
   newPostKey,
@@ -145,9 +144,7 @@ function firstConversation(a, people) {
           : s.browser
             ? s.prefs.live
               ? 'Keep both screens open to catch up. Send a file if you miss each other.'
-              : syncEnabled(s.prefs) || automaticSync(s)
-                ? 'Your own devices can sync. To reach friends, exchange updates or turn on direct connections.'
-                : 'To deliver posts and messages, turn on direct connections or send an update through another app.'
+              : 'Turn on direct connections to chat here, or send a file through another app.'
             : 'The group’s service keeps messages for friends who open the app later.',
     [
       btn(
@@ -846,6 +843,9 @@ export function readingCopy(e, name) {
   )
   return '<!doctype html>\n' + doc.documentElement.outerHTML
 }
+function canExchangePosts(s) {
+  return s.browser && !s.demo && !s.frozen && !s.prefs.live && !!s.net.edges.get(s.user)?.size
+}
 export function removeDialog(a, m) {
   const e = a.v.item(m.id)
   if (!e || !['post', 'reply'].includes(e.body.type)) return warn('That post is unavailable.')
@@ -896,6 +896,14 @@ export function removeDialog(a, m) {
       !pausedUntil(a.s, e.id) &&
       fine(
         'A standalone HTML page with your name, words and photo. You decide who gets the file. No replies, links or JavaScript.',
+      ),
+    !reply &&
+      canExchangePosts(a.s) &&
+      (!e.access || e.access.members.length > 1) &&
+      !pausedUntil(a.s, e.id) &&
+      stack(
+        fine('An update includes other posts and network history.'),
+        btn('Exchange updates', () => a.show('transfer'), 'secondary', 'FileUp'),
       ),
     warn('Removing this hides it and replies below it. People may still have copies.'),
     btn(
@@ -1058,13 +1066,17 @@ export function compose(a, m) {
           ' before saving this post.',
         )
       else if (local && rule !== 'self') {
-        delivery.append(
-          automaticSync(a.s)
-            ? 'Your devices sync automatically. To reach other people, exchange updates'
-            : 'This stays here until you share updates',
-        )
-        if (invitation) delivery.append(' or ', invitation)
-        delivery.append('.')
+        if (invitation)
+          delivery.append('This stays here until you share updates or ', invitation, '.')
+        else if (canExchangePosts(a.s))
+          delivery.append(
+            mailEnabled(a.s)
+              ? rule === 'public'
+                ? 'People you message get this post with your next message to them.'
+                : 'Selected readers get this post when you next message them.'
+              : 'To share this later, open Post options → Exchange updates.',
+          )
+        else delivery.append('You can share this when you link with someone.')
       } else if (invitation) delivery.append('You can ', invitation, ' before posting.')
       const fields = { audience: rule, slots: expected?.slots ?? [] }
       if (edited) editor.change(fields)
@@ -1116,11 +1128,9 @@ export function compose(a, m) {
             ? 'Saved for you.'
             : !a.s.browser
               ? 'Posted.'
-              : a.s.prefs.live
-                ? 'Saved here. Direct connections are on.'
-                : automaticSync(a.s)
-                  ? 'Saved. Check sync at the top of your feed.'
-                  : 'Saved here. Exchange updates to share.',
+              : canExchangePosts(a.s) && !mailEnabled(a.s)
+                ? 'Saved. To share now, open Post options → Exchange updates.'
+                : 'Post saved.',
         )
       },
       text,

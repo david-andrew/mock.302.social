@@ -1439,8 +1439,7 @@ dialog .toast {
   color: #486665;
   font-weight: 500;
 }
-.syncLink.ownSync { flex-wrap: wrap; gap: 3px 10px; padding-block: 5px; }
-.ownSync button.text { font-size: inherit; min-height: 32px; }
+.syncProblem,
 .offlineNotice {
   display: flex;
   flex-wrap: wrap;
@@ -1455,18 +1454,7 @@ dialog .toast {
   font-size: 14px;
   font-weight: 500;
 }
-.offlineNotice button { font-size: inherit; min-height: 32px; }
-.syncLink.syncOffer {
-  display: grid;
-  gap: 6px;
-  color: var(--ink);
-  padding: 14px 16px;
-  line-height: 1.45;
-}
-.syncOffer b { font-size: 16px; }
-.syncOffer p { margin: 0; }
-.syncOffer .row { flex-wrap: wrap; gap: 6px 14px; margin-top: 3px; }
-.syncOffer button { font-size: 14px; }
+.syncProblem button, .offlineNotice button { font-size: inherit; min-height: 32px; }
 .localSetup {
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -3596,7 +3584,6 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .chatPresence { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
 .chatPresence > small { min-width: 140px; flex: 1; }
 .chatPresence .text { font-size: 13px; }
-.liveSummary { flex: 1; text-align: left; }
 
 @media(max-width:560px) {
   dialog:has(.chatPane) { margin: 0; top: var(--chat-top,0); width: 100%; height: var(--chat-height,100dvh); max-height: 100dvh; border-radius: 0; }

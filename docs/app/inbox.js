@@ -326,6 +326,15 @@ export class DeviceInbox {
     this.dirty = true
     this.schedule(0)
   }
+  // A manual check gives the button a completion point even if the state
+  // stays the same. Respect the service's retry delay and any active check.
+  async checkNow() {
+    if (this.until > Date.now()) return 'busy'
+    if (this.running) return 'checking'
+    clearTimeout(this.timer)
+    await this.run()
+    return this.state
+  }
   async run() {
     if (this.running || !this.available()) return
     if (document.hidden && !this.dirty) return

@@ -691,7 +691,7 @@ export function reactTo(a, m, signal) {
         expected,
       )
       if (a.modal === m) a.back()
-      if (manualDelivery(s)) toast('Saved here. Share an update to deliver your reaction.')
+      if (manualDelivery(s)) toast('Reaction saved. Choose “Send via another app” to deliver it.')
     } finally {
       m.busy = false
     }

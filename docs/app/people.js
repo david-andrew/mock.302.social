@@ -207,9 +207,11 @@ export function network(a) {
             : tab === 'Blocked'
               ? 'People you block are listed here.'
               : tab === 'Discover'
-                ? 'Open a writer page or exchange updates to find people.'
+                ? s.demo
+                  ? 'People outside your network appear here.'
+                  : 'Ask someone for their writer page and open it here.'
                 : tab === 'Following'
-                  ? 'Open a profile and choose Follow.'
+                  ? 'Choose Follow on someone’s profile.'
                   : 'Meet a friend in person to connect your networks. You’ll see who connects you to each person here.',
           !q && tab === 'Network' && btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
         ),
