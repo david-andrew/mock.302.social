@@ -17,6 +17,16 @@ const prefix = 'outgoing:'
 const week = 7 * 86400000
 const get = (s, slot) => s.prefs.transport.get(prefix + slot)
 export const mailEnabled = (s) => canOfferInbox(s) && s.prefs.transport.get('mail') === inboxURL
+// Automatic delivery and hosted groups share seen marks by default. For
+// direct-only profiles, keep the existing private default unless opted in.
+export function sendReadReceipts(s) {
+  const choice = s.prefs.transport.get('readReceipts')
+  return (
+    !s.demo &&
+    choice !== false &&
+    (!s.browser || mailEnabled(s) || (s.prefs.live && choice === true))
+  )
+}
 // Normal browser profiles send and receive automatically. An explicit off
 // switch, Private, a restored copy or a different service never opts back in.
 export function defaultMail(prefs, session) {
@@ -96,9 +106,24 @@ function check(s, signal) {
   signal.throwIfAborted()
   if (!mailEnabled(s) || s.offline || s.locking) throw new SyncIssue('changed')
 }
-async function pull(s, slot, address, signal) {
+async function pull(s, slot, pair, signal, presence, retry = true) {
+  const address = pair.inbound
   check(s, signal)
-  const remote = await exchange('GET', address, signal)
+  const online = await presence?.outgoing(slot, pair).catch(() => undefined)
+  check(s, signal)
+  // An optional extension must never get in the way of picking up mail.
+  let remote
+  try {
+    remote = await exchange('GET', address, signal, { online })
+  } catch (error) {
+    if (!online || signal.aborted || !(error instanceof TypeError)) throw error
+    presence.supported = false
+    remote = await exchange('GET', address, signal)
+  }
+  if (presence && remote.online) {
+    presence.supported = true
+    if (remote.online !== 'v1') await presence.receive(slot, remote.online).catch(() => {})
+  }
   if (!remote.data) return
   let receipt
   try {
@@ -117,7 +142,15 @@ async function pull(s, slot, address, signal) {
     receipt = 'full'
   }
   check(s, signal)
-  await exchange('DELETE', address, signal, { tag: remote.tag, receipt })
+  try {
+    await exchange('DELETE', address, signal, { tag: remote.tag, receipt })
+  } catch (error) {
+    // A newer cumulative send can replace the one we just saved. Read it
+    // once without the usual outage backoff. Never acknowledge its new tag
+    // using the proof for the older packet.
+    if (!(error instanceof SyncIssue) || error.state !== 'changed') throw error
+    if (retry) return pull(s, slot, pair, signal, presence, false)
+  }
   return receipt === 'full' ? 'incomplete' : 'pickup'
 }
 
@@ -356,17 +389,19 @@ export class MessageInbox {
             this.health.receipts++
             trace('mailReceipt', 'ok')
           }
-          if (
+          const uploaded =
             after?.pending?.uploaded &&
             (after.pending.tag !== before?.pending?.tag || !before.pending.uploaded)
-          ) {
+          if (uploaded) {
             this.health.lastUpload = Date.now()
             trace('mailUpload', 'ok')
           }
           this.errors.delete(slot)
-          this.due.set(slot, { key, time: Date.now() + 8000 })
+          // Check once on the next open-chat poll, then back off as usual.
+          const soon = uploaded && this.focus.includes(owner) && !s.shared.mailControls.get(key)
+          this.due.set(slot, { key, time: Date.now() + (soon ? 1800 : 8000) })
         } else {
-          const result = await pull(s, slot, pair.inbound, signal)
+          const result = await pull(s, slot, pair, signal, this.presence)
           this.health.lastCheck = Date.now()
           if (result === 'pickup') {
             this.health.lastPickup = Date.now()
@@ -439,7 +474,7 @@ function covers(net, head, id) {
   return false
 }
 
-export function deliveryState(inbox, event) {
+export function deliveryProgress(inbox, event) {
   const { s } = inbox
   const owners = new Map()
   for (const slot of event.body.box.keys.map((k) => k.slot)) {
@@ -456,11 +491,15 @@ export function deliveryState(inbox, event) {
     }
     owners.set(owner, Math.max(progress, owners.get(owner) ?? 0))
   }
+  return owners
+}
+
+export function deliveryState(inbox, event, owners = deliveryProgress(inbox, event)) {
   const values = [...owners.values()]
   const ready = values.filter((n) => n >= 4).length
   const delivered = values.filter((n) => n === 5).length
   const n = values.length
-  if (delivered === n) return 'Delivered'
+  if (n && delivered === n) return 'Delivered'
   if (ready === n) return delivered ? delivered + ' of ' + n + ' delivered' : 'Ready for pickup'
   if (ready) {
     const rest = values.includes(1)

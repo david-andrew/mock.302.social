@@ -190,6 +190,21 @@ export function face(s, id, size = 40, name = s.person(id)?.name, image = s.pict
   )
   return box
 }
+export function onlineNow(a, ids) {
+  if (!a.presence || a.s.demo) return null
+  const node = h('span', {
+    class: 'onlineNow',
+    hidden: true,
+    title: 'Recently active with 302 open and unlocked',
+  })
+  node.refreshPresence = () => {
+    const count = ids.filter((id) => a.presence.online(id)).length
+    node.hidden = !count
+    node.textContent = !count ? '' : ids.length === 1 ? 'Online' : count + ' online'
+  }
+  node.refreshPresence()
+  return node
+}
 export function person(a, id, action, detail) {
   return div(
     'person',
@@ -200,7 +215,10 @@ export function person(a, id, action, detail) {
           'span',
           null,
           strong(a.s.person(id)?.name || 'Unknown profile'),
-          fine(detail || a.v.distance(id)),
+          onlineNow(a, [id]),
+          fine(
+            detail || (a.s.shared.friends.get(id)?.accepted ? 'Friend · ' : '') + a.v.distance(id),
+          ),
         ),
       ],
       () => a.show('profile', { id }),

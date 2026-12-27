@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { acceptsCall } from './known.js'
 import { trace, traceFailure } from './diagnostics.js'
 import {
   invite,
@@ -189,10 +190,8 @@ export class Calls {
       if (this.current?.data.id === call.id) return
       const caller = peer.peer.owner
       const now = Date.now()
-      const scope = this.s.prefs.transport.get('calls')
       if (
-        scope === 'off' ||
-        (scope === 'direct' && !net.edges.get(me.id)?.has(caller)) ||
+        !acceptsCall(this.s, caller) ||
         this.current ||
         this.starting ||
         now - (this.recent.get(caller) ?? 0) < 15000

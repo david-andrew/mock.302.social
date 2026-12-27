@@ -35,7 +35,7 @@ export function activeThreads(s) {
     return all.get(id)
   }
   for (const e of s.net.activeEvents()) {
-    if (s.shared?.reactionRecords.get(e.id)) continue
+    if (s.shared?.mailControls.get(e.id)) continue
     const thread = get(audience(e))
     if (thread) thread.items.push(e)
   }
@@ -87,7 +87,7 @@ export async function readLine(s, e) {
   const source = s.net.events.get(data.reply)
   if (
     source &&
-    !s.shared?.reactionRecords.get(source.id) &&
+    !s.shared?.mailControls.get(source.id) &&
     !s.net.archived.has(source.id) &&
     !s.net.withdrawn.has(source.id) &&
     audience(source)?.join('.') === audience(e).join('.')

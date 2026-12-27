@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { mailEnabled, defaultMail, configureMail, queueMail, pruneMail } from './message-inbox.js'
+import {
+  sendReadReceipts,
+  mailEnabled,
+  defaultMail,
+  configureMail,
+  queueMail,
+  pruneMail,
+} from './message-inbox.js'
 import { trace, traced } from './diagnostics.js'
 import { identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
 import {
   prepareMail,
+  conversationTarget,
   openMail,
   roster,
   prepareFileMail,
@@ -20,8 +28,8 @@ import {
   writingKey,
 } from './drafts.js'
 import { audienceSlots, checkAudience } from '../protocol/audience.js'
-import { shareNamespace } from '../protocol/sharing.js'
-import { emptyVisibility, readVisibility, shown } from './visibility.js'
+import { shareNamespace, prepareShare } from '../protocol/sharing.js'
+import { emptyVisibility, readVisibility, shown, publication } from './visibility.js'
 import { available, photoOffer } from './public-photos.js'
 import { isPortraitRecord } from './portraits.js'
 import {
@@ -1086,6 +1094,42 @@ export class Session {
       this.me,
       editing && { key: group.join('.'), base: editing },
     )
+  }
+  // Check the device list again inside the signing queue. Reading a message
+  // must never bypass a device review, enable a transport or publish a draft.
+  sendSeen(members, ids, slots) {
+    const group = roster(members)
+    return this.publishSeries(async () => {
+      if (!this.canChat(group) || !sendReadReceipts(this)) throw Error('Read receipts are off.')
+      checkAudience(this.net, group, slots)
+      const targets = ids
+        .filter(
+          (id) =>
+            !this.shared.readers.get(id)?.has(this.user) &&
+            !this.shared.mailControls.get(id) &&
+            this.prefs.seenActivity.has(id) &&
+            this.net.events.get(id)?.author !== this.user &&
+            conversationTarget(this.net, group, id),
+        )
+        .sort()
+      if (!targets.length) throw Error('No new messages to confirm.')
+      if (this.browser)
+        return {
+          body: await prepareMail(this.net, this.me, group, { mode: 'seen', targets }, slots),
+        }
+      // Hosted services alert on every mail envelope. Use a quiet encrypted
+      // share for the same exact group instead of waking everyone's phone.
+      const audience = { members: group, slots, rule: group.filter((id) => id !== this.user) }
+      return {
+        series: await prepareShare(
+          this.net,
+          this.me,
+          publication,
+          { kind: 'seen', targets },
+          audience,
+        ),
+      }
+    })
   }
   get fileStorage() {
     if (this.restricted && !this.closed && !this.offline && !this.demo)

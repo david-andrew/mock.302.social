@@ -58,6 +58,7 @@
           <a href="#group" data-find="create messaging add people">Start a group chat</a>
           <a href="#join" data-find="invitation accept join friend paste code">Use a group invitation</a>
           <a href="#codes" data-find="nearby hotspot wifi wi-fi offline no internet connection signal airplane mode qr scan broken code file manual text">Link without a camera or a connection</a>
+          <a href="#friends" data-find="friend request accept decline remove cancel people know each other network">Add a friend without meeting</a>
           <a href="#paths" data-find="network path block remove links">See who connects you</a>
           <a href="#privacy" data-find="privacy private public hide change audience posts photos profile detail bio pet only me steps network choose people temporary settings">Choose who can see your posts and profile</a>
           <a href="#profile-photo" data-find="profile picture avatar image face change remove crop zoom">Add a profile photo</a>
@@ -68,7 +69,7 @@
         </div>
         <div>
           <h3>Conversations</h3>
-          <a href="#messages" data-find="emoji reactions text send message delivery saved here pickup late missing retry group chat email letter unread history find draft">Messages and letters</a>
+          <a href="#messages" data-find="online status presence green dot emoji reactions text send message delivery seen read receipts check marks saved here pickup late missing retry group chat email letter unread history find draft">Messages and letters</a>
           <a href="#chat-media" data-find="send voice audio recording microphone attachment share picture image private chat message">Send a photo or voice note</a>
           <a href="#calls" data-find="group camera microphone audio call">Voice and video calls</a>
           <a href="#alerts" data-find="push notification mute phone">Chat alerts</a>
@@ -234,6 +235,12 @@
       <p>For example, suppose you’ve linked with Maya. If Maya links with Leila, Leila is two links away from you. You and Leila can talk. You can still choose to meet for a direct link later.</p>
       <p class="notice">A link records what two people said. Someone can lie, share a device or sign under pressure. Nobody here can certify that every account belongs to a different human.</p>
     </section>
+    <section class="prose" id="friends">
+      <h2>Add a friend without meeting</h2>
+      <p>Already know someone in your network? Open their profile, choose <b>Add friend</b> and send a request. They can review it on Home, in Messages or in My network. Tap their name to check the profile before accepting. If you’re unsure, ask them through a channel you already trust.</p>
+      <p>Once you both agree, you’re in each other’s <b>People I know</b> audience. People you linked with in person already count. Choose <b>Only people I know</b> in My network to filter the list. A friend request never counts as an in-person meeting. It doesn’t connect anyone else or give your friend a role in locking your devices. You still need a path through the network to stay in touch here.</p>
+      <p>Requests travel like encrypted messages. Others with a copy of the history can see who exchanged messages and when. On the profile, choose <b>Request sent → Cancel request</b> or <b>Friends → Remove friend</b>. Removing a friend keeps existing copies and any in-person link. Use <b>Block</b> to stop messages.</p>
+    </section>
     <section class="prose" id="paths">
       <h2>How would one link change things?</h2>
       <p>Open <b>My network → Explore your paths</b>. Choose a distance to see the people there. A triangle means you and two of your direct contacts have all linked to one another. Milestones and suggestions are private. Only confirm people you’ve actually met.</p>
@@ -245,7 +252,8 @@
       <h2>Choose who can see your posts and profile</h2>
       <p>Look for <b>Who can see this?</b> before you share. Start with <b>Only me</b> for a note to yourself, or <b>Choose people</b> to pick names. Tap the reader count to check the list.</p>
       <ul>
-        <li><b>Direct connections</b> are the people you linked with yourself.</li>
+        <li><b>People I know</b> includes your in-person links and people who have exchanged and accepted a <a href="#friends">friend request</a>.</li>
+        <li><b>In-person links only</b> includes just the people you linked with yourself.</li>
         <li><b>Within 2 steps</b> includes your direct connections and theirs. <b>Within 3 steps</b> goes one link further.</li>
         <li><b>My network</b> includes everyone you can reach who can also reach you.</li>
         <li><b>Public</b> lets anyone with a copy read it, including people outside your network. It starts as the default.</li>
@@ -361,10 +369,14 @@
       <ul>
         <li><b>Sending…</b> Keep 302 open until the upload finishes. An interrupted send retries when you reopen and unlock this device.</li>
         <li><b>Ready for pickup</b> means the encrypted update is waiting. Each friend needs to open and unlock 302 within seven days. A closed browser won’t ring or show an alert for this inbox.</li>
-        <li><b>Delivered</b> means at least one device for each recipient confirmed saving a copy. It doesn’t tell you who read it.</li>
+        <li><b>Delivered</b> means a device saved a copy for each person.</li>
+        <li><b>Seen</b> means the message appeared in the open chat. A letter counts when its text appears. A photo or voice note counts when its message appears, even if the person hasn’t opened or played it. Tap the check marks in a group to see names.</li>
         <li><b>Saved here</b> or <b>Pickup expired</b>? On the device that wrote it, open the conversation, tap that status under the latest message and choose <b>Send saved messages</b>. The update includes earlier messages. During the beta, updating from a version without automatic delivery also retries recent chat messages. Drafts stay unsent.</li>
       </ul>
-      <p>Each send shares a network update with the recipients. This includes public posts, links, reports, blocks and message metadata through that send. The service sees internet addresses, timing and sizes. Turning off message delivery stops future checks and retries here. Copies already sent can still arrive.</p>
+      <p><b>Online</b> means someone recently had 302 open, visible and unlocked. The dot fades after about 35 seconds without an update. An absent dot doesn’t tell you whether they’re away. You can still write to them.</p>
+      <p>Under <b>Settings → Chats and sharing → Who can see when I’m online?</b> choose <b>People I know</b> (the default), in-person links only, people within two or three steps, your whole network or nobody. Set this separately on each device. You can see what others share even if you choose nobody. Status travels with message checks or an open direct connection.</p>
+      <p>Read receipts are on by default with automatic delivery or a shared service. Only people in the chat can read them. To turn them off on this device, open <b>Settings → Chats and sharing → Message delivery</b>. On a shared service, the switch is directly under <b>Chats and sharing</b>. You can still see <b>Delivered</b> when someone reads privately.</p>
+      <p>Each send, including a read receipt, shares a network update with the recipients. This includes public posts, links, reports, blocks and message metadata through that send. The service sees internet addresses, timing and sizes. Turning off message delivery stops future checks and retries here. Copies already sent can still arrive.</p>
       <p>When delivery is off, use <a href="#live">direct connections</a> on both screens or choose <b>Save to chat</b> and <a href="#delivery">Send via another app</a>.</p>
       <p>Message text, subjects and group names are encrypted. Anyone with the public history can see who messaged whom, when and the approximate size. Recipients can keep or share copies.</p>
       <p>Tap the smile next to <b>Reply</b> to react. Tap an emoji below a message to see who chose it, pick a different one or remove yours. Each person gets one reaction per message. Only the people in the conversation can read it.</p>
@@ -380,7 +392,7 @@
       </details>
       <details>
         <summary>Catch up on unread messages</summary>
-        <p>The number on <b>Messages</b> counts unread messages in active conversations. Muted people and paused previews don’t call for your attention there. The inbox still shows each conversation’s count. The app marks messages seen after they appear on screen. A message you scrolled past quickly may stay unread. Tap the number next to <b>Find</b> to go back to the first one. This stays private, including when you sync it to your own devices.</p>
+        <p>The number on <b>Messages</b> counts unread messages in active conversations. Muted people and paused previews don’t call for your attention there. The inbox still shows each conversation’s count. The app marks messages seen after they appear on screen. A message you scrolled past quickly may stay unread. Tap the number next to <b>Find</b> to go back to the first one. Previews and search results don’t send read receipts.</p>
       </details>
       <details>
         <summary>Share a link or find an earlier message</summary>
@@ -392,17 +404,17 @@
       <h2>Send a photo or voice note</h2>
       <p>Choose <b>Photo</b>, or paste or drop a screenshot into the message box. Review the preview. Describe the picture for people who can’t see it, then add a caption if you like. Your browser makes a smaller copy and leaves out the original file’s camera and location information. Check the picture itself for things you’d like to keep private.</p>
       <p>Choose <b>Voice note</b> to record up to 30 seconds. Tap <b>Start recording</b>, keep this screen open, then stop and listen back. A note may stop sooner if it gets too large. Add a transcript for someone who can’t listen. Leave the screen or cancel to stop the microphone.</p>
-      <p>Review the names and tap <b>Send voice note</b> or <b>Send photo</b>. If the button says <b>Save to chat</b>, you still need to share the message. Your separate text draft stays put. Leaving the attachment screen discards unsent media. Choose <b>Show photo</b>, then tap the picture to enlarge it. Use <b>Zoom in</b> for small print. Some browsers can’t play every recording.</p>
+      <p>Review the names and tap <b>Send voice note</b> or <b>Send photo</b>. If the button says <b>Save to chat</b>, you still need to share the message. Your separate text draft stays put. Leaving the attachment screen discards unsent media. Tap a picture to enlarge it. Voice notes wait for you to press play. To open media manually, turn off <b>Show photos and voice controls automatically</b> in <b>Settings → Chats and sharing</b>. Use <b>Zoom in</b> for small print. Some browsers can’t play every recording.</p>
       <p>Saving a copy outside the app removes its message encryption.</p>
       <details>
         <summary>How long are files kept?</summary>
-        <p>Some invitation-only services offer two ways to send files. <b>Load on request</b> saves room. The picture or recording stays encrypted on that service for the period shown. It sees when you open a file and can lose the file sooner. Searching or reading a caption doesn’t load it. Captions and descriptions stay in the chat after expiry. Use <b>Save a copy</b> for a file you want to keep.</p>
+        <p>Some invitation-only services offer two ways to send files. <b>Load on request</b> saves room. The picture or recording stays encrypted on that service for the period shown. It sees when you open a file and can lose the file sooner. Temporary files load when you tap, unless you turn on <b>Also load temporary files automatically</b> in <b>Chats and sharing</b>. Search results and inbox previews never download them. Captions and descriptions stay in the chat after expiry. Use <b>Save a copy</b> for a file you want to keep.</p>
         <p><b>Keep with chat history</b> puts the encrypted file in every copy of the network and its backups, using more space. This is how files travel when the service offers no choice. A backup of a temporary file includes its description and key only. Switching services can leave those files behind.</p>
       </details>
     </section>
     <section class="prose" id="delivery">
       <h2>When you’re online at different times</h2>
-      <p>If your group <a href="#group">shares a service</a>, look for <b>Saved by the service</b> under your latest message. Your friends can pick it up later. This doesn’t tell you whether anyone has read it.</p>
+      <p>If your group <a href="#group">shares a service</a>, look for <b>Saved by the service</b> under your latest message. Your friends can pick it up later. You’ll see <b>Seen</b> when a read receipt arrives.</p>
       <p><b>Lost the connection while sending?</b> Reopen 302.social on the device you used. Once it reconnects, it checks for the exact message, letter, post or reply you sent. If it finds it, it clears the matching draft. Newer edits stay put. Nothing is sent again automatically. Check the conversation before you try again. You’ll need to reattach any photos or recordings.</p>
       <p>If the connection drops while you’re typing, wait for <b>Draft saved on this device</b> before closing the window. The chat stays closed until the service can confirm your links again.</p>
       <p>Using a browser-only profile? Send your message, letter, photo or voice note first. Choose <b>Send via another app</b> in the conversation. With automatic delivery on, look under <b>Chat details</b>. Check the names, then choose <b>Prepare encrypted update</b>. Unsent drafts stay on your device.</p>
@@ -426,7 +438,7 @@
       <p>Direct connections start off. When you enable them, anyone with a current path both ways can connect. Two browser-only networks exchange missing public history, including profiles, posts, reports, links, blocks and who messaged whom. If you chose an LLAP relay, it continues to handle your public updates.</p>
       <p>The connection service helps devices find one another. It sees a network address, room traffic and timing. If you use Google’s STUN service to help connect, it sees your address too. The other device can learn your address. No contact list or message text goes to either service. Some networks prevent direct connections.</p>
       <p>Want to connect only your own phone and computer? Leave direct connections off and use <a href="#device-sync">Sync my devices</a> instead.</p>
-      <p><b>Copy confirmed</b> means a recipient’s device says it saved your message. Select it to see whose devices replied. No one can tell from a confirmation whether you opened a message. To send these private confirmations, turn on <b>Let senders know</b> in <b>Direct connections</b> on each device you choose. It starts off.</p>
+      <p><b>Delivered</b> means a recipient’s device says it saved your message. To send these confirmations over a direct connection, turn on <b>Confirm delivery</b> in <b>Direct connections</b>. This starts off. When you use only direct connections, read receipts also start off.</p>
       <p><b>Saved here</b> means this device has a copy. The message may already have arrived. Direct confirmations are separate from <a href="#messages">message delivery</a>. It can be missing after a file exchange, an update through another person or an interrupted connection. Confirmations disappear when you lock the profile or turn off direct connections.</p>
       <p>Use <b>Check now</b> to retry or <b>Exchange updates</b> for a manual exchange. Turning off direct connections stops public updates. Calls and device sync have their own settings. A closed browser can’t receive a live update.</p>
     </section>
@@ -435,7 +447,7 @@
       <p>Open a conversation and tap <b>Voice</b> or <b>Video</b>. Everyone needs 302 open and unlocked. Your browser may ask to use your microphone or camera. If someone is away, leave a message for later.</p>
       <p>When you start a call, your microphone and any requested camera turn on locally while you wait. Only people who answer receive audio or video. If your browser declines access, tap <b>Ask again</b> or <b>Use voice instead</b>. If you see no prompt, check the site’s camera and microphone permissions and your browser’s permissions in device settings.</p>
       <p>On 302.social, automatic message delivery lets you receive calls without sharing posts or network history. The connection service helps your devices find each other. It and other participants can see your IP address. By default Google helps devices on different networks connect and sees your address too. If a direct route fails, the call service can forward encrypted audio and video. It can see how much data passes through and when. Some networks still block calls. On a separately hosted network or with automatic delivery off, turn on <a href="#live">direct connections</a> to receive calls.</p>
-      <p>When someone calls you, choose <b>View call</b> to see who’s invited. You can answer a video call by voice alone or decline it. No microphone or camera is needed to see who’s calling. In <b>Settings → Chats and sharing → Direct connections</b>, choose whether anyone in your network, only your direct links or nobody can call this device.</p>
+      <p>When someone calls you, choose <b>View call</b> to see who’s invited. You can answer a video call by voice alone or decline it. No microphone or camera is needed to see who’s calling. In <b>Settings → Chats and sharing → Direct connections</b>, choose who can call this device. Choose anyone in your network, <b>People I know</b>, in-person links only or nobody.</p>
       <p>Use <b>Mute</b> to silence your microphone or <b>Camera off</b> to stop your video. <b>Message during call</b> opens the conversation. The call continues if you close its panel. A bar shows whether your microphone and camera are on. Choose <b>End call</b> to stop sharing. If the person who started a group call leaves, the call ends for everyone.</p>
       <p>Only participating devices can play the encrypted audio and video. Each participant can record what they hear or see. Group calls use one connection per pair, so a large group may work better with cameras off. If a connection fails, you may lose audio or video from one person. End the call and try again or send an update by hand.</p>
     </section>

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { previewShare } from '../protocol/sharing.js'
 import {
   changeItems,
   defaults,
@@ -9,6 +8,7 @@ import {
   publishContent,
   removeDetail,
   reviewAudience,
+  previewReaders,
   sameAudience,
   setDefault,
 } from './visibility.js'
@@ -38,7 +38,8 @@ import {
 
 const levels = [
   ['self', 'Only me'],
-  ['direct', 'Direct connections'],
+  ['known', 'People I know'],
+  ['direct', 'In-person links only'],
   ['two', 'Within 2 steps'],
   ['three', 'Within 3 steps'],
   ['network', 'My network'],
@@ -179,7 +180,8 @@ export function picker(
         expected = 'public'
         if (hint) summary.append(fine(hint))
       } else {
-        expected = previewShare(s.net, s.user, current)
+        expected = previewReaders(s, current)
+        if (current === 'known') summary.append(fine('Your in-person links and accepted friends.'))
         const others = expected.members.filter((id) => id !== s.user)
         if (limit && others.some((id) => !limit.includes(id)))
           throw Error('Choose people who can already see this profile card.')

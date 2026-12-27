@@ -59,6 +59,7 @@ import {
 import { Live } from './live.js'
 import { DeliveryHelp, deliveryHelp } from './delivery-help.js'
 import { helpPrefix, readHelpLink } from './delivery-report.js'
+import { Presence } from './presence.js'
 import { MessageInbox } from './message-inbox.js'
 import { deliverySettings } from './message-delivery.js'
 import { DeviceInbox } from './inbox.js'
@@ -107,6 +108,7 @@ import {
   takeAuthorLink,
   publicAuthor,
 } from './authors.js'
+import { friendNotice, friend } from './friends.js'
 import { network, networkCard, profile, report, cut } from './people.js'
 import { reviews, reportPreview, connectionPreview } from './reviews.js'
 import { pathsReview } from './reach.js'
@@ -226,6 +228,7 @@ const modalViews = {
   invitePerson,
   inviteSomeone,
   profile,
+  friend,
   reviews,
   reportPreview,
   connectionPreview,
@@ -295,6 +298,10 @@ class App {
     this.s = s
     this.live = new Live(s)
     this.messages = new MessageInbox(s)
+    this.presence = new Presence(s, () => {
+      for (const node of root.querySelectorAll('.onlineNow')) node.refreshPresence()
+    })
+    this.live.presence = this.messages.presence = this.presence
     this.help = new DeliveryHelp(this)
     this.inbox = new DeviceInbox(s)
     this.audio = div('audioRack')
@@ -359,6 +366,7 @@ class App {
     this.lastLevel = s.serviceAccess?.service?.level
     this.unsubscribe = s.subscribe(({ revealPosts, writing, serviceChanged, inboxOnly }) => {
       if (inboxOnly) return
+      this.presence.prune()
       if (serviceChanged) return updateService(this)
       if (revealPosts) this.reading = null
       const restore = !this.modal ? readingPosition(this.main) : null
@@ -389,6 +397,7 @@ class App {
           'reactTo',
           'placeCall',
           'profile',
+          'friend',
           'privacy',
           'detailOptions',
           'bondDesk',
@@ -447,6 +456,7 @@ class App {
     this.live.close()
     this.observeInbox?.()
     this.help.close()
+    this.presence.prune(true)
     this.messages.close()
     this.inbox.close()
     this.unsubscribe?.()
@@ -533,6 +543,7 @@ class App {
         'bondRecipients',
         'endBond',
         'sendDevice',
+        'friend',
         'newGroup',
         'transfer',
         'operator',
@@ -708,6 +719,10 @@ class App {
     const notices = []
     if (!s.frozen && ['Home', 'Profile', 'My network'].includes(this.page))
       notices.push(profileNotice(this))
+    if (['Home', 'Messages', 'My network'].includes(this.page)) {
+      const request = friendNotice(this)
+      if (request) notices.push(request)
+    }
     if (s.restricted) notices.push(serviceNotice(this))
     const capacity = capacityNotice(this)
     if (capacity) notices.push(capacity)

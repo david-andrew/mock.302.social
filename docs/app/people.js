@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { known } from './known.js'
+import { friendButton } from './friends.js'
 import { reasons } from '../protocol/events.js'
 import { profileItems } from './profile-items.js'
 import { about, publicProfileItems, shown } from './visibility.js'
@@ -22,6 +24,7 @@ import {
   sub,
   face,
   person,
+  onlineNow,
   note,
   warn,
   empty,
@@ -166,6 +169,7 @@ export function network(a) {
           : tab === 'Blocked'
             ? [...s.net.people.keys()].filter((id) => s.net.blocks.has(me + '/' + id))
             : all
+    if (tab === 'Network' && a.knownOnly) ids = ids.filter((id) => known(s, id))
     ids = ids.filter(
       (id) =>
         s.person(id).name.toLowerCase().includes(q) ||
@@ -216,7 +220,17 @@ export function network(a) {
     for (const id of ids.slice(0, max)) {
       const follow = () => s.toggle('following', id)
       const direct = friends.includes(id)
-      const info = direct && due(a, id) ? 'Direct link · Check in again' : v.distance(id)
+      const state = s.shared.friends.get(id)
+      const info =
+        direct && due(a, id)
+          ? 'Direct link · Check in again'
+          : state?.accepted
+            ? 'Friend · ' + v.distance(id)
+            : state?.incoming.length
+              ? 'Friend request'
+              : state
+                ? 'Request sent'
+                : v.distance(id)
       const button =
         tab === 'Blocked'
           ? stack(
@@ -279,6 +293,16 @@ export function network(a) {
     ),
     (all.length > 0 || tab !== 'Network' || !!keyword.value) &&
       div('search networkSearch', icon('Search'), keyword),
+    tab === 'Network' &&
+      all.length > friends.length &&
+      check('knownOnly', 'Only people I know', {
+        checked: a.knownOnly,
+        onchange: (e) => {
+          a.knownOnly = e.target.checked
+          max = 25
+          draw()
+        },
+      }),
     list,
     tab === 'Network' &&
       all.length > 0 && [div('mobile', networkCard(a)), pathButton(a), milestones(a, friends)],
@@ -435,7 +459,12 @@ export function profile(a, m, signal) {
       face(s, id, 64),
       stack(
         title(user.name),
-        h('small', { class: outside ? 'outside' : 'distance' }, v.distance(id)),
+        h(
+          'small',
+          { class: outside ? 'outside' : 'distance' },
+          v.distance(id),
+          !own && !outside && onlineNow(a, [id]),
+        ),
       ),
     ),
     bio.text && p(bio.text),
@@ -548,6 +577,7 @@ export function profile(a, m, signal) {
           s.following.has(id) ? 'Check' : 'Plus',
           { 'aria-pressed': String(s.following.has(id)) },
         ),
+        friendButton(a, id),
         s.canTalk(id) && btn('Message', () => a.show('chat', { id }), 'primary', 'MessageCircle'),
         s.net.people.has(id) &&
           btn(

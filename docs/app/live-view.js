@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { queuedStatus } from './message-delivery.js'
 import { mailEnabled } from './message-inbox.js'
 import { enableLive, endpoints } from './live.js'
 import { deviceName } from './device-names.js'
@@ -280,7 +279,7 @@ export function liveSettings(a, m, signal) {
   const paired = hasOtherDevice(s) || syncEnabled(s.prefs)
   const saves =
     s.browser &&
-    check('confirmSaves', 'Let senders know when a message arrives. Reading it stays private.', {
+    check('confirmSaves', 'Confirm delivery over direct connections.', {
       checked: s.prefs.live && settings.get('confirmSaves') === true,
       onchange:
         s.prefs.live &&
@@ -303,7 +302,8 @@ export function liveSettings(a, m, signal) {
     'select',
     { name: 'calls' },
     h('option', { value: 'network' }, 'Anyone in my network'),
-    h('option', { value: 'direct' }, 'My direct links only'),
+    h('option', { value: 'known' }, 'People I know'),
+    h('option', { value: 'direct' }, 'In-person links only'),
     h('option', { value: 'off' }, 'No incoming calls'),
   )
   const ice = live.automatic
@@ -465,60 +465,6 @@ export function liveSettings(a, m, signal) {
       ),
     link('guide.html#live', 'How direct connections work'),
   )
-}
-export function copyStatus(a, event, signal, latest) {
-  const { s, live } = a
-  if (s.demo || event.body.type !== 'mail') return null
-  if (!s.browser) {
-    // A shared history is checked against the service before chat opens.
-    // Show the latest outgoing entry once, without implying a read receipt.
-    if (!latest || s.offline) return null
-    return h(
-      'details',
-      { class: 'copyStatus' },
-      h('summary', null, 'Saved by the service'),
-      fine('Others can pick it up when they connect. You can’t tell who has read it.'),
-    )
-  }
-  if ((event.grant ?? event.author) !== s.slot) return null
-  if (mailEnabled(s)) return queuedStatus(a, event, signal, latest)
-  if (!s.prefs.live) return null
-  const others = event.body.members.filter((id) => id !== s.user)
-  const label = h('summary')
-  const info = fine()
-  const panel = h('details', { class: 'copyStatus' }, label, info)
-  let previous
-  status(live, signal, () => {
-    panel.hidden = !s.prefs.live || !s.canChat(event.body.members)
-    if (panel.hidden) return
-    const confirmed = others.filter((id) => live.copies.get(event.id)?.has(id))
-    const names = confirmed.map((id) => s.person(id).name)
-    const current = JSON.stringify(names)
-    if (current === previous) return
-    previous = current
-    label.textContent =
-      confirmed.length === 0
-        ? 'Saved here'
-        : others.length === 1
-          ? 'Copy confirmed'
-          : confirmed.length + ' of ' + others.length + ' confirmed'
-    panel.classList.toggle('confirmed', confirmed.length > 0)
-    info.textContent = [
-      names.length
-        ? (names.length === 1
-            ? 'A device confirmed saving a copy for '
-            : 'Devices confirmed saving copies for ') +
-          new Intl.ListFormat('en').format(names) +
-          '. This doesn’t tell you if anyone read it.'
-        : '',
-      confirmed.length < others.length
-        ? 'Confirmations are optional. A message can arrive without one.'
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' ')
-  })
-  return panel
 }
 export function conversationStatus(a, m, signal) {
   if (a.s.demo) return null

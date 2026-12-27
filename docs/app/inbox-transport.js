@@ -19,8 +19,9 @@ export async function tagFor(data) {
 
 // No bearer token in a URL, redirect, diagnostic report or service worker
 // cache. Conditional writes also protect against an older tab finishing last.
-export async function exchange(method, address, signal, { tag, data, receipt } = {}) {
+export async function exchange(method, address, signal, { tag, data, receipt, online } = {}) {
   const headers = { Authorization: 'Bearer ' + address }
+  if (method === 'GET' && online) headers['X-Online'] = online
   if (method === 'PUT') {
     headers['Content-Type'] = 'application/octet-stream'
     if (tag) headers['If-Match'] = tag
@@ -62,6 +63,7 @@ export async function exchange(method, address, signal, { tag, data, receipt } =
   )
     throw new SyncIssue('unavailable')
   const result = { tag: etag, receipt: proof, waiting: status === 200 }
+  if (method === 'GET') result.online = response.headers.get('X-Online')
   if (status === 200 && method === 'GET') {
     result.data = await readBounded(response.body, maxInboxBytes)
     if (etag !== (await tagFor(result.data))) throw new SyncIssue('invalid')

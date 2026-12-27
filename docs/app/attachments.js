@@ -41,8 +41,8 @@ export function messageSummary(data) {
   return nameOf(data) + (data.text || data.alt ? ' · ' + (data.text || data.alt) : '')
 }
 
-// Use a local URL for the lifetime of this view only. Readers explicitly
-// open media. A conversation preview never asks a decoder to handle it.
+// Use local URLs only for the lifetime of the open conversation. An inbox
+// preview or search result never decodes a picture or starts a download.
 function player(data, signal) {
   const voice = isVoice(data)
   const bytes = decode(data.data)
@@ -122,6 +122,8 @@ export function attachmentLine(a, chat, event, data, signal) {
   }
   const status = h('small', { role: 'status' })
   const cached = data.file ? chat.loadedFiles?.get(event.id) : data
+  const automatic = a.s.prefs.transport.get('chatMedia') !== false && !a.v.pause(event.author)
+  const show = cached && (automatic || chat.openMedia.has(event.id))
   const toggle = btn(
     voice ? 'Open voice note' : 'Show photo',
     async () => {
@@ -141,25 +143,36 @@ export function attachmentLine(a, chat, event, data, signal) {
           return
         }
         if (!current()) return
-        if (!voice) {
-          // Repainting the chat and returning from zoom must never refetch.
-          const files = (chat.loadedFiles ??= new Map())
-          if (files.size >= 4) files.delete(files.keys().next().value)
-          files.set(event.id, content)
-        }
+        // Retain a few recent files across chat repaints and zoom.
+        const files = (chat.loadedFiles ??= new Map())
+        if (files.size >= 4) files.delete(files.keys().next().value)
+        files.set(event.id, content)
         status.textContent = ''
       }
-      if (!voice) chat.openPhotos.add(event.id)
+      chat.openMedia.add(event.id)
       toggle.replaceWith(...opened(content))
     },
     'secondary compact',
     voice ? 'AudioLines' : 'Image',
   )
+  // A separate temporary file discloses its request to the group host.
+  // Only opted-in readers fetch it as it comes into view, never from search.
+  if (!cached && automatic && a.s.restricted && a.s.prefs.transport.get('chatDownloads') === true) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || signal.aborted) return
+      observer.disconnect()
+      toggle.click()
+    })
+    observer.observe(toggle)
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+  }
   return div(
     'privateMedia',
-    fine(voice ? seconds(data.duration) + ' · Voice note' : data.alt),
+    voice
+      ? fine(seconds(data.duration) + ' · Voice note')
+      : (!show || data.alt !== 'Photo') && fine(data.alt),
     data.file && fine(size(data.file.bytes) + ' · Shared for up to ' + duration(data.file.days)),
-    !voice && cached && chat.openPhotos.has(event.id)
+    show
       ? opened(cached)
       : data.file && !a.s.restricted
         ? fine('Open this conversation on its original service to load the file.')

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { audiences, audience } from './presence.js'
+import { deviceCheck, readReceiptControl } from './message-delivery.js'
 import { canOfferInbox } from './device-sync.js'
 import { savePortrait } from './visibility.js'
 import { about, defaults, saveProfile } from './visibility.js'
@@ -51,6 +53,34 @@ import {
   toast,
   errorText,
 } from './dom.js'
+
+function onlineControl(s) {
+  const select = h(
+    'select',
+    { name: 'presence' },
+    [...audiences].map(([value, text]) => h('option', { value }, text)),
+  )
+  select.value = audience(s)
+  select.onchange = async () => {
+    const value = select.value
+    select.disabled = true
+    try {
+      await s.changePreferences((p) => p.transport.set('presence', value))
+      toast('Saved on this device.')
+    } catch {
+      select.value = audience(s)
+      toast('Couldn’t save that choice.', true)
+    } finally {
+      select.disabled = false
+    }
+  }
+  return stack(
+    label('Who can see when I’m online?', select),
+    fine(
+      '“People I know” includes in-person links and accepted friends. This setting applies only to this device.',
+    ),
+  )
+}
 
 function visibility(field, caption, change) {
   const show = (visible) => {
@@ -529,6 +559,29 @@ export function settings(a, m, signal) {
           s.canJoinInvitation &&
             btn('I have a group invitation', () => a.show('openInvitation'), '', 'Link2'),
         ],
+        ['online status presence visible active open friends people I know', active && onlineControl(s)],
+        [
+          'chat media photos pictures voice notes automatic show tap',
+          active &&
+            deviceCheck(
+              s,
+              'chatMedia',
+              'Show photos and voice controls automatically in chat.',
+              s.prefs.transport.get('chatMedia') !== false,
+            ),
+        ],
+        [
+          'download temporary files chat media photos voice notes',
+          active &&
+            s.restricted &&
+            s.prefs.transport.get('chatMedia') !== false &&
+            deviceCheck(
+              s,
+              'chatDownloads',
+              'Also load temporary files automatically. Your group service sees each request.',
+              s.prefs.transport.get('chatDownloads') === true,
+            ),
+        ],
         [
           'notifications push',
           s.restricted &&
@@ -536,9 +589,13 @@ export function settings(a, m, signal) {
             btn('Chat alerts', () => a.show('chatAlerts'), '', 'Bell'),
         ],
         [
-          'messages inbox send receive delivery',
+          'messages inbox send receive delivery read receipts seen',
           canOfferInbox(s) &&
             btn('Message delivery', () => a.show('deliverySettings'), '', 'MessageCircle'),
+        ],
+        [
+          'read receipts seen',
+          active && !canOfferInbox(s) && (!s.browser || s.prefs.live) && readReceiptControl(s),
         ],
         [
           'live online call video chat',

@@ -3293,6 +3293,24 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
   display: grid;
   place-items: center;
 }
+.onlineNow:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+  margin-inline-start: 0.6em;
+  color: var(--teal);
+  font: 600 12px/1.4 "DM Sans", sans-serif;
+  letter-spacing: normal;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.onlineNow::before {
+  content: "";
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: #11966a;
+}
 .threadPreview { display: grid; gap: 4px; min-width: 0; }
 .threadPreview > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .threadPreview small { font-size: 14px; font-weight: 450; }
@@ -3534,7 +3552,13 @@ dialog:has(.photoViewer) { width: min(96vw, 1120px); }
 .messageHead small, .replyAction { font-size: 12px; }
 .copyStatus { max-width: min(35ch, 100%); color: var(--muted); font-size: 12px; }
 .copyStatus summary { text-align: end; cursor: pointer; min-height: 32px; padding: 7px 2px; list-style-position: inside; }
-.copyStatus.confirmed summary { color: var(--teal); font-weight: 600; }
+.copyStatus summary[data-mark]:not([data-mark=""]) { list-style: none; }
+.copyStatus summary[data-mark]:not([data-mark=""])::-webkit-details-marker { display: none; }
+.messageTicks { display: inline-flex; vertical-align: -0.22em; margin-inline-end: 0.35em; }
+.messageTicks .i { width: 1.25em; height: 1.25em; stroke-width: 2.5; }
+.messageTicks .i + .i { margin-inline-start: -0.76em; }
+.copyStatus summary[data-mark="seen"], .outboundState[data-mark="seen"] { color: var(--teal); font-weight: 650; }
+.copyStatus summary:hover { text-decoration: underline; }
 .copyStatus small { display: block; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .replyAction { gap: 4px; padding: 6px 2px; color: var(--teal); }
 .bubbles { padding: 4px 8px 6px 5px; max-height: 45dvh; }
