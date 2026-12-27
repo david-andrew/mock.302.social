@@ -526,12 +526,6 @@ export function settings(a, m, signal) {
         '',
         null,
         [
-          'name bio about photo picture avatar image',
-          s.primary
-            ? btn('Edit profile', () => a.show('edit'), '', 'Pencil')
-            : !s.frozen && btn('Profile photo', () => a.show('profilePhoto'), '', 'Image'),
-        ],
-        [
           'audience public private posts pets who can see sharing visibility hide',
           btn('Privacy', () => a.show('privacy'), '', 'Eye'),
         ],
