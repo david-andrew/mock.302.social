@@ -306,7 +306,13 @@ export function liveSettings(a, m, signal) {
     h('option', { value: 'direct' }, 'My direct links only'),
     h('option', { value: 'off' }, 'No incoming calls'),
   )
-  const ice = useIce(settings.get('ice') ?? true)
+  const ice = live.automatic
+    ? check(
+        'ice',
+        'Allow Google and the call relay to help across networks. They see your IP address.',
+        { checked: settings.get('ice') ?? true },
+      )
+    : useIce(settings.get('ice') ?? true)
   if (live.automatic && !s.prefs.live)
     ice.onchange = async (event) => {
       const field = event.target

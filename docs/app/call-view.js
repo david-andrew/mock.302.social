@@ -86,6 +86,7 @@ export function placeCall(a, m, signal) {
   const state = h('p', { role: 'status' }, 'Connecting…')
   const controls = div('row')
   let busy = false
+  const progress = new Map()
   let timer, deadline, unsubscribe
   const alive = () => !signal.aborted && a.modal === m && m.kind === 'placeCall'
   const stop = () => {
@@ -93,6 +94,7 @@ export function placeCall(a, m, signal) {
     clearInterval(timer)
     unsubscribe?.()
     if (live.dialing === m.members) {
+      live.dialProgress = null
       live.dialing = null
       if (!live.enabled) live.suspend('off')
     }
@@ -115,11 +117,18 @@ export function placeCall(a, m, signal) {
       return failed('Another tab is handling calls. Use that tab or close it and try again.')
     if (navigator.onLine === false || live.state === 'offline')
       return failed('You’re offline. Reconnect and try again.')
-    if (live.state !== 'on') return
+    if (live.state !== 'on') {
+      state.textContent = 'Connecting to the call service…'
+      return
+    }
     const { absent } = calls.route(m.members)
     if (absent.length) {
-      state.textContent =
-        'Connecting to ' + displayNames(s, absent) + '… They’ll need 302 open and unlocked.'
+      const missing = displayNames(s, absent)
+      if (absent.every((id) => progress.get(id) === 'away'))
+        state.textContent = 'Waiting for ' + missing + ' to open and unlock 302…'
+      else if (absent.some((id) => progress.get(id) === 'connecting'))
+        state.textContent = 'Setting up the call with ' + missing + '…'
+      else state.textContent = 'Connecting to ' + missing + '…'
       for (const id of absent) live.reach(id, true)
       return
     }
@@ -145,15 +154,31 @@ export function placeCall(a, m, signal) {
     if (!alive()) return
     trace('call', 'begin')
     live.dialing = m.members
+    live.dialProgress = (owner, result) => {
+      if (!alive() || busy || owner === s.user || !m.members.includes(owner)) return
+      // A second device being away mustn't hide a responding phone.
+      if (progress.get(owner) === 'connecting' || progress.get(owner) === result) return
+      progress.set(owner, result)
+      trace(
+        'call',
+        result === 'away' ? 'off' : result === 'connecting' ? 'starting' : 'NetworkError',
+      )
+      void connect()
+    }
     if (!live.controller && live.state !== 'tab') live.suspend('off')
     live.update()
-    deadline = setTimeout(
-      () =>
+    deadline = setTimeout(() => {
+      const { absent } = calls.route(m.members)
+      if (absent.length && absent.every((id) => progress.get(id) === 'away'))
         failed(
-          'Couldn’t connect. Check that everyone has the latest 302 open, or try another network.',
-        ),
-      30000,
-    )
+          'No device answered for ' +
+            displayNames(s, absent) +
+            '. Ask them to open the latest 302 and unlock it.',
+        )
+      else if (absent.some((id) => progress.get(id) === 'connecting'))
+        failed('A device responded, but the call couldn’t connect. Try another network.')
+      else failed('Couldn’t reach the other devices. Check your connection and try again.')
+    }, 30000)
     timer = setInterval(connect, 3000)
     unsubscribe = live.subscribe(connect)
     void connect()

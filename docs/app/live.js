@@ -313,6 +313,12 @@ export class Live {
       url: service,
       signal: this.controller.signal,
       iceServers: this.ice ? [{ urls: stun }] : [],
+      // The room service can also carry encrypted media when direct ICE
+      // checks fail. Never give a room permission to choose a new host.
+      turnURL:
+        automaticCalls && this.ice ? 'turn:' + new URL(service).hostname + ':3478' : undefined,
+      useRelay: (peer) => peer.owner !== this.s.user && (!this.general || this.calling(peer.owner)),
+      connecting: (peer) => this.dialProgress?.(peer.owner, 'connecting'),
       allow: (peer) => this.allowed(peer),
       opened: (c) => this.open(c),
     }
@@ -474,6 +480,7 @@ export class Live {
       const ended = (why) => {
         if (this.pending.get(slot) !== token) return
         this.pending.delete(slot)
+        if (why) this.dialProgress?.(endpoint(this.s.net, slot)?.owner, why)
         if (why && why !== 'away') this.failed(why)
         this.changed()
         queueMicrotask(() => this.pump())
