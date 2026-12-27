@@ -502,7 +502,7 @@ function deliveryChoice(service) {
       value: 'local',
       required: true,
     }),
-    fine('You can change this in Settings → Chats and sharing → Shared relay.'),
+    fine('You can change this in Settings → Sync and servers → Shared relay.'),
   )
 }
 function deliverySettings(data, service, choicePanel) {
@@ -813,8 +813,8 @@ export function deviceAccess(a, m, signal) {
       ),
     here &&
       !s.frozen &&
-      btn('Change automatic lock', () => a.show('unlockSettings', { timer: true }), 'text', 'Lock'),
-    here && btn('Lock this device', lockAll, 'text', 'Lock'),
+      btn('Change automatic lock', () => a.show('unlockSettings', { timer: true }), 'text', 'Clock'),
+    here && btn('Lock 302 now', lockAll, 'text', 'Lock'),
     remote &&
       btn(
         'Request a lock',
@@ -875,6 +875,16 @@ export function deviceAccess(a, m, signal) {
     !here && !s.primary && fine('Use the original device to remove a linked device.'),
   )
 }
+export function syncButton(a, style = '') {
+  const { s } = a
+  return (
+    !s.demo &&
+    !s.frozen &&
+    (hasOtherDevice(s) || syncEnabled(s.prefs) || automaticSync(s)) &&
+    btn('Sync my devices', () => a.show('deviceSync'), style, 'RefreshCw')
+  )
+}
+
 export function devices(a) {
   const s = a.s
   const rows = devicesFor(s.net, s.user)
@@ -898,8 +908,7 @@ export function devices(a) {
           (present.length < maxDevices
             ? btn('Add device', () => a.show('addDevice'), 'primary', 'Plus')
             : note('Remove a device before adding another.')),
-        (hasOtherDevice(s) || syncEnabled(s.prefs) || automaticSync(s)) &&
-          btn('Sync my devices', () => a.show('deviceSync'), 'secondary', 'RefreshCw'),
+        syncButton(a, 'secondary'),
       ),
     !s.frozen &&
       hasOtherDevice(s) &&

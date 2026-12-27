@@ -89,7 +89,7 @@ export function applyPreset(s, name, reviewed) {
 
 function sentence(s, name) {
   if (name === 'private')
-    return 'This device contacts no helper service until you ask it to. You send changes to your other devices yourself.'
+    return 'Automatic delivery and sync are off. You share messages and changes yourself.'
   return canOfferInbox(s)
     ? 'Messages go out automatically. Your devices stay in sync.'
     : 'Connects with the usual helper services when needed. This site has no automatic sync between devices.'
@@ -109,7 +109,7 @@ export function presetControl(a) {
       note(
         strong('Uses your shared service'),
         p(
-          'It keeps this device up to date and is contacted whenever 302 is open. Manage it below in Chats and sharing.',
+          'It keeps this device up to date and is contacted whenever 302 is open. Choose Shared relay below to manage it.',
         ),
       ),
     )

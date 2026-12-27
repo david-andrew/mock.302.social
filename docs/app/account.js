@@ -12,9 +12,9 @@ import { inviteButton } from './service-invite.js'
 import { optionalRelay } from './relay-settings.js'
 import { quickMethods, unlockLabel } from './access-methods.js'
 import { lockExplanation } from './remote-lock.js'
-import { duration } from './session-lock.js'
+import { duration, lockLabel } from './session-lock.js'
 import { Session } from './session.js'
-import { enrollment, newDevice } from './devices.js'
+import { enrollment, newDevice, syncButton } from './devices.js'
 import { generatePhrase } from './passphrase.js'
 import { appUpdates } from './offline.js'
 import { photoButton, signupPhoto } from './profile-photo.js'
@@ -282,7 +282,7 @@ export function gate(v, open, restore = false, notice) {
           ? 'After you unlock, this browser stays signed in for ' +
               duration(v.idleMinutes) +
               ' after your last activity.'
-          : 'This browser will stay signed in until you choose Lock this device.',
+          : 'This browser will stay signed in until you choose Lock 302 now.',
       ),
     quick
       ? h(
@@ -302,7 +302,7 @@ export function gate(v, open, restore = false, notice) {
         h('summary', null, 'Can’t unlock your profile?'),
         !v.passkey &&
           p(
-            'Expecting a fingerprint prompt? Unlock first, then choose Settings → Remember this device.',
+            'Expecting a fingerprint prompt? Unlock first, then choose Settings → Sign-in and lock → Remember this device.',
           ),
         p('Check your password manager or try another linked device.'),
         link('guide.html#recovery', 'Help with a lost device'),
@@ -416,7 +416,7 @@ export function start(a, m, signal = a.signal) {
 }
 // Search the choices available to this profile only. Never index a display
 // name, public key, address or other account data. The query lives in this dialog.
-function settingsMenu(m, updates, common, ...groups) {
+function settingsMenu(m, ...groups) {
   const search = input('findSetting', 'Find a setting', {
     type: 'search',
     'aria-label': 'Find a setting',
@@ -432,14 +432,19 @@ function settingsMenu(m, updates, common, ...groups) {
   const opened = (m.sections ??= new Set())
   const rows = []
   const blocks = []
-  const section = (heading, choices) => {
+  const section = ([heading, symbol, ...choices]) => {
     const content = div('actions')
     for (const [keywords, child, ...context] of choices) {
       if (!child) continue
       const row = div('settingRow', child, context)
-      const text = (child.matches('button,a') ? child : child.querySelector('button,summary,a'))
-        ?.textContent
-      rows.push({ row, words: (heading + ' ' + text + ' ' + keywords).toLowerCase() })
+      const text = child.matches('button,a')
+        ? child.textContent
+        : child.querySelector('summary')?.textContent
+      rows.push({
+        row,
+        section: heading.toLowerCase(),
+        words: [text, keywords].join(' ').toLowerCase(),
+      })
       content.append(row)
     }
     if (!content.childElementCount) return
@@ -450,13 +455,16 @@ function settingsMenu(m, updates, common, ...groups) {
             class: 'settingsMore',
             open: opened.has(heading),
             ontoggle: (e) => {
-              if (!m.find) {
-                if (e.target.open) opened.add(heading)
-                else opened.delete(heading)
+              if (m.find?.trim()) return
+              if (!e.target.open) opened.delete(heading)
+              else if (!opened.has(heading)) {
+                opened.add(heading)
+                // Reveal the choices even when the heading was at the bottom of a phone.
+                e.target.scrollIntoView({ block: 'nearest' })
               }
             },
           },
-          h('summary', null, heading),
+          h('summary', null, icon(symbol), heading),
           content,
         )
       : content
@@ -466,23 +474,24 @@ function settingsMenu(m, updates, common, ...groups) {
   const menu = div(
     'settingsMenu',
     div('search', icon('Search'), search),
-    section('', common),
-    groups.map(([heading, ...choices]) => section(heading, choices)),
+    groups.map(section),
     empty,
   )
   const filter = () => {
     m.find = search.value
     const terms = m.find.trim().toLowerCase().split(/\s+/)
     const filtering = !!terms[0]
-    for (const { row, words } of rows) row.hidden = !terms.every((t) => words.includes(t))
+    // A search for "backup" should find Back up profile without also showing
+    // Forget this profile just because it lives under Storage and backups.
+    const matches = (text) => terms.every((term) => text.includes(term))
+    const direct = rows.some(({ words }) => matches(words))
+    for (const { row, words, section } of rows)
+      row.hidden = !matches(direct ? words : section + ' ' + words)
     for (const { block, content, heading } of blocks) {
       block.hidden = !content.querySelector('.settingRow:not([hidden])')
       if (heading) block.open = filtering || opened.has(heading)
     }
-    const matchesUpdate =
-      updates &&
-      terms.every((t) => 'app version check for updates refresh reload upgrade'.includes(t))
-    empty.hidden = matchesUpdate || rows.some((item) => !item.row.hidden)
+    empty.hidden = rows.some((item) => !item.row.hidden)
   }
   search.addEventListener('input', filter)
   filter()
@@ -493,12 +502,9 @@ export function settings(a, m, signal) {
   const s = a.s
   const real = !s.demo
   const active = real && !s.frozen
-  const updates = real && appUpdates(a, signal)
   const host = s.restricted && s.primary && !s.offline && s.access?.canInvite
   return stack(
     title('Settings'),
-    updates,
-    presetControl(a),
     s.demo && a.startButton(),
     real &&
       s.restoring &&
@@ -510,8 +516,9 @@ export function settings(a, m, signal) {
       ),
     settingsMenu(
       m,
-      updates,
       [
+        '',
+        null,
         [
           'name bio about photo picture avatar image',
           s.primary
@@ -520,14 +527,19 @@ export function settings(a, m, signal) {
         ],
         [
           'audience public private posts pets who can see sharing visibility hide',
-          btn('Privacy', () => a.show('privacy'), '', 'Lock'),
+          btn('Privacy', () => a.show('privacy'), '', 'Eye'),
         ],
         [
-          'phone laptop computer add link pair sync lost remove revoke access',
+          'phone laptop computer add link pair sync lost stolen missing remove revoke access rename',
           real && btn('Devices', () => a.show('devices'), '', 'MonitorSmartphone'),
         ],
+        ['group invite invitation host', host && inviteButton(a)],
+      ],
+      [
+        'Sign-in and lock',
+        'KeyRound',
         [
-          'fingerprint face touch biometric pin key passkey quick unlock remember sign in login',
+          'fingerprint finger print face id touch biometric pin key passkey quick unlock remember sign in log in login screen',
           active &&
             btn(
               s.vault.passkey ? 'Unlock on this device' : 'Remember this device',
@@ -535,28 +547,27 @@ export function settings(a, m, signal) {
               '',
               'Fingerprint',
             ),
-        ],
-        [
-          'stay signed in timeout idle log out sign in login',
           active &&
-            btn('Automatic lock', () => a.show('unlockSettings', { timer: true }), '', 'Lock'),
-          real &&
-            s.vault.loginId &&
             fine(
-              s.vault.idleMinutes
-                ? 'Signed in for ' + duration(s.vault.idleMinutes) + ' after last use.'
-                : 'Signed in until you lock it.',
+              s.vault.passkey
+                ? 'Test or change quick unlock.'
+                : 'Use a fingerprint, face, PIN or security key.',
             ),
         ],
         [
-          'backup save download recovery restore',
-          real && btn('Back up profile', () => a.show('backup'), '', 'Download'),
+          'stay signed in timeout idle timer time switch away sign in log in login',
+          active &&
+            btn('Automatic lock', () => a.show('unlockSettings', { timer: true }), '', 'Clock'),
+          active && fine(lockLabel(s.vault.sessionMode, s.vault.idleMinutes)),
         ],
-        ['sign out log out logout', real && btn('Lock this device', lockAll, '', 'Lock')],
-        ['group invite invitation host', host && inviteButton(a)],
+        [
+          'password security sign in log in login',
+          real && btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
+        ],
       ],
       [
         'Chats and sharing',
+        'MessagesSquare',
         ['friend invite invitation meet', !host && inviteButton(a)],
         [
           'join host private link',
@@ -564,7 +575,7 @@ export function settings(a, m, signal) {
             btn('I have a group invitation', () => a.show('openInvitation'), '', 'Link2'),
         ],
         [
-          'online status presence visible active open friends people I know',
+          'privacy who can see online status presence visible active open friends people I know',
           active && onlineControl(s),
         ],
         [
@@ -605,7 +616,7 @@ export function settings(a, m, signal) {
           active && !canOfferInbox(s) && (!s.browser || s.prefs.live) && readReceiptControl(s),
         ],
         [
-          'live online call video chat',
+          'live online call video voice chat who can call me',
           active && btn('Direct connections', () => a.show('live'), '', 'Radio'),
           active &&
             fine(
@@ -614,6 +625,36 @@ export function settings(a, m, signal) {
                 : 'Call when you’re both online.',
             ),
         ],
+      ],
+      [
+        'Storage and backups',
+        'HardDrive',
+        [
+          'backups save download recovery restore check file',
+          real && btn('Back up profile', () => a.show('backup'), '', 'Download'),
+        ],
+        [
+          'capacity space usage full',
+          real && btn('Storage space', () => a.show('storage'), '', 'HardDrive'),
+        ],
+        [
+          'install download cache app use without internet connection saved',
+          real && btn('Offline copy', () => a.show('offline'), '', 'WifiOff'),
+        ],
+        [
+          'delete remove reset erase browser account',
+          real && btn('Forget this profile', () => a.show('forget'), 'danger', 'Trash2'),
+          real && fine('Removes your copy from this browser.'),
+        ],
+      ],
+      [
+        'Sync and servers',
+        'Network',
+        [
+          'connection settings presets automatic private custom mode delivery how 302 runs on this device',
+          presetControl(a),
+        ],
+        ['phone computer laptop automatic sync', syncButton(a)],
         [
           'manual file transfer send receive',
           s.browser && active && btn('Exchange updates', () => a.show('transfer'), '', 'RefreshCw'),
@@ -627,35 +668,28 @@ export function settings(a, m, signal) {
           real &&
             (!s.frozen || !s.browser) &&
             btn('Shared relay', () => a.show('relaySettings'), '', 'Network'),
-          real && !s.browser && fine((s.restricted ? 'Invitation-only · ' : '') + s.base),
-        ],
-      ],
-      [
-        'Privacy and storage',
-        [
-          'password security',
-          real && btn('Change passphrase', () => a.show('changePassphrase'), '', 'KeyRound'),
+          real &&
+            (s.browser
+              ? fine('Connect to a server run by you or your group.')
+              : fine((s.restricted ? 'Invitation-only · ' : '') + s.base)),
         ],
         [
-          'capacity space',
-          real && btn('Storage and backups', () => a.show('storage'), '', 'HardDrive'),
-        ],
-        [
-          'install download cache app use without internet connection saved',
-          real && btn('Offline copy', () => a.show('offline'), '', 'WifiOff'),
-        ],
-        [
-          'review safety bots',
-          btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
-        ],
-        ['safety lost', link('guide.html#safety', 'Privacy and device loss')],
-        [
-          'delete remove reset erase',
-          real && btn('Forget this profile', () => a.show('forget'), 'danger', 'Trash2'),
+          'host a group server self hosting setup invitation computer laptop',
+          active &&
+            h(
+              'a',
+              { href: 'host.html', class: 'text', target: '_blank', rel: 'noreferrer' },
+              'How to host a group ↗',
+            ),
         ],
       ],
       [
         'Tools and other apps',
+        'Wrench',
+        [
+          'review safety bots check ins',
+          btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
+        ],
         [
           'explore debate',
           btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
@@ -684,6 +718,9 @@ export function settings(a, m, signal) {
       ],
       [
         'Help and updates',
+        'CircleHelp',
+        ['app version check for updates refresh reload upgrade', real && appUpdates(a, signal)],
+        ['safety lost phone stolen', link('guide.html#recovery', 'Help with a lost device')],
         [
           'debug diagnostic record issue report',
           real && btn('Troubleshooting', () => openDiagnostics(), '', 'CircleHelp'),
@@ -692,6 +729,15 @@ export function settings(a, m, signal) {
         ['about', link('guide.html#about', 'Why 302?')],
         ['LLAP', link('protocol/protocol.md', 'Read the open protocol ↗')],
         ['code github', link('source.html', 'Source & licenses')],
+      ],
+      [
+        '',
+        null,
+        [
+          'sign out signout log out logout lock this device',
+          real && btn('Lock 302 now', lockAll, 'lockNow', 'Lock'),
+          real && fine('In every tab of this browser.'),
+        ],
       ],
     ),
   )

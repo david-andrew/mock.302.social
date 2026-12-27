@@ -270,7 +270,7 @@ export function unlockSettings(a, m, signal) {
       m.saved === 'enable' && testUnlock(a, added, signal),
       m.saved === 'enable' &&
         fine('Automatic lock · ', lockLabel(s.vault.sessionMode, s.vault.idleMinutes)),
-      s.vault.loginId && fine('Use Settings → Lock this device to lock all tabs in this browser.'),
+      s.vault.loginId && fine('Use Settings → Lock 302 now to lock all tabs in this browser.'),
       m.saved === 'timer' &&
         s.vault.sessionMode === 'away' &&
         !item &&
@@ -321,7 +321,7 @@ export function unlockSettings(a, m, signal) {
         ),
         inputPass,
         error,
-        submit('Save lock time', 'Lock', 'primary', 'Saving…'),
+        submit('Save lock time', 'Clock', 'primary', 'Saving…'),
       ),
       link('guide.html#automatic-lock', 'How staying signed in works'),
     )
@@ -332,7 +332,7 @@ export function unlockSettings(a, m, signal) {
       a.renderModal()
     },
     'text',
-    'Lock',
+    'Clock',
   )
   if (item && !m.adding)
     return stack(

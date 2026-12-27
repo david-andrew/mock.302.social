@@ -21,7 +21,7 @@ function explain({ available, platform, prf }) {
     screen +
     ' ' +
     encryption +
-    ' Your password manager also needs to support it. Choose Settings → Remember this device. Wait for “Device remembered”, then choose Try it now.'
+    ' Your password manager also needs to support it. Choose Settings → Sign-in and lock → Remember this device. Wait for “Device remembered”, then choose Try it now.'
   )
 }
 

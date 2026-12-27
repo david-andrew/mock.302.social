@@ -250,7 +250,7 @@ export async function alertRegistration(signal) {
   const status = await ask(reg.active, '302.check', signal)
   if (!status?.alerts || !status.complete)
     throw Error(
-      'Reload this tab to finish updating. Check Settings → Offline copy if this continues.',
+      'Reload this tab to finish updating. Check Settings → Storage and backups → Offline copy if this continues.',
     )
   return reg
 }

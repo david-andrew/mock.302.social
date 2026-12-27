@@ -182,7 +182,7 @@
     <section class="prose" id="status">
       <h2>If messages slow down</h2>
       <p>On a browser profile, check <b>Settings → Chats and sharing → Message delivery</b> on both devices. Choose <b>Check now</b> while online. If a message says <b>Saved here</b>, the sender can <a href="#messages">send it from the original device</a>. A group with its own host uses the checks below.</p>
-      <p>On an invitation-only service, tap <b>Details</b> in the notice or go to <b>Settings → Chats and sharing → Service status</b>. Older updates can take longer at first. During a bigger slowdown, try a short message and wait to send photos or voice notes. If sending pauses, keep your draft. Check the conversation before sending again.</p>
+      <p>On an invitation-only service, tap <b>Details</b> in the notice or go to <b>Settings → Sync and servers → Service status</b>. Older updates can take longer at first. During a bigger slowdown, try a short message and wait to send photos or voice notes. If sending pauses, keep your draft. Check the conversation before sending again.</p>
       <p>If the notice asks for help, check who’s listed. A note that they’ve seen it means there’s no need to remind them. You can message them if you’re connected, or copy a short explanation to use in the app where you got your invitation. Nothing is sent for you.</p>
       <p>The organizer can choose <b>Be the service contact</b> on their original device. Anyone admitted can then see their name and public profile key in the service details. You can stop at any time. Acknowledging a problem tells the group you’ve seen it for up to two hours. Check again if the problem changes or gets worse.</p>
       <p>Keep a way to reach one another outside the app. A sleeping or disconnected computer can’t send a warning. If you can’t reconnect, check with the friend who invited you.</p>
@@ -488,9 +488,9 @@
       <p>A relay keeps updates until you next open the site. It’s useful when friends are online at different times. Agree on a service and its audience together. <b>Anyone with access can download the public history</b>, including old posts, links, reports, blocks and who messaged whom. Private message text stays encrypted. Keep a separate backup of your profile.</p>
       <p>Have an invitation? Follow the <a href="#group">group setup instructions</a>. When adding a device or checking a backup, enter the original service address, then select <b>invitation-only</b>. This identifies your profile to that service without a new invitation. Check the address first.</p>
       <p>Using a public relay? Enter the same trusted HTTPS address under <b>Advanced setup</b> when creating each profile. You still need to meet and confirm your links.</p>
-      <p>Already linked in your browsers? Exchange the latest updates, then pause posting. A person who runs a server can choose <b>Settings → Chats and sharing → Shared relay → Prepare a new relay</b> on one device. Agree before sharing the group’s history. Follow the <a href="https://github.com/david-andrew/llap#start-a-new-relay-from-a-browser-network">server setup instructions</a>. No service is created by the website.</p>
+      <p>Already linked in your browsers? Exchange the latest updates, then pause posting. A person who runs a server can choose <b>Settings → Sync and servers → Shared relay → Prepare a new relay</b> on one device. Agree before sharing the group’s history. Follow the <a href="https://github.com/david-andrew/llap#start-a-new-relay-from-a-browser-network">server setup instructions</a>. No service is created by the website.</p>
       <ol>
-        <li>On each device, open <b>Settings → Chats and sharing → Shared relay</b>. Enter the service address and choose <b>Check relay</b>. This downloads public records. The service sees your internet address. Your browser uploads nothing from your profile during the check.</li>
+        <li>On each device, open <b>Settings → Sync and servers → Shared relay</b>. Enter the service address and choose <b>Check relay</b>. This downloads public records. The service sees your internet address. Your browser uploads nothing from your profile during the check.</li>
         <li>The service must have every signed change you have. Changes can arrive in a different order. Check the address and review any extra changes before choosing <b>Use this relay</b>. If anything is missing, keep your local copy and check with the operator.</li>
         <li>To leave, check for updates first, then choose <b>Switch to browser only</b>. Check your last signed change with a contact before resuming. If you’re restoring a backup, <b>Check with a relay</b> can also get updates once without joining.</li>
       </ol>
@@ -500,7 +500,7 @@
       <h2>Use my network in an app I run</h2>
       <p>For a short event, you might want to show a schedule to people connected to you. Your own service can check a visitor’s one-time proof against a saved copy of your network. No registration with 302.social is needed.</p>
       <ol>
-        <li>Get the latest updates from people you trust. On a browser-only profile, open <b>Settings → Chats and sharing → Exchange updates → Use in an app I run</b>.</li>
+        <li>Get the latest updates from people you trust. On a browser-only profile, open <b>Settings → Sync and servers → Exchange updates → Use in an app I run</b>.</li>
         <li>Choose a short time and tap <b>Prepare network file</b>. Save the file and copy the matching settings. These identify your profile and this exact copy, and tell the app when to stop using it.</li>
         <li>Follow the <a href="https://github.com/david-andrew/llap#run-the-check-without-a-relay">working example</a>. Keep the file outside the public website. Choose it yourself. A visitor only needs to approve a one-time proof.</li>
       </ol>
@@ -585,7 +585,7 @@
     </section>
     <section class="prose" id="presets">
       <h2>Choose how much runs by itself</h2>
-      <p>Open <b>Settings</b> and look under <b>How 302 runs on this device</b>. Pick a name to see what would change. Nothing changes until you confirm.</p>
+      <p>Open <b>Settings → Sync and servers</b>. Pick a name to see what would change. Nothing changes until you confirm.</p>
       <ul>
         <li><b>Automatic</b> is the default. Messages go out automatically and your devices stay in sync. Google can help your devices connect across networks when you use a direct connection.</li>
         <li><b>Private</b> turns off <a href="#messages">message delivery</a>, <a href="#device-sync">sync between your devices</a>, <a href="#live">direct connections</a> and Google’s help. This device contacts no helper service until you ask it to, for example when you link up with someone. 302 still loads and updates from this website.</li>
@@ -603,7 +603,7 @@
     <section class="prose" id="unlock">
       <h2>Remember this device</h2>
       <ol>
-        <li>Choose <b>Settings → Remember this device</b>. You may need to confirm twice.</li>
+        <li>Choose <b>Settings → Sign-in and lock → Remember this device</b>. You may need to confirm twice.</li>
         <li>Wait for <b>Device remembered</b>, then choose <b>Try it now</b>.</li>
         <li>Next time, choose <b>Unlock with this device</b> or the name you gave it.</li>
       </ol>
@@ -613,7 +613,7 @@
         <summary>I used my fingerprint, but 302 still asks for my passphrase</summary>
         <p>Check <b>Settings → Devices → Sign-in methods</b> for this browser. If it says <b>No quick unlock methods set up</b>, use <b>Remember this device</b> here. A password manager can save a login before 302 finishes checking whether it can open the encrypted profile. Keep your passphrase. You don’t need to link the phone again.</p>
         <p>If the provider can check you but can’t supply an encryption key, you can choose another provider or a security key. You may also see <b>Save a browser key</b>. This requires your permission and a fresh device check. It gives less protection because the key lives alongside the encrypted profile. Someone controlling this browser or running code on this site could use the key without that check. Only do this on a device you trust.</p>
-        <p>To ask for a check whenever you leave the app, choose <b>Settings → Automatic lock → Lock when I switch away</b>. If you use a shared service, 302 checks for lost-device requests first. You may still need the passphrase offline.</p>
+        <p>To ask for a check whenever you leave the app, choose <b>Settings → Sign-in and lock → Automatic lock → Lock when I switch away</b>. If you use a shared service, 302 checks for lost-device requests first. You may still need the passphrase offline.</p>
       </details>
       <details>
         <summary>Manage the ways I sign in</summary>
@@ -633,14 +633,14 @@
     </section>
     <section class="prose" id="automatic-lock">
       <h2>Stay signed in or lock when you leave</h2>
-      <p>Open <b>Settings → Automatic lock</b> on the device you want to change. Choose an option, enter this device’s passphrase and select <b>Save lock time</b>.</p>
+      <p>Open <b>Settings → Sign-in and lock → Automatic lock</b> on the device you want to change. Choose an option, enter this device’s passphrase and select <b>Save lock time</b>.</p>
       <ul>
         <li><b>Ask each time I open 302</b> is the default. A reload or a new tab asks you to unlock again. You can also set a timer for an open tab.</li>
         <li><b>Lock when I switch away</b> locks as soon as your browser tells 302 the tab is hidden. On a phone, set up <a href="#unlock">Remember this device</a> to use your screen lock when you return. Your phone decides whether to use a fingerprint, face or PIN.</li>
         <li><b>Stay signed in</b> reopens your profile in this browser, even after a restart. The suggested timer is two hours from your last activity in any 302 tab. Reloading and receiving messages don’t reset it. <b>Only when I lock it</b> turns the timer off.</li>
       </ul>
       <p><b>Anyone who can use this browser can use a signed-in profile.</b> Only stay signed in on a device you control. 302 saves a separate key in this browser. While the app is closed it can’t remove that key on a schedule. It checks the time before reopening.</p>
-      <p>Use <b>Settings → Lock this device</b> before handing it to someone. This ends the sign-in in every tab of this browser. Your choice applies again after you unlock. Locking ends calls and can discard unsaved changes. If you use a shared relay, 302 checks for a lock or removal before it reopens automatically. Offline, use your passphrase.</p>
+      <p>Use <b>Settings → Lock 302 now</b> before handing it to someone. This ends the sign-in in every tab of this browser. Your choice applies again after you unlock. Locking ends calls and can discard unsaved changes. If you use a shared relay, 302 checks for a lock or removal before it reopens automatically. Offline, use your passphrase.</p>
     </section>
     <section class="prose" id="lock-help">
       <h2>Who can help if I lose a device?</h2>
@@ -654,8 +654,8 @@
     </section>
     <section class="prose" id="storage">
       <h2>How much can I keep?</h2>
-      <p>An invitation-only service can show the space left for <b>everyone using that service</b> in Settings → Privacy and storage → Storage and backups. The counts come from the last update. At 80% the app asks you to contact the organizer. Leaving the service has no effect on existing records.</p>
-      <p><b>Settings → Privacy and storage → Storage and backups</b> shows how close your device is to two pilot limits. A profile holds 24 MiB before encryption. A complete exchange carries up to 25,000 signed records and 24 MiB including the wrapper. At 80% the app shows a reminder. Keep a current backup. Removing a post adds a record. It cannot shorten the signed history.</p>
+      <p>An invitation-only service can show the space left for <b>everyone using that service</b> in Settings → Storage and backups → Storage space. The counts come from the last update. At 80% the app asks you to contact the organizer. Leaving the service has no effect on existing records.</p>
+      <p><b>Settings → Storage and backups → Storage space</b> shows how close your device is to two pilot limits. A profile holds 24 MiB before encryption. A complete exchange carries up to 25,000 signed records and 24 MiB including the wrapper. At 80% the app shows a reminder. Keep a current backup. Removing a post adds a record. It cannot shorten the signed history.</p>
       <p>Choose <b>Check a backup file</b> to open the file without restoring it. The app compares saved drafts and preferences as well as signed history. If everything matches, you can remember the date here. The reminder stays in the encrypted profile. It doesn’t travel to your paired devices or carry over when restoring a file.</p>
       <p>Some browsers let you <a href="https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/persist" rel="noreferrer">request persistent storage</a>. This helps protect against automatic cleanup. Your browser decides whether to grant it. Clearing site data still removes this copy. Keep your backup elsewhere.</p>
       <p>If an update or a meeting would make your history too large to share or back up, the app refuses it and adds nothing. Ask the other person for a smaller history, or move to a group service. A public service gives a profile with no link there only a little space. Link with someone on it to add more.</p>
@@ -677,7 +677,7 @@
       <details>
         <summary>Restore from a backup</summary>
       <p>A backup replaces a device. Don’t run two copies of one backup. They can sign conflicting updates and freeze your access. Restoring cannot turn off a stolen copy.</p>
-        <p>On a replacement device choose <b>I have a profile → Restore from a backup</b>. Your backup opens read-only. Look at the last change shown. If anything is missing, choose <b>Check with a contact</b>. Get a signed update from another linked device or ask a friend to open <b>Settings → Chats and sharing → Exchange updates</b> and share their code, text or file. Keep your backup and passphrase to yourself.</p>
+        <p>On a replacement device choose <b>I have a profile → Restore from a backup</b>. Your backup opens read-only. Look at the last change shown. If anything is missing, choose <b>Check with a contact</b>. Get a signed update from another linked device or ask a friend to open <b>Settings → Sync and servers → Exchange updates</b> and share their code, text or file. Keep your backup and passphrase to yourself.</p>
         <p>Each contact can only supply changes they received. Try more than one if you’re unsure. Choose <b>Resume using this profile</b> only if you recognize your latest changes and the old copy is out of use. Otherwise stay read-only. Direct connections stay off until you enable them again.</p>
       </details>
       <details>
@@ -690,14 +690,14 @@
       </details>
       <details>
         <summary>Check a backup before you need it</summary>
-        <p>Before you need a backup, try <b>Settings → Back up profile → Check a backup file</b>. Open the file with its passphrase to check its signed history against this browser. Your current copy stays in place. Download a new backup after important changes.</p>
-        <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Privacy and storage → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. Quick unlock alone cannot replace a missing backup.</p>
+        <p>Before you need a backup, try <b>Settings → Storage and backups → Back up profile → Check a backup file</b>. Open the file with its passphrase to check its signed history against this browser. Your current copy stays in place. Download a new backup after important changes.</p>
+        <p>Keep your encrypted backup somewhere safe and your passphrase separate. You can use <b>Settings → Sign-in and lock → Change passphrase</b> on this device. Save a fresh backup afterward. Older files still open with their original passphrases. Quick unlock alone cannot replace a missing backup.</p>
       </details>
       <details>
         <summary>Choose a new passphrase</summary>
         <p>Use a password manager to generate and save a unique random password of at least 16 characters. Prefer words? Open <b>Suggest a password for me</b> under the passphrase field, then choose <b>Generate words</b>. Your device picks six random words by default. You can choose five to eight. Save the entire phrase in order, spaces included. If you use Copy, remember that other applications or your clipboard history may retain it.</p>
         <p><b>Keep your passphrase private.</b> Only the comparison words in Link up are for reading aloud. Never use them to unlock a profile.</p>
-        <p>On an unlocked device, choose <b>Settings → Privacy and storage → Change passphrase</b>. Save a new backup afterward.</p>
+        <p>On an unlocked device, choose <b>Settings → Sign-in and lock → Change passphrase</b>. Save a new backup afterward.</p>
       </details>
     </section>
     <section class="prose" id="troubleshooting">
@@ -717,14 +717,14 @@
     <section class="prose" id="app-updates">
       <h2>Update the app</h2>
       <p>New tabs use the latest version your browser has finished saving. An open tab stays as it is so you can finish a message, call or signup.</p>
-      <p>Open <b>Settings</b> to see the version running in this tab. Tap <b>Check for updates</b> beside the number. When the new version is ready, choose <b>Reload this tab</b> and unlock if asked. Your other tabs can stay open.</p>
-      <p>On earlier versions, look under <b>Settings → Help and updates → Check for app updates</b>.</p>
+      <p>Open <b>Settings → Help and updates</b> to see the version running in this tab. Tap <b>Check for updates</b> beside the number. When the new version is ready, choose <b>Reload this tab</b> and unlock if asked. Your other tabs can stay open.</p>
+      <p>In version 123 the button is at the top of Settings. Older versions call it <b>Check for app updates</b>.</p>
       <p><b>Keep your site data.</b> Clearing it can remove your profile and messages from this browser. You don’t need to clear your cache to update. Keep a <a href="#recovery">backup</a> somewhere safe.</p>
     </section>
     <section class="prose" id="offline">
       <h2>Use the app without a connection</h2>
       <p>302.social saves itself in your browser the first time you open it, along with this guide and the comparison words. After that it opens with or without a connection. There’s nothing to turn on.</p>
-      <p>If the browser couldn’t save everything, Home says so. Choose <b>Save it now</b> while you’re connected. <b>Settings → Privacy and storage → Offline copy</b> shows whether the saved copy is complete. Private windows and blocked site storage can stop a browser from keeping one.</p>
+      <p>If the browser couldn’t save everything, Home says so. Choose <b>Save it now</b> while you’re connected. <b>Settings → Storage and backups → Offline copy</b> shows whether the saved copy is complete. Private windows and blocked site storage can stop a browser from keeping one.</p>
       <p>You can bookmark this site or use your browser’s install or home screen command. Some devices keep a separate copy when you install. If you land on a fresh welcome screen, return to your original browser. Browsers can clear saved data, so keep a <a href="guide.html#recovery">separate backup</a> of your profile.</p>
       <p>A browser-only profile can still sign links, read saved conversations and write messages. You can <a href="guide.html#codes">link up in person</a> as usual. To pass posts and messages along, use <a href="guide.html#delivery">files or codes</a>. Outside writer pages, calls and direct connections need connectivity. A shared relay profile needs the relay for new changes and messages.</p>
     </section>

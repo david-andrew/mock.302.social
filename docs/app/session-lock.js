@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 export const delays = new Map([
-  [0, 'Only when I close this tab'],
+  [0, 'Unlock again in a new tab or after a reload'],
   [1, 'After 1 minute'],
   [5, 'After 5 minutes'],
   [15, 'After 15 minutes'],
@@ -27,7 +27,9 @@ export function lockLabel(mode, minutes) {
       'Lock when I switch away' +
       (minutes ? ' or after ' + duration(minutes) + ' without activity' : '')
     )
-  return delays.get(minutes) ?? delays.get(0)
+  return minutes && delays.has(minutes)
+    ? delays.get(minutes) + ' of inactivity, or when I open or reload 302'
+    : delays.get(0)
 }
 export function currentLogin(v, login, now = Date.now()) {
   return (
