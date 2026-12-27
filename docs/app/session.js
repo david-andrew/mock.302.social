@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { mailEnabled, configureMail, queueMail, pruneMail } from './message-inbox.js'
+import { mailEnabled, defaultMail, configureMail, queueMail, pruneMail } from './message-inbox.js'
 import { trace, traced } from './diagnostics.js'
 import { identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
@@ -484,6 +484,7 @@ export class Session {
       const { net, state } = await openDeviceSnapshot(this.me, latest.history)
       this.net.replace(net)
       this.prefs = personal(state)
+      if (this.browser) defaultMail(this.prefs, this)
       this.vault = latest
       await this.refreshContent()
       this.notify()
@@ -1493,7 +1494,7 @@ export class Session {
     await s.refreshContent()
     return s
   }
-  static async create(name, password, address = '', mail) {
+  static async create(name, password, address = '') {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const relay = relayOrigin(address)
     const me = await identity().catch((error) => {
@@ -1504,20 +1505,12 @@ export class Session {
     })
     const protectedKeys = await protect(me, password)
     const s = new Session(me, { ...protectedKeys, browser: !relay, relay })
-    if (!relay && mail !== undefined) configureMail(s.prefs, mail)
+    if (!relay) defaultMail(s.prefs)
     s.fresh = true
     await s.send({ type: 'profile', kind: 'person', name, box: me.box, bio: '' })
     return s
   }
-  static async install(
-    approval,
-    password,
-    address = '',
-    signal,
-    restricted = false,
-    automatic,
-    mail,
-  ) {
+  static async install(approval, password, address = '', signal, restricted = false, automatic) {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const { me, net, applicationData } = approval
     const relay = relayOrigin(address)
@@ -1531,7 +1524,7 @@ export class Session {
     try {
       signal?.throwIfAborted()
       const { prefs } = await importPrivate(net, me, s.prefs, applicationData, approval.from, net)
-      if (!relay && mail !== undefined) configureMail(prefs, mail)
+      if (!relay) defaultMail(prefs)
       if (!relay && automatic !== undefined && approval.automatic === true)
         setAutomatic(prefs, automatic)
       if (relay) {
@@ -1605,6 +1598,7 @@ export class Session {
       s.missingPhotos = missingPhotos
       s.net = net
       s.prefs = personal(state)
+      if (s.browser && !restore) defaultMail(s.prefs, s)
       if (restore) {
         s.prefs.backupCheck.clear()
         s.prefs.exchangeHints.clear()

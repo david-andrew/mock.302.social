@@ -136,7 +136,7 @@
       <p>Choose <b>Messages → New group</b>, pick two to seven friends and send a message.</p>
       <p>Can’t see <b>New group</b>? You need at least two friends in your network. You can <a href="#links">meet each one separately</a>. Everyone in the chat needs to be able to message everyone else.</p>
       <p><b>All online together?</b> You can <a href="#links">link up in person</a> and use <a href="#live">direct connections</a> while the app is open. Nobody needs to run a server.</p>
-      <p><b>On different schedules?</b> Have each person turn on <a href="#messages">message delivery</a>. Open 302 within seven days to pick up messages. You can use the profiles you already have.</p>
+      <p><b>On different schedules?</b> <a href="#messages">Messages</a> wait for you for seven days. Open 302 to pick them up.</p>
       <p><b>Want your own host and optional alerts?</b> Start with a <a href="#join">group invitation</a>. One volunteer keeps a computer online. Everyone else just needs a browser.</p>
       <div class="hostOptions">
         <a href="host.html">Host the group</a>
@@ -357,12 +357,12 @@
     <section class="prose" id="messages">
       <h2>Send a message</h2>
       <p>Choose <b>Messages</b>, then a person or <a href="#group">New group</a>. Check the names above the conversation.</p>
-      <p>For browser profiles, turn on <b>Message delivery</b> on each device. Look on Home or under <b>Settings → Chats and sharing</b>. You can send messages, letters, photos and voice notes while friends are away. A group with its own host already uses that service instead.</p>
+      <p>Send a message, letter, photo or voice note. On 302.social delivery is automatic, even if your friend is away. To change it, use <b>Settings → Chats and sharing → Message delivery</b>. A group with its own host already uses that service instead.</p>
       <ul>
         <li><b>Sending…</b> Keep 302 open until the upload finishes. An interrupted send retries when you reopen and unlock this device.</li>
         <li><b>Ready for pickup</b> means the encrypted update is waiting. Each friend needs to open and unlock 302 within seven days. A closed browser won’t ring or show an alert for this inbox.</li>
         <li><b>Delivered</b> means at least one device for each recipient confirmed saving a copy. It doesn’t tell you who read it.</li>
-        <li><b>Saved here</b> or <b>Pickup expired</b>? On the device that wrote it, open the conversation, tap that status under the latest message and choose <b>Send saved messages</b>. The update includes earlier messages. Turning delivery on alone won’t upload old messages.</li>
+        <li><b>Saved here</b> or <b>Pickup expired</b>? On the device that wrote it, open the conversation, tap that status under the latest message and choose <b>Send saved messages</b>. The update includes earlier messages. During the beta, updating from a version without automatic delivery also retries recent chat messages. Drafts stay unsent.</li>
       </ul>
       <p>Each send shares a network update with the recipients. This includes public posts, links, reports, blocks and message metadata through that send. The service sees internet addresses, timing and sizes. Turning off message delivery stops future checks and retries here. Copies already sent can still arrive.</p>
       <p>When delivery is off, use <a href="#live">direct connections</a> on both screens or choose <b>Save to chat</b> and <a href="#delivery">Send via another app</a>.</p>
@@ -404,7 +404,7 @@
       <p>If your group <a href="#group">shares a service</a>, look for <b>Saved by the service</b> under your latest message. Your friends can pick it up later. This doesn’t tell you whether anyone has read it.</p>
       <p><b>Lost the connection while sending?</b> Reopen 302.social on the device you used. Once it reconnects, it checks for the exact message, letter, post or reply you sent. If it finds it, it clears the matching draft. Newer edits stay put. Nothing is sent again automatically. Check the conversation before you try again. You’ll need to reattach any photos or recordings.</p>
       <p>If the connection drops while you’re typing, wait for <b>Draft saved on this device</b> before closing the window. The chat stays closed until the service can confirm your links again.</p>
-      <p>Using a browser-only profile? Send your message, letter, photo or voice note first. Then choose <b>Send via another app</b> in the conversation. Check the names, then choose <b>Prepare encrypted update</b>. Unsent drafts stay on your device.</p>
+      <p>Using a browser-only profile? Send your message, letter, photo or voice note first. Choose <b>Send via another app</b> in the conversation. With automatic delivery on, look under <b>Chat details</b>. Check the names, then choose <b>Prepare encrypted update</b>. Unsent drafts stay on your device.</p>
       <p>After exchanging updates you may see <b>Prepare just the changes</b>. It skips records that every receiving device previously sent you. Everyone still needs to know the public history. If an older app or restored device can’t open the changes, choose <b>Make a full file instead</b>.</p>
       <p>Send the file to each person using your usual email or messaging app. You can save the attachment if your browser has no share menu. You can also copy the whole block of text. An ordinary SMS may cut it short or cost money. Use a file for long updates.</p>
       <p>On the receiving device choose <b>Messages → Open encrypted update</b>. Open the attachment or paste the text. You need current paths between everyone in the conversation. If a new group member is missing, exchange a normal network update with someone you know first.</p>
@@ -501,7 +501,7 @@
     </section>
     <section class="prose" id="device-words">
       <h2>Who can read a conversation?</h2>
-      <p>Choose <b>Who can read this?</b> in a conversation. On a short screen, open <b>Chat controls</b> first. You’ll see the receiving devices and what other people can tell about the chat.</p>
+      <p>Open <b>Chat details</b> if shown, then choose <b>Who can read this?</b> in a conversation. On a short screen, open <b>Chat controls</b> first. You’ll see the receiving devices and what other people can tell about the chat.</p>
       <p>A new device since your last outgoing message prompts a review. Check unexpected additions with the person another way. Choosing <b>Use these devices</b> only returns to the draft. You decide when to send.</p>
       <p>For a closer check, open their profile and choose <b>Receiving devices → Compare words</b>. On that device, they choose <b>Settings → Devices → Compare this device</b>. Use the same language. Read the numbers in order, down each column. Stop if a word differs. These words identify a device’s recorded keys. Anyone with a copy of the public record can show them.</p>
       <p>Your list reflects the updates you have. A missing update can leave an old device on the list. Backups and other copies of keys might open messages, too. Someone who can read a message can also share it.</p>
@@ -572,7 +572,7 @@
       <h2>Choose how much runs by itself</h2>
       <p>Open <b>Settings</b> and look under <b>How 302 runs on this device</b>. Pick a name to see what would change. Nothing changes until you confirm.</p>
       <ul>
-        <li><b>Automatic</b> is the default. Your devices keep each other up to date through our sync service. Google can help your devices connect across networks when you use a direct connection.</li>
+        <li><b>Automatic</b> is the default. Messages go out automatically and your devices stay in sync. Google can help your devices connect across networks when you use a direct connection.</li>
         <li><b>Private</b> turns off <a href="#messages">message delivery</a>, <a href="#device-sync">sync between your devices</a>, <a href="#live">direct connections</a> and Google’s help. This device contacts no helper service until you ask it to, for example when you link up with someone. 302 still loads and updates from this website.</li>
         <li><b>Custom</b> means you’ve mixed settings yourself. Change them one at a time under <b>Devices</b> and <b>Chats and sharing</b>.</li>
       </ul>
@@ -580,7 +580,7 @@
       <details>
         <summary>What a choice here won’t do</summary>
         <p>It only changes the device you’re using. Choose again on each of your others. Your passphrase, quick unlock and <a href="#automatic-lock">automatic lock</a> stay as they are.</p>
-        <p>Automatic leaves message delivery and direct connections with other people as you set them. That shares more, so it has its own review.</p>
+        <p>Automatic leaves direct connections with other people as you set them. It never turns on troubleshooting for you.</p>
         <p>If sync was turned off when you restored a backup or left a shared service, Automatic leaves it off. Check that the device is up to date, then turn it on under <b>Devices → Sync my devices</b>.</p>
         <p>On a profile that uses a shared service there’s nothing to choose. The service is contacted whenever 302 is open.</p>
       </details>

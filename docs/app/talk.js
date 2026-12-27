@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { deliveryOffer, pickupNotice, previewStatus } from './message-delivery.js'
+import { pickupNotice, previewStatus } from './message-delivery.js'
 import { mailEnabled } from './message-inbox.js'
 import { deviceName } from './device-names.js'
 import { messageGroups } from './profile-items.js'
@@ -182,10 +182,7 @@ export function inbox(a) {
       people.length > 1 &&
         btn('New group', () => a.show('newGroup'), 'secondary compact', 'UsersRound'),
     ),
-    people.length > 0 && deliveryOffer(a),
     pickupNotice(a, a.pageLifetime.signal),
-    mailEnabled(s) &&
-      btn('Message delivery', () => a.show('deliverySettings'), 'text', 'MessageCircle'),
     people.length === 1 &&
       fine('You can start a group chat once you’re connected to at least two other people.'),
     !s.frozen && messageGroups(a),
@@ -1095,13 +1092,15 @@ export function chat(a, m, signal) {
       ),
     handoff && btn('Direct connections', () => a.show('live'), 'text', 'Radio'),
   )
+  const info = div('chatInfo', !access.changed && access.info, access.privacy)
   const controls = chatControls(
     a,
     m,
     signal,
     body,
-    div('chatInfo', !access.changed && access.info, access.privacy),
-    !handoff && !firstConnection && delivery,
+    mailEnabled(s)
+      ? h('details', { class: 'otherDelivery' }, h('summary', {}, 'Chat details'), info, delivery)
+      : [info, !handoff && !firstConnection && delivery],
     (events.length > 0 || !s.demo) &&
       div(
         'chatToolbar',
@@ -1116,14 +1115,7 @@ export function chat(a, m, signal) {
   )
   showMessages(a, m, signal, thread, body, visible)
   if (handoff)
-    body.append(
-      div(
-        'manualHandoff',
-        strong('Saved here. Not sent automatically.'),
-        deliveryOffer(a),
-        delivery,
-      ),
-    )
+    body.append(div('manualHandoff', strong('Saved here. Not sent automatically.'), delivery))
   return div(
     'stack chatPane',
     m.heading,
@@ -1181,29 +1173,26 @@ export function chat(a, m, signal) {
       ? body
       : div(
           'chatStart',
-          deliveryOffer(a) ??
-            (firstConnection
-              ? [
-                  fine(
-                    members.length > 2
-                      ? 'To chat now, everyone needs direct connections on and 302 open.'
-                      : 'To chat now, turn on direct connections on both devices.',
-                  ),
-                  btn(
-                    'Set up direct connections',
-                    () => a.show('live', { returnToChat: true }),
-                    'secondary',
-                    'Radio',
-                  ),
-                  fine('Or save a message here and send it via another app.'),
-                ]
-              : fine(
-                  manualDelivery(s)
-                    ? 'Save a message here, then send it via another app.'
-                    : mailEnabled(s)
-                      ? 'Messages wait for seven days. Everyone needs message delivery on.'
-                      : 'Write a message or a longer letter. You can switch as you type.',
-                )),
+          firstConnection
+            ? [
+                fine(
+                  members.length > 2
+                    ? 'To chat now, everyone needs direct connections on and 302 open.'
+                    : 'To chat now, turn on direct connections on both devices.',
+                ),
+                btn(
+                  'Set up direct connections',
+                  () => a.show('live', { returnToChat: true }),
+                  'secondary',
+                  'Radio',
+                ),
+                fine('Or save a message here and send it via another app.'),
+              ]
+            : fine(
+                manualDelivery(s)
+                  ? 'Save a message here, then send it via another app.'
+                  : 'Write a message or a longer letter. You can switch as you type.',
+              ),
         ),
     m.conflict ? reviewPrompt(a, m) : composer(a, m, id, access),
   )

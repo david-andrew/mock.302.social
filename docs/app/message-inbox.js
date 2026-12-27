@@ -8,7 +8,7 @@ import {
 } from '../protocol/device-inbox.js'
 import { TransferLimit } from '../protocol/codec.js'
 import { withReceipt } from './device-state.js'
-import { canOfferInbox } from './device-sync.js'
+import { canOfferInbox, syncHeld, syncEnabled } from './device-sync.js'
 import { inboxURL } from './inbox-service.js'
 import { exchange, tagFor, SyncIssue } from './inbox-transport.js'
 
@@ -16,10 +16,50 @@ const prefix = 'outgoing:'
 const week = 7 * 86400000
 const get = (s, slot) => s.prefs.transport.get(prefix + slot)
 export const mailEnabled = (s) => canOfferInbox(s) && s.prefs.transport.get('mail') === inboxURL
+// Normal browser profiles send and receive automatically. An explicit off
+// switch, Private, a restored copy or a different service never opts back in.
+export function defaultMail(prefs, session) {
+  const settings = prefs.transport
+  if (!inboxURL || settings.has('outboxReady')) return
+  if (!settings.has('mail')) {
+    const prior = settings.get('inbox')
+    const moved = typeof prior === 'string' && prior !== inboxURL
+    const privateMode =
+      !prior && settings.get('ice') === false && !prefs.live && !syncEnabled(prefs)
+    configureMail(prefs, !privateMode && !moved && !syncHeld(prefs))
+  }
+  settings.set('outboxReady', true)
+  if (!session || !mailEnabled(session)) return
+
+  // Repair the beta's missing outbox once. Only this device's signed chat
+  // messages qualify, never drafts, imported device copies or new recipients.
+  // Each packet already covers the sender's earlier signed prefix.
+  const since = Date.now() - week
+  const latest = new Map()
+  for (const e of session.net.activeEvents()) {
+    if (e.body.type !== 'mail' || e.time < since || (e.grant ?? e.author) !== session.slot) continue
+    for (const { slot } of e.body.box.keys) {
+      if (
+        slot === session.user ||
+        session.net.devices.get(slot)?.owner === session.user ||
+        settings.has(prefix + slot)
+      )
+        continue
+      try {
+        mailTarget(session.net, session.me, slot, e.id)
+        latest.set(slot, e)
+      } catch {
+        // A block, a removed device or a lost path stops delivery.
+      }
+    }
+  }
+  for (const [slot, e] of latest) settings.set(prefix + slot, { key: e.id, until: e.time + week })
+}
 export function configureMail(prefs, enabled) {
   if (enabled && !inboxURL) throw Error('This site has no message inbox.')
   if (enabled && prefs.transport.get('mail') === inboxURL) return
   prefs.transport.set('mail', enabled ? inboxURL : false)
+  prefs.transport.set('outboxReady', true)
   for (const key of prefs.transport.keys())
     if (typeof key === 'string' && key.startsWith(prefix)) prefs.transport.delete(key)
 }

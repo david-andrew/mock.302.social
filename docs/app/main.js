@@ -60,7 +60,7 @@ import { Live } from './live.js'
 import { DeliveryHelp, deliveryHelp } from './delivery-help.js'
 import { helpPrefix, readHelpLink } from './delivery-report.js'
 import { MessageInbox } from './message-inbox.js'
-import { deliverySettings, deliveryOffer } from './message-delivery.js'
+import { deliverySettings } from './message-delivery.js'
 import { DeviceInbox } from './inbox.js'
 import { inboxLabel, inboxOffer } from './inbox-view.js'
 import { presetReview } from './presets.js'
@@ -752,10 +752,6 @@ class App {
       !s.prefs.transport.has('inbox') &&
       this.page === 'Home'
     if (offer) notices.push(inboxOffer(this))
-    if (this.page === 'Home' && s.paths.size > 1) {
-      const prompt = deliveryOffer(this)
-      if (prompt) notices.push(prompt)
-    }
     if (automatic)
       notices.push(
         div(

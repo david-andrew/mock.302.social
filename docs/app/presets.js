@@ -18,7 +18,7 @@ import { h, div, stack, title, sub, p, fine, strong, note, warn, btn, icon, toas
 // Direct connections share a public history with other people. Turning them on
 // needs its own review, so Automatic leaves them as they are.
 const presets = {
-  automatic: { sync: true, ice: true },
+  automatic: { mail: true, sync: true, ice: true },
   private: { help: false, mail: false, sync: false, direct: false, live: false, ice: false },
 }
 const names = { automatic: 'Automatic', private: 'Private' }
@@ -84,7 +84,6 @@ export function applyPreset(s, name, reviewed) {
     if (JSON.stringify(planPreset(s, name, prefs)) !== JSON.stringify(reviewed))
       throw Error('Your settings changed. Review them once more.')
     for (const { key, to } of reviewed.changes) set[key](s, prefs, to)
-    if (name === 'private' && !prefs.transport.has('mail')) configureMail(prefs, false)
   })
 }
 
@@ -92,7 +91,7 @@ function sentence(s, name) {
   if (name === 'private')
     return 'This device contacts no helper service until you ask it to. You send changes to your other devices yourself.'
   return canOfferInbox(s)
-    ? 'Your devices keep each other up to date through our sync service. Nothing to manage.'
+    ? 'Messages go out automatically. Your devices stay in sync.'
     : 'Connects with the usual helper services when needed. This site has no automatic sync between devices.'
 }
 

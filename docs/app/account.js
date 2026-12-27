@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { canOfferInbox } from './device-sync.js'
-import { mailChoice } from './message-delivery.js'
 import { savePortrait } from './visibility.js'
 import { about, defaults, saveProfile } from './visibility.js'
 import { picker } from './privacy.js'
@@ -317,7 +316,6 @@ export function start(a, m, signal = a.signal) {
         problem.hidden = true
       },
     })
-  const delivery = !m.invited && mailChoice()
   const photo = signupPhoto(signal)
   const signup = form(
     async (d) => {
@@ -331,12 +329,7 @@ export function start(a, m, signal = a.signal) {
         const relay = advanced?.open ? d.get('relay').trim() : ''
         if (relay && !d.get('publish')) throw Error('Review the sharing terms for this relay.')
         image = photo.get()
-        session = await Session.create(
-          displayName,
-          d.get('password'),
-          relay,
-          delivery ? d.has('mailDelivery') : undefined,
-        )
+        session = await Session.create(displayName, d.get('password'), relay)
       } catch (e) {
         if (!problem.isConnected) throw e
         problem.textContent = errorText(e)
@@ -362,7 +355,6 @@ export function start(a, m, signal = a.signal) {
     check('consent', 'This profile is mine. Others can copy my profile, links and public posts.', {
       required: true,
     }),
-    delivery,
     advanced,
     problem,
     submit('Create profile', 'ArrowRight', 'primary', 'Creating profile…'),

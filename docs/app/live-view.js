@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { queuedStatus, deliveryOffer } from './message-delivery.js'
+import { queuedStatus } from './message-delivery.js'
 import { mailEnabled } from './message-inbox.js'
 import { enableLive, endpoints } from './live.js'
 import { deviceName } from './device-names.js'
@@ -85,14 +85,7 @@ export function afterMeeting(a, id, signal) {
     [...s.paths.keys()].some(
       (other) => !members.includes(other) && s.canChat([...members, other]),
     ) && btn('Start a group chat', () => open('newGroup', { members }), 'secondary', 'UsersRound')
-  if (mailEnabled(s))
-    return stack(
-      fine('With message delivery on, you can pick up messages when you next open 302.'),
-      message,
-      group,
-    )
-  const offer = deliveryOffer(a)
-  if (offer) return stack(offer, message, group)
+  if (mailEnabled(s)) return stack(message, group)
   const controls = stack(
     presence,
     setup &&
@@ -510,8 +503,7 @@ export function conversationStatus(a, m, signal) {
     for (const id of others) live.reach(id, true)
   }
   if (!s.browser) return null
-  if (mailEnabled(s))
-    return btn('Message delivery', () => a.show('deliverySettings'), 'text', 'MessageCircle')
+  if (mailEnabled(s)) return null
   const label = h('span', null, 'Direct connections')
   const manage = btn(label, () => a.show('live'), 'text', 'Radio')
   if (!s.prefs.live)

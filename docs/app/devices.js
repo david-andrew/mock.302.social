@@ -2,7 +2,6 @@
 import { deviceName, publicDeviceName, distinctName } from './device-names.js'
 import { trace, traced } from './diagnostics.js'
 import { syncEnabled, hasOtherDevice, automaticSync, canOfferInbox } from './device-sync.js'
-import { mailChoice } from './message-delivery.js'
 import { inboxURL } from './inbox-service.js'
 import { startPairing, inspectDevice, inspectApproval, maxDeviceFile } from '../protocol/pairing.js'
 import { devicesFor, maxDevices } from '../protocol/devices.js'
@@ -599,7 +598,6 @@ export function enrollment(a, m, newPassphrase) {
       cancel,
     )
   const delivery = deliveryChoice(approved.service)
-  const messages = !approved.service && mailChoice()
   return div(
     'stack pairStep',
     title('Finish linking'),
@@ -617,7 +615,6 @@ export function enrollment(a, m, newPassphrase) {
             signal,
             restricted,
             approved.automatic && inboxURL ? d.has('automatic') : undefined,
-            messages ? d.has('mailDelivery') : undefined,
           ),
         )
         if (signal.aborted) return session.close()
@@ -630,7 +627,6 @@ export function enrollment(a, m, newPassphrase) {
       },
       devicePassphrase(newPassphrase),
       approved.automatic && inboxURL && automaticChoice(true),
-      messages,
       delivery,
       submit('Finish linking', 'Check', 'primary', 'Linking device…'),
       checkAgain(a, m),
