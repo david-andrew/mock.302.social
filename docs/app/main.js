@@ -57,6 +57,8 @@ import {
   accessPaused,
 } from './service-status.js'
 import { Live } from './live.js'
+import { DeliveryHelp, deliveryHelp } from './delivery-help.js'
+import { helpPrefix, readHelpLink } from './delivery-report.js'
 import { MessageInbox } from './message-inbox.js'
 import { deliverySettings, deliveryOffer } from './message-delivery.js'
 import { DeviceInbox } from './inbox.js'
@@ -186,6 +188,7 @@ const modalViews = {
   call,
   placeCall,
   deliverySettings,
+  deliveryHelp,
   live: liveSettings,
   deviceSync,
   start,
@@ -291,6 +294,7 @@ class App {
     this.s = s
     this.live = new Live(s)
     this.messages = new MessageInbox(s)
+    this.help = new DeliveryHelp(this)
     this.inbox = new DeviceInbox(s)
     this.audio = div('audioRack')
     this.dock = div('callDock')
@@ -328,6 +332,7 @@ class App {
           div('search', icon('Search'), this.searchField),
           this.top,
         ),
+        this.help.badge,
       ),
       this.audio,
       this.dock,
@@ -439,6 +444,7 @@ class App {
     this.observeLive?.()
     this.live.close()
     this.observeInbox?.()
+    this.help.close()
     this.messages.close()
     this.inbox.close()
     this.unsubscribe?.()
@@ -851,6 +857,7 @@ class App {
               ? profile(this, { id: this.me }, this.pageLifetime.signal)
               : feed(this)
     this.main.replaceChildren(...notices, body)
+    this.help.changed()
     this.right.replaceChildren(
       this.v.paths.size > 1
         ? networkCard(this)
@@ -892,8 +899,20 @@ function captureMeeting() {
   history.replaceState(history.state, '', location.origin + location.pathname + location.search)
   return text
 }
+let pendingHelp
 async function visitLink(text = captureMeeting()) {
   const request = ++requestNumber
+  if (text === null && location.hash.startsWith(helpPrefix)) {
+    const viewer = readHelpLink(location.hash)
+    history.replaceState(history.state, '', location.pathname + location.search)
+    if (!viewer) toast('This delivery help link is invalid or expired.', true)
+    else if (current && !current.s.closed) current.show('deliveryHelp', { viewer })
+    else if (document.querySelector('.gate form')) {
+      pendingHelp = viewer
+      toast('Unlock to review delivery sharing.')
+    } else toast('Open this link in the browser with your profile.', true)
+    return
+  }
   if (text === null && location.hash.startsWith('#diagnostics=')) {
     try {
       await reviewViewer()
@@ -1040,6 +1059,8 @@ async function visitWriter(request) {
 }
 function open(s, fresh = false) {
   current?.destroy()
+  const viewer = pendingHelp
+  pendingHelp = null
   const guest = pendingMeeting
   const invitation = pendingService
   dismissMeeting()
@@ -1056,7 +1077,8 @@ function open(s, fresh = false) {
   requestedWriter = null
   const offer = () => {
     if (s.closed || current?.s !== s) return
-    if (guest) current.show('link', { guest })
+    if (viewer && !fresh) current.show('deliveryHelp', { viewer })
+    else if (guest) current.show('link', { guest })
     else if (page) current.show('writer', { page })
     else if (requestedInbox && !fresh && !s.frozen && !s.demo) current.go('Messages')
     requestedInbox = false

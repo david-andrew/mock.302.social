@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { deliveryOffer, pickupNotice } from './message-delivery.js'
+import { deliveryOffer, pickupNotice, previewStatus } from './message-delivery.js'
 import { mailEnabled } from './message-inbox.js'
 import { deviceName } from './device-names.js'
 import { messageGroups } from './profile-items.js'
@@ -87,7 +87,7 @@ function preview(a, t) {
   const button = btn(
     [
       t.group ? div('groupFace', icon('UsersRound')) : face(s, t.others[0], 46),
-      div('threadPreview', header, participants, detail),
+      div('threadPreview', header, participants, detail, previewStatus(a, t)),
       div(
         'threadTime',
         date,

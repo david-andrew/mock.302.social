@@ -4179,11 +4179,9 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
 .profileItems .groupPicker { max-height: 38dvh; overflow-y: auto; }
 
 /* A temporary support session stays visible across the lock screen. */
-.debugBadge:not([hidden]) {
+.debugBadge:not([hidden]) { position: sticky; top: 0; z-index: 20; }
+:is(.debugBadge, .helpBadge):not([hidden]) {
   display: flex;
-  position: sticky;
-  top: 0;
-  z-index: 20;
   justify-content: center;
   gap: 12px;
   align-items: center;
@@ -4191,8 +4189,8 @@ dialog:has([name=subject]) .bubbles { max-height: 21dvh; }
   border-bottom: 2px solid var(--warn);
   padding: 3px 9px;
 }
-.debugBadge button { font-size: 13px; line-height: 1.25; }
-.debugBadge button:last-child { flex-shrink: 0; }
+:is(.debugBadge, .helpBadge) button { font-size: 13px; line-height: 1.25; }
+:is(.debugBadge, .helpBadge) button:last-child { flex-shrink: 0; }
 .debugCode { font: 600 1.45rem monospace; letter-spacing: .06em; text-align: center; }
 .debugReport { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .debugReport:empty { display: none; }

@@ -51,6 +51,15 @@ export function deliverySettings(a, m, signal) {
     ),
     fine(detail),
     enabled &&
+      h(
+        'details',
+        {},
+        h('summary', {}, 'Missing a message?'),
+        fine(
+          'Check that both of you have delivery on. If the sender sees “Saved here”, they can tap it and choose “Send saved messages” on the device they used.',
+        ),
+      ),
+    enabled &&
       fine('Turning this off stops pickup and retries here. Copies already sent can still arrive.'),
     btn(
       enabled ? 'Turn off message delivery' : 'Turn on message delivery',
@@ -78,9 +87,58 @@ export function deliverySettings(a, m, signal) {
       ),
   )
 }
+function savedOnThisDevice(a, t) {
+  const e = t.latest
+  return e?.body.type === 'mail' && (e.grant ?? e.author) === a.s.slot
+}
+export function previewStatus(a, t) {
+  if (!mailEnabled(a.s) || !savedOnThisDevice(a, t)) return
+  const line = fine()
+  line.className = 'outboundState'
+  const update = () => {
+    const label = deliveryState(a.messages, t.latest)
+    const text = label.endsWith('Saved here') ? label + ' · Open to send' : label
+    if (line.textContent !== text) line.textContent = text
+  }
+  a.pageLifetime.signal.addEventListener('abort', a.messages.subscribe(update), { once: true })
+  update()
+  return line
+}
+
 export function deliveryOffer(a) {
   const { s } = a
-  if (!canOfferInbox(s) || s.prefs.transport.has('mail')) return null
+  if (!canOfferInbox(s)) return null
+  if (s.prefs.transport.has('mail')) {
+    if (!mailEnabled(s) || !a.reviewSaved || a.modal) return null
+    const saved = [...a.threads.values()].filter(
+      (t) => savedOnThisDevice(a, t) && deliveryState(a.messages, t.latest) === 'Saved here',
+    )
+    if (!saved.length) return null
+    const done = () => {
+      a.reviewSaved = false
+      a.render()
+    }
+    return div(
+      'notice mailOffer',
+      strong('Earlier messages stayed on this device'),
+      fine(
+        'Review messages marked “Saved here” before sending. They may have arrived another way.',
+      ),
+      div(
+        'row wrapRow',
+        btn(
+          saved.length === 1 ? 'Review saved message' : 'Review in Messages',
+          () => {
+            done()
+            if (saved.length === 1) a.show('chat', { members: saved[0].members, scrollToEnd: true })
+            else if (a.page !== 'Messages') a.go('Messages')
+          },
+          'primary compact',
+        ),
+        btn('Dismiss', done, 'text'),
+      ),
+    )
+  }
   return div(
     'notice mailOffer',
     strong('Get messages when you come back'),
@@ -88,7 +146,14 @@ export function deliveryOffer(a) {
     h('details', {}, h('summary', {}, 'What gets shared?'), fine(detail)),
     div(
       'row wrapRow',
-      btn('Turn on message delivery', () => choose(s, true), 'primary compact'),
+      btn(
+        'Turn on message delivery',
+        async () => {
+          a.reviewSaved = !a.modal
+          await choose(s, true)
+        },
+        'primary compact',
+      ),
       btn('Keep off', () => choose(s, false), 'text'),
     ),
   )

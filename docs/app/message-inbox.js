@@ -77,6 +77,7 @@ async function pull(s, slot, address, signal) {
   }
   check(s, signal)
   await exchange('DELETE', address, signal, { tag: remote.tag, receipt })
+  return receipt === 'full' ? 'incomplete' : 'pickup'
 }
 
 async function push(s, slot, address, signal) {
@@ -145,6 +146,19 @@ export class MessageInbox {
   missed = new Map()
   due = new Map()
   routes = new Map()
+  // Coarse milestones for the current unlocked session only. No addresses,
+  // message IDs, contact names, text or raw exception messages.
+  health = {
+    opened: Date.now(),
+    lastCheck: 0,
+    lastPickup: 0,
+    lastUpload: 0,
+    lastReceipt: 0,
+    lastIssue: 0,
+    problem: 'none',
+    pickups: 0,
+    receipts: 0,
+  }
   focus = []
   cursor = 0
   constructor(s) {
@@ -293,15 +307,45 @@ export class MessageInbox {
         }
         const pair = this.routes.get(slot)
         if (send) {
+          const before = get(s, slot)
           await push(s, slot, pair.outbound, signal)
+          const after = get(s, slot)
+          if (after?.saved && before?.saved !== after.saved) {
+            this.health.lastReceipt = Date.now()
+            this.health.receipts++
+          }
+          if (
+            after?.pending?.uploaded &&
+            (after.pending.tag !== before?.pending?.tag || !before.pending.uploaded)
+          )
+            this.health.lastUpload = Date.now()
           this.errors.delete(slot)
           this.due.set(slot, { key, time: Date.now() + 8000 })
         } else {
-          await pull(s, slot, pair.inbound, signal)
+          const result = await pull(s, slot, pair.inbound, signal)
+          this.health.lastCheck = Date.now()
+          if (result === 'pickup') {
+            this.health.lastPickup = Date.now()
+            this.health.pickups++
+          } else if (result === 'incomplete') {
+            this.health.lastIssue = Date.now()
+            this.health.problem = 'incomplete'
+          }
           this.missed.delete(slot)
         }
       } catch (error) {
         if (signal.aborted) throw error
+        this.health.lastIssue = Date.now()
+        this.health.problem =
+          error instanceof TransferLimit
+            ? 'size'
+            : error.name === 'QuotaExceededError'
+              ? 'storage'
+              : error instanceof SyncIssue
+                ? error.state
+                : error instanceof TypeError
+                  ? 'unavailable'
+                  : 'rejected'
         if (error.retry) this.until = Date.now() + error.retry
         if (send) {
           this.errors.set(slot, error instanceof TransferLimit ? 'size' : (error.state ?? 'retry'))

@@ -19,10 +19,11 @@ import { h, div, stack, title, sub, p, fine, strong, note, warn, btn, icon, toas
 // needs its own review, so Automatic leaves them as they are.
 const presets = {
   automatic: { sync: true, ice: true },
-  private: { mail: false, sync: false, direct: false, live: false, ice: false },
+  private: { help: false, mail: false, sync: false, direct: false, live: false, ice: false },
 }
 const names = { automatic: 'Automatic', private: 'Private' }
 const labels = {
+  help: 'Share delivery checks',
   mail: 'Message delivery',
   sync: 'Sync between my devices',
   direct: 'Direct sync while both are open',
@@ -34,7 +35,9 @@ export const canPreset = (s) => !s.demo && !!s.vault && !s.frozen && !s.closed
 
 function currently(s, prefs) {
   return {
-    ...(canOfferInbox(s) ? { sync: syncChoice(prefs), mail: mailEnabled(s) } : {}),
+    ...(canOfferInbox(s)
+      ? { sync: syncChoice(prefs), mail: mailEnabled(s), help: prefs.transport.has('deliveryHelp') }
+      : {}),
     direct: syncEnabled(prefs),
     live: prefs.live,
     ice: prefs.transport.get('ice'),
@@ -62,6 +65,7 @@ export function currentPreset(s) {
 }
 
 const set = {
+  help: (s, prefs) => prefs.transport.delete('deliveryHelp'),
   mail: (s, prefs, on) => configureMail(prefs, on),
   sync: (s, prefs, on) => (on ? resumeAutomatic(s, prefs) : setAutomatic(prefs, false)),
   direct: (s, prefs, on) => setDeviceSync(prefs, on),
