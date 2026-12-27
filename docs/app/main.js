@@ -130,7 +130,7 @@ import { explore } from './explore.js'
 import { makeList, sharedList, addEntry, myEntries, listAction } from './tools.js'
 import { debate, idea, related, withdrawPoint } from './consensus.js'
 import { translate, offer, languageDialog, withdrawVersion, suggestAxis } from './translations.js'
-import { inbox, chat, newGroup, letterView, reviewDrafts } from './talk.js'
+import { inbox, chat, newGroup, letterView, reactTo, reviewDrafts } from './talk.js'
 import { attachment, photoViewer } from './attachments.js'
 import { findInChat } from './chat-find.js'
 import {
@@ -262,6 +262,7 @@ const modalViews = {
   findInChat,
   newGroup,
   letterView,
+  reactTo,
   photo: postPicture,
   find: (a) =>
     form(
@@ -385,6 +386,7 @@ class App {
           'findInChat',
           'delivery',
           'letterView',
+          'reactTo',
           'placeCall',
           'profile',
           'privacy',

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { automaticCalls } from './inbox-service.js'
+import { mailEnabled } from './message-inbox.js'
 import { ownPhotos } from './public-photos.js'
 import { photoTransfer } from './photo-transfer.js'
 import { contentLabel } from '../protocol/content-channel.js'
@@ -80,7 +82,9 @@ class Peer {
     this.pc.ondatachannel = ({ channel }) =>
       channel.label === contentLabel ? this.photos.accept(channel) : this.receipts.accept(channel)
     this.lastSeen = Date.now()
-    this.send('hello', JSON.stringify({ v: 1, browser: this.s.browser, devices: this.privateSync }))
+    // A call alone never advertises inventory, photos or device sync.
+    this.share = this.s.browser && (this.same || this.s.prefs.live)
+    this.send('hello', JSON.stringify({ v: 1, browser: this.share, devices: this.privateSync }))
   }
   valid() {
     return !this.closed && this.live.allowed(this.peer)
@@ -102,7 +106,13 @@ class Peer {
       if (!matches(data, { v: literal(1), browser: boolean, devices: boolean }))
         throw Error('Unknown live client.')
       this.hello = true
-      this.canRelay = this.s.browser && data.browser
+      this.canRelay = this.share && data.browser
+      if (!this.same && !this.canRelay) {
+        this.idle = setInterval(() => {
+          if (!this.live.calling(this.peer.owner) && Date.now() - this.lastSeen >= 20000)
+            this.close()
+        }, 10000)
+      }
       this.sameMode = this.s.browser === data.browser
       this.privateSync = this.privateSync && data.devices && this.sameMode
       if (this.canRelay) this.send('inventory', inventory(this.s.net), true)
@@ -196,6 +206,7 @@ class Peer {
   close(reason) {
     if (this.closed) return
     this.closed = true
+    clearInterval(this.idle)
     clearTimeout(this.timer)
     this.live.disconnected(this, reason)
     this.photos.close()
@@ -248,13 +259,39 @@ export class Live {
     this.state = state
     this.changed()
   }
+  get automatic() {
+    return (
+      automaticCalls &&
+      mailEnabled(this.s) &&
+      !!globalThis.RTCPeerConnection &&
+      !!globalThis.WebSocket
+    )
+  }
+  get listening() {
+    return this.automatic && this.s.paths.size > 1 && this.s.prefs.transport.get('calls') !== 'off'
+  }
+  calling(id) {
+    return this.dialing?.includes(id) || this.calls?.current?.members.includes(id)
+  }
+  canCall(peer) {
+    if (peer.owner === this.s.user || !permitted(this.s.net, this.s.me, peer.slot)) return false
+    if (this.calling(peer.owner)) return true
+    const scope = this.s.prefs.transport.get('calls')
+    return (
+      this.listening && (scope !== 'direct' || this.s.net.edges.get(this.s.user)?.has(peer.owner))
+    )
+  }
   get enabled() {
     const { s } = this
     return (
       !s.demo &&
       !s.closed &&
       !s.frozen &&
-      (s.prefs.live || (syncEnabled(s.prefs) && hasOtherDevice(s)))
+      (s.prefs.live ||
+        this.listening ||
+        this.dialing ||
+        this.calls?.current ||
+        (syncEnabled(s.prefs) && hasOtherDevice(s)))
     )
   }
   get online() {
@@ -264,7 +301,7 @@ export class Live {
     return (
       !!peer &&
       this.online &&
-      canConnect(this.s, peer.slot) &&
+      (canConnect(this.s, peer.slot) || this.canCall(peer)) &&
       (this.peers.has(peer.slot) || this.peers.size < maxLinks)
     )
   }
@@ -275,7 +312,7 @@ export class Live {
     return {
       url: service,
       signal: this.controller.signal,
-      iceServers: this.s.prefs.transport.get('ice') ? [{ urls: stun }] : [],
+      iceServers: this.ice ? [{ urls: stun }] : [],
       allow: (peer) => this.allowed(peer),
       opened: (c) => this.open(c),
     }
@@ -283,7 +320,7 @@ export class Live {
   update() {
     const general = this.s.prefs.live,
       sync = syncEnabled(this.s.prefs),
-      ice = !!this.s.prefs.transport.get('ice')
+      ice = this.s.prefs.transport.get('ice') ?? true
     // A change of audience also changes what inbound handshakes may do.
     // Cancel queued dials and old listener options before reopening.
     if (this.controller && (this.general !== general || this.ice !== ice)) this.suspend('off')
@@ -322,6 +359,17 @@ export class Live {
     const begin = async () => {
       if (control.signal.aborted) return
       try {
+        // Persist the server's room key before advertising. A fresh key on
+        // each unlock would strand the same profile in a reserved room.
+        if (!this.s.prefs.transport.has('room')) {
+          await this.s.changePreferences(
+            (p) => {
+              if (!p.transport.has('room')) p.transport.set('room', freshNonce())
+            },
+            { inboxOnly: true },
+          )
+          if (control.signal.aborted) return
+        }
         await listen(this.s.net, this.s.me, this.s.prefs.transport.get('room'), {
           ...this.options(),
           ready: () => {
@@ -383,7 +431,7 @@ export class Live {
   }
   refresh(force = false) {
     if (!this.online || this.state !== 'on') return
-    const users = [this.s.user]
+    const users = this.s.prefs.live || syncEnabled(this.s.prefs) ? [this.s.user] : []
     if (this.s.prefs.live) users.push(...(this.s.net.edges.get(this.s.user) ?? []))
     const slots = users.flatMap((owner) => endpoints(this.s, owner))
     slots.sort((a, b) => (this.recent.get(a) ?? 0) - (this.recent.get(b) ?? 0))
@@ -397,7 +445,7 @@ export class Live {
     }
   }
   reach(id, force = false) {
-    if (this.online && (id === this.s.user || this.s.prefs.live))
+    if (this.online && (id === this.s.user || this.s.prefs.live || this.calling(id)))
       this.request(endpoints(this.s, id), force)
   }
   request(slots, force = false) {
@@ -477,6 +525,11 @@ export class Live {
     control?.abort()
     for (const peer of this.peers.values()) peer.close()
     this.set(state)
+    if (state === 'tab')
+      this.retry = setTimeout(() => {
+        this.retry = null
+        if (this.enabled && this.state === 'tab') this.start()
+      }, 4000)
   }
   close() {
     this.unwatch?.()

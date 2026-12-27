@@ -306,8 +306,20 @@ export function liveSettings(a, m, signal) {
     h('option', { value: 'direct' }, 'My direct links only'),
     h('option', { value: 'off' }, 'No incoming calls'),
   )
+  const ice = useIce(settings.get('ice') ?? true)
+  if (live.automatic && !s.prefs.live)
+    ice.onchange = async (event) => {
+      const field = event.target
+      const on = field.checked
+      try {
+        await s.changePreferences((p) => p.transport.set('ice', on))
+      } catch {
+        field.checked = !on
+        toast('Couldn’t save the connection setting.', true)
+      }
+    }
   calls.value = settings.get('calls') ?? 'network'
-  if (s.prefs.live)
+  if (s.prefs.live || live.automatic)
     calls.onchange = () => {
       const value = calls.value
       void s
@@ -320,6 +332,15 @@ export function liveSettings(a, m, signal) {
     }
   return stack(
     title('Direct connections'),
+    !s.prefs.live &&
+      live.automatic && [
+        label('Who can call this device?', calls),
+        fine(
+          'Calls work while 302 is open and unlocked. The connection service and other participants can see your IP address.',
+        ),
+        ice,
+        sub('Share updates directly'),
+      ],
     s.prefs.live && panel,
     m.contact && s.prefs.live && afterMeeting(a, m.contact, signal),
     s.prefs.live
@@ -368,7 +389,7 @@ export function liveSettings(a, m, signal) {
       : [
           p(
             s.browser
-              ? 'Chat, call and share posts while you both have 302 open.'
+              ? 'Exchange messages and public posts while you both have 302 open.'
               : 'Call while you both have 302 open. Your service still delivers messages.',
           ),
           s.browser &&
@@ -383,8 +404,8 @@ export function liveSettings(a, m, signal) {
               if (!d.get('accept')) throw Error('Review what you share before continuing.')
               await enableLive(s, true, {
                 devices: !!d.get('devices'),
-                ice: !!d.get('ice'),
-                calls: d.get('calls'),
+                ice: live.automatic ? ice.querySelector('input').checked : !!d.get('ice'),
+                calls: d.get('calls') ?? calls.value,
                 confirmSaves: !!d.get('confirmSaves'),
               })
               if (a.modal === m) {
@@ -392,8 +413,8 @@ export function liveSettings(a, m, signal) {
                 else a.renderModal()
               }
             },
-            label('Who can call this device?', calls),
-            useIce(settings.get('ice') ?? true),
+            !live.automatic && label('Who can call this device?', calls),
+            !live.automatic && ice,
             check('accept', 'I understand what’s shared.', {
               required: true,
             }),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { h, div, stack, btn, fine, p, title, note, warn, strong, face } from './dom.js'
-import { status } from './live-view.js'
+import { trace, traceFailure } from './diagnostics.js'
 import { displayNames } from './conversations.js'
 import { endpoint } from '../protocol/live.js'
 import { checkAudience } from '../protocol/audience.js'
@@ -77,72 +77,88 @@ export function placeCall(a, m, signal) {
       btn('Back to messages', () => a.back(), 'text'),
     )
   }
-  if (!s.prefs.live)
-    return stack(
-      title(heading),
-      p(
-        'Set up direct connections on both devices to call ',
-        strong(names),
-        '. The microphone and camera stay off until you start a call.',
-      ),
-      btn('Set up direct connections', () => a.show('live'), 'primary', 'Radio'),
-      btn('Back to messages', () => a.back(), 'text'),
-    )
-  const availability = div('')
-  const call = btn(
-    'Start ' + heading.toLowerCase(),
-    async () => {
-      if (calls.current) return
-      if (a.modal !== m) return
-      checkAudience(s.net, m.members, m.expected)
-      // The original user gesture is preserved while starting the call.
-      const job = calls.start(m.members, m.video)
-      try {
-        await job
-      } finally {
-        if (a.modal === m && calls.current) {
-          m.kind = 'call'
-          m.id = calls.current.data.id
-          a.renderModal()
-        }
-      }
-    },
-    'primary',
-    m.video ? 'Video' : 'Phone',
+  if (
+    !globalThis.RTCPeerConnection ||
+    !globalThis.WebSocket ||
+    !navigator.mediaDevices?.getUserMedia
   )
-  const retry = () => {
-    for (const id of m.members) if (id !== s.user) live.reach(id, true)
+    return stack(title(heading), warn('This browser can’t make calls. Try another device.'))
+  const state = h('p', { role: 'status' }, 'Connecting…')
+  const controls = div('row')
+  let busy = false
+  let timer, deadline, unsubscribe
+  const alive = () => !signal.aborted && a.modal === m && m.kind === 'placeCall'
+  const stop = () => {
+    clearTimeout(deadline)
+    clearInterval(timer)
+    unsubscribe?.()
+    if (live.dialing === m.members) {
+      live.dialing = null
+      if (!live.enabled) live.suspend('off')
+    }
   }
-  retry()
-  status(live, signal, () => {
-    const { absent } = calls.route(m.members)
-    call.disabled = !!absent.length || !!calls.current
-    availability.replaceChildren(
-      absent.length
-        ? note(
-            'Waiting for a direct connection to ' +
-              displayNames(s, absent) +
-              '. Ask them to open 302.social with direct connections on. ',
-            btn('Try again', retry, 'text'),
-          )
-        : note('Everyone is connected.'),
+  signal.addEventListener('abort', stop, { once: true })
+  const failed = (message) => {
+    stop()
+    if (!alive()) return
+    trace('call', 'failed')
+    state.textContent = message
+    controls.replaceChildren(
+      btn('Try again', () => a.renderModal(), 'primary'),
+      btn('Back to chat', () => a.back(), 'text'),
     )
+  }
+  const connect = async () => {
+    if (!alive() || busy) return
+    if (!s.canChat(m.members)) return failed('This conversation is no longer available.')
+    if (live.state === 'tab')
+      return failed('Another tab is handling calls. Use that tab or close it and try again.')
+    if (navigator.onLine === false || live.state === 'offline')
+      return failed('You’re offline. Reconnect and try again.')
+    if (live.state !== 'on') return
+    const { absent } = calls.route(m.members)
+    if (absent.length) {
+      state.textContent =
+        'Connecting to ' + displayNames(s, absent) + '… They’ll need 302 open and unlocked.'
+      for (const id of absent) live.reach(id, true)
+      return
+    }
+    busy = true
+    clearTimeout(deadline)
+    state.textContent = 'Starting call…'
+    try {
+      checkAudience(s.net, m.members, m.expected)
+      await calls.start(m.members, m.video, signal, (c) => {
+        if (!alive()) return
+        m.kind = 'call'
+        m.id = c.data.id
+        a.renderModal()
+      })
+    } catch (error) {
+      traceFailure('call', error)
+      failed(error.message)
+    }
+  }
+  m.keep = () => true
+  controls.append(btn('Cancel', () => a.back(), 'secondary'))
+  queueMicrotask(() => {
+    if (!alive()) return
+    trace('call', 'begin')
+    live.dialing = m.members
+    if (!live.controller && live.state !== 'tab') live.suspend('off')
+    live.update()
+    deadline = setTimeout(
+      () =>
+        failed(
+          'Couldn’t connect. Check that everyone has the latest 302 open, or try another network.',
+        ),
+      30000,
+    )
+    timer = setInterval(connect, 3000)
+    unsubscribe = live.subscribe(connect)
+    void connect()
   })
-  return stack(
-    title(heading),
-    p('Call ', strong(names), '?'),
-    availability,
-    p(
-      m.video
-        ? 'This uses your microphone and camera. You can turn either off during the call.'
-        : 'This uses your microphone. You can add video later.',
-    ),
-    fine(
-      'Only people who answer receive your audio or video. A participant can still record what they see and hear.',
-    ),
-    call,
-    btn('Back to messages', () => a.back(), 'text'),
-  )
+  return stack(title(heading + ' · ' + names), state, controls)
 }
 
 function tile(a, c, slot, signal) {

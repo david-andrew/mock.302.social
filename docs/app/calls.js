@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { trace } from './diagnostics.js'
 import {
   invite,
   participants,
@@ -77,10 +78,10 @@ export class Calls {
     this.changed()
     return c
   }
-  async start(members, video) {
+  async start(members, video, signal, created) {
     if (this.current || this.starting) throw Error('Finish the current call first.')
     if (!this.live.online || !this.s.canChat(members))
-      throw Error('Turn on direct connections to call.')
+      throw Error('Can’t reach this conversation right now.')
     const { peers, absent } = this.route(members)
     if (absent.length) throw Error('Wait for everyone to be online or send a message instead.')
     this.starting = true
@@ -91,9 +92,11 @@ export class Calls {
         [this.s.slot, ...peers.map((p) => p.slot)],
         video,
       )
+      signal?.throwIfAborted()
       if (this.current || !this.live.online || peers.some((p) => !p.valid()))
         throw Error('Someone went offline. Please try again.')
       const c = this.create(data, 'preparing')
+      created?.(c)
       await this.capture(c, video)
     } finally {
       this.starting = false
@@ -206,6 +209,7 @@ export class Calls {
       participant = { peer }
       c.joins.set(slot, participant)
       c.phase = 'connected'
+      trace('call', 'ok')
       this.send(peer, 'join')
       const audio = document.createElement('audio')
       audio.autoplay = true
@@ -334,6 +338,7 @@ export class Calls {
     this.current = null
     this.last = reason
     this.changed()
+    if (!this.live.enabled && this.live.controller) queueMicrotask(() => this.live.update())
   }
   close() {
     this.stop()

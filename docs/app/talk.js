@@ -11,6 +11,7 @@ import {
   btn,
   tool,
   icon,
+  svg,
   form,
   submit,
   area,
@@ -30,7 +31,14 @@ import {
   age,
   download,
 } from './dom.js'
-import { conversationId, roster, maxMembers, maxLetter } from '../protocol/mail.js'
+import {
+  conversationId,
+  roster,
+  maxMembers,
+  maxLetter,
+  reactionChoices,
+  reactionTarget,
+} from '../protocol/mail.js'
 import { conversationStatus, copyStatus } from './live-view.js'
 import { callActions } from './call-view.js'
 import { draftRows, draftStamp, draftChoices } from './drafts.js'
@@ -610,7 +618,81 @@ function replyTo(a, m, e, data) {
   a.renderModal(true)
   a.dialog.querySelector('[name=text]')?.focus()
 }
-function bubble(a, m, signal, body, e, read) {
+function reactions(s, target) {
+  const groups = new Map()
+  for (const [author, { emoji }] of s.shared.reactions.get(target) ?? []) {
+    if (!emoji) continue
+    const members = groups.get(emoji) ?? []
+    members.push(author)
+    groups.set(emoji, members)
+  }
+  return groups
+}
+const reactionNames = (s, group) =>
+  group.map((id) => (id === s.user ? 'You' : s.person(id).name)).join(', ')
+
+function reactionAction(open) {
+  const mark = svg('svg', {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': 1.8,
+    'stroke-linecap': 'round',
+    'aria-hidden': 'true',
+  })
+  mark.append(svg('path', { d: 'M21 12a9 9 0 1 1-9-9M8 14q4 5 8 0M9 9v1m5-1v1m5-8v6m-3-3h6' }))
+  return btn(mark, open, 'replyAction reactAction', null, {
+    title: 'React to message',
+    'aria-label': 'React to message',
+  })
+}
+
+export function reactTo(a, m, signal) {
+  const { s } = a
+  const { members, target, expected } = m
+  if (
+    !s.canChat(members) ||
+    !reactionTarget(s.net, members, target) ||
+    s.shared.reactionRecords.get(target)
+  )
+    return stack(
+      title('Message unavailable'),
+      btn('Back to chat', () => a.back(), 'secondary'),
+    )
+  const groups = reactions(s, target)
+  const mine = s.shared.reactions.get(target)?.get(s.user)?.emoji
+  const choose = async (emoji) => {
+    if (signal.aborted || m.busy) return
+    m.busy = true
+    try {
+      await s.mail(
+        members,
+        { mode: 'reaction', target, emoji: emoji === mine ? null : emoji },
+        expected,
+      )
+      if (a.modal === m) a.back()
+      if (manualDelivery(s)) toast('Saved here. Share an update to deliver your reaction.')
+    } finally {
+      m.busy = false
+    }
+  }
+  return stack(
+    title('React to message'),
+    [...groups].map(([emoji, group]) => div('reactionNames', emoji, ' ', reactionNames(s, group))),
+    div(
+      'emojiPicker',
+      reactionChoices.map((emoji) =>
+        btn(emoji, () => choose(emoji), '', null, {
+          'aria-pressed': String(emoji === mine),
+          'aria-label': (emoji === mine ? 'Remove ' : 'React with ') + emoji,
+        }),
+      ),
+    ),
+    mine && btn('Remove my reaction', () => choose(mine), 'text'),
+  )
+}
+
+function bubble(a, m, signal, body, e, read, access) {
   const { s } = a
   const mine = e.author === a.me
   const name = mine ? 'You' : s.person(e.author).name
@@ -689,11 +771,32 @@ function bubble(a, m, signal, body, e, read) {
           ? p(webText(data.text))
           : attachmentLine(a, m, e, data, signal)
       const action = btn('Reply', () => replyTo(a, m, e, data), 'replyAction', 'Reply')
+      const open = () => {
+        if (signal.aborted || a.modal !== m) return
+        if (access.changed) return access.review()
+        a.show('reactTo', { members: m.members, target: e.id, expected: access.slots })
+      }
+      const groups = reactions(s, e.id)
+      const chips = [...groups].map(([emoji, group]) => {
+        const label = emoji + ' · ' + reactionNames(s, group)
+        return btn(
+          emoji + (group.length > 1 ? ' ' + group.length : ''),
+          open,
+          'reactionChip',
+          null,
+          {
+            title: label,
+            'aria-label': label,
+            'aria-pressed': String(group.includes(s.user)),
+          },
+        )
+      })
       const saved = mine && copyStatus(a, e, signal, e === m.last)
       line.replaceChildren(
-        div('messageHead', fine(name + ' · ' + stamp(e)), action),
+        div('messageHead', fine(name + ' · ' + stamp(e)), reactionAction(open), action),
         ...(context ? [context] : []),
         content,
+        ...(chips.length ? [div('reactionChips', chips)] : []),
         ...(saved ? [saved] : []),
       )
       return line
@@ -707,7 +810,7 @@ function bubble(a, m, signal, body, e, read) {
 }
 // Capture only an ID and an offset. A new message, a changed audience, or a
 // return from a letter can replace every visible line in one render.
-function showMessages(a, m, signal, thread, body, visible) {
+function showMessages(a, m, signal, thread, body, visible, access) {
   const observe = reading(a, m, signal, thread)
   const opened = new Map()
   const read = (e) => {
@@ -716,7 +819,7 @@ function showMessages(a, m, signal, thread, body, visible) {
   }
   const loaded = visible.map((e) => {
     if (e.id === m.firstNew) body.append(div('unreadBoundary', 'New messages'))
-    return bubble(a, m, signal, body, e, read)
+    return bubble(a, m, signal, body, e, read, access)
   })
   const forced = m.scrollToEnd
   const target = m.target
@@ -1113,7 +1216,7 @@ export function chat(a, m, signal) {
         callActions(a, m, access),
       ),
   )
-  showMessages(a, m, signal, thread, body, visible)
+  showMessages(a, m, signal, thread, body, visible, access)
   if (handoff)
     body.append(div('manualHandoff', strong('Saved here. Not sent automatically.'), delivery))
   return div(

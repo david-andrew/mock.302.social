@@ -4253,3 +4253,40 @@ dialog:has(.debugBadge:not([hidden])) { scroll-padding-top: 68px; }
 
 .otherDelivery summary { font-size: 14px; font-weight: 600; cursor: pointer; color: var(--teal); padding-block: 6px; }
 .copyStatus .text { min-height: 38px; }
+
+/* The smile opens the same picker as the counts under the message. */
+.messageHead .reactAction { min-width: 32px; min-height: 34px; justify-content: center; }
+.messageHead .reactAction svg { width: 19px; height: 19px; }
+.reactionChips { display: flex; gap: 4px; flex-wrap: wrap; }
+.reactionChip {
+  min-width: 36px;
+  min-height: 32px;
+  padding: 3px 8px;
+  font-size: 15px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.reactionNames { overflow-wrap: anywhere; }
+.emojiPicker {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  width: min(100%, 330px);
+  margin-inline: auto;
+}
+.emojiPicker button {
+  font-size: 24px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.emojiPicker button[aria-pressed=true], .reactionChip[aria-pressed=true] {
+  background: var(--pale);
+  border-color: var(--teal);
+}
+@media (hover:hover) {
+  .reactionChip:hover, .emojiPicker button:hover { background: var(--pale); }
+}
