@@ -4252,3 +4252,10 @@ dialog:has(.debugBadge:not([hidden])) { scroll-padding-top: 68px; }
 }
 
 .sharingAdvice { display: grid; gap: 8px; }
+
+.mailChoice details { margin: 5px 0 0 26px; }
+.mailChoice summary, .mailOffer summary { font-size: 14px; color: var(--teal); }
+.mailOffer { display: grid; gap: 8px; margin-block-end: 12px; }
+.mailOffer .text { min-height: 36px; }
+.mailOffer small, .mailChoice small { display: block; line-height: 1.45; }
+.copyStatus .text { min-height: 38px; }

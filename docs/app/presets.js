@@ -2,6 +2,7 @@
 // A preset is a shortcut over the individual connection settings of this one
 // browser. It adds no way to connect, never touches how the profile locks and
 // is never stored itself, so what Settings shows always follows what is on.
+import { configureMail, mailEnabled } from './message-inbox.js'
 import {
   canOfferInbox,
   hasOtherDevice,
@@ -18,10 +19,11 @@ import { h, div, stack, title, sub, p, fine, strong, note, warn, btn, icon, toas
 // needs its own review, so Automatic leaves them as they are.
 const presets = {
   automatic: { sync: true, ice: true },
-  private: { sync: false, direct: false, live: false, ice: false },
+  private: { mail: false, sync: false, direct: false, live: false, ice: false },
 }
 const names = { automatic: 'Automatic', private: 'Private' }
 const labels = {
+  mail: 'Message delivery',
   sync: 'Sync between my devices',
   direct: 'Direct sync while both are open',
   live: 'Direct connections with people',
@@ -32,7 +34,7 @@ export const canPreset = (s) => !s.demo && !!s.vault && !s.frozen && !s.closed
 
 function currently(s, prefs) {
   return {
-    ...(canOfferInbox(s) ? { sync: syncChoice(prefs) } : {}),
+    ...(canOfferInbox(s) ? { sync: syncChoice(prefs), mail: mailEnabled(s) } : {}),
     direct: syncEnabled(prefs),
     live: prefs.live,
     ice: prefs.transport.get('ice'),
@@ -60,6 +62,7 @@ export function currentPreset(s) {
 }
 
 const set = {
+  mail: (s, prefs, on) => configureMail(prefs, on),
   sync: (s, prefs, on) => (on ? resumeAutomatic(s, prefs) : setAutomatic(prefs, false)),
   direct: (s, prefs, on) => setDeviceSync(prefs, on),
   live(s, prefs, on) {
@@ -77,6 +80,7 @@ export function applyPreset(s, name, reviewed) {
     if (JSON.stringify(planPreset(s, name, prefs)) !== JSON.stringify(reviewed))
       throw Error('Your settings changed. Review them once more.')
     for (const { key, to } of reviewed.changes) set[key](s, prefs, to)
+    if (name === 'private' && !prefs.transport.has('mail')) configureMail(prefs, false)
   })
 }
 

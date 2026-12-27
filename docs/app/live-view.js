@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { queuedStatus, deliveryOffer } from './message-delivery.js'
+import { mailEnabled } from './message-inbox.js'
 import { enableLive, endpoints } from './live.js'
 import { deviceName } from './device-names.js'
 import {
@@ -71,7 +73,8 @@ export function afterMeeting(a, id, signal) {
     a.show(kind, options)
   }
   const presence = h('p', { role: 'status' })
-  const setup = s.browser && !s.prefs.live && window.RTCPeerConnection && window.WebSocket
+  const setup =
+    !mailEnabled(s) && s.browser && !s.prefs.live && window.RTCPeerConnection && window.WebSocket
   const message = btn(
     'Message ' + name,
     () => open('chat', { id }),
@@ -82,6 +85,14 @@ export function afterMeeting(a, id, signal) {
     [...s.paths.keys()].some(
       (other) => !members.includes(other) && s.canChat([...members, other]),
     ) && btn('Start a group chat', () => open('newGroup', { members }), 'secondary', 'UsersRound')
+  if (mailEnabled(s))
+    return stack(
+      fine('With message delivery on, you can pick up messages when you next open 302.'),
+      message,
+      group,
+    )
+  const offer = deliveryOffer(a)
+  if (offer) return stack(offer, message, group)
   const controls = stack(
     presence,
     setup &&
@@ -450,6 +461,7 @@ export function copyStatus(a, event, signal, latest) {
     )
   }
   if ((event.grant ?? event.author) !== s.slot) return null
+  if (mailEnabled(s)) return queuedStatus(a, event, signal, latest)
   if (!s.prefs.live) return null
   const others = event.body.members.filter((id) => id !== s.user)
   const label = h('summary')
@@ -498,6 +510,8 @@ export function conversationStatus(a, m, signal) {
     for (const id of others) live.reach(id, true)
   }
   if (!s.browser) return null
+  if (mailEnabled(s))
+    return btn('Message delivery', () => a.show('deliverySettings'), 'text', 'MessageCircle')
   const label = h('span', null, 'Direct connections')
   const manage = btn(label, () => a.show('live'), 'text', 'Radio')
   if (!s.prefs.live)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // There is deliberately no free-text logging API. Validate on capture,
 // storage read, export and receipt. Never serialize an Error, DOM or session.
-export const release = 110
+export const release = 111
 const key = '302-diagnostic-tab-v1'
 const limit = 200
 export const lifetime = 30 * 60000
@@ -53,6 +53,7 @@ const labels = {
   live: 'Direct connections',
   contact: 'Direct connection established',
   service: 'Check shared service',
+  deliverySettings: 'Message delivery',
   publish: 'Sign and save update',
   link: 'Link up',
   compare: 'Compare words',

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { deliveryOffer, pickupNotice } from './message-delivery.js'
+import { mailEnabled } from './message-inbox.js'
 import { deviceName } from './device-names.js'
 import { messageGroups } from './profile-items.js'
 import {
@@ -180,6 +182,10 @@ export function inbox(a) {
       people.length > 1 &&
         btn('New group', () => a.show('newGroup'), 'secondary compact', 'UsersRound'),
     ),
+    people.length > 0 && deliveryOffer(a),
+    pickupNotice(a, a.pageLifetime.signal),
+    mailEnabled(s) &&
+      btn('Message delivery', () => a.show('deliverySettings'), 'text', 'MessageCircle'),
     people.length === 1 &&
       fine('You can start a group chat once you’re connected to at least two other people.'),
     !s.frozen && messageGroups(a),
@@ -1042,8 +1048,12 @@ export function chat(a, m, signal) {
     m.fromSync = !m.conflict && s.prefs.drafts.has(id)
   }
   const tip = s.net.tip
+  const deliveryChoice = s.prefs.transport.get('mail')
+  a.messages.watch(members, signal)
   m.keep = () =>
-    s.canChat(members) && (m.sending || (s.net.tip === tip && (m.dirty || m.saving || !m.stale())))
+    deliveryChoice === s.prefs.transport.get('mail') &&
+    s.canChat(members) &&
+    (m.sending || (s.net.tip === tip && (m.dirty || m.saving || !m.stale())))
   m.openLetters ??= new Set()
   m.openPhotos ??= new Set()
   m.heading = title(m.draft.group || names)
@@ -1106,7 +1116,14 @@ export function chat(a, m, signal) {
   )
   showMessages(a, m, signal, thread, body, visible)
   if (handoff)
-    body.append(div('manualHandoff', strong('Saved here. Not sent automatically.'), delivery))
+    body.append(
+      div(
+        'manualHandoff',
+        strong('Saved here. Not sent automatically.'),
+        deliveryOffer(a),
+        delivery,
+      ),
+    )
   return div(
     'stack chatPane',
     m.heading,
@@ -1164,26 +1181,29 @@ export function chat(a, m, signal) {
       ? body
       : div(
           'chatStart',
-          firstConnection
-            ? [
-                fine(
-                  members.length > 2
-                    ? 'To chat now, everyone needs direct connections on and 302 open.'
-                    : 'To chat now, turn on direct connections on both devices.',
-                ),
-                btn(
-                  'Set up direct connections',
-                  () => a.show('live', { returnToChat: true }),
-                  'secondary',
-                  'Radio',
-                ),
-                fine('Or save a message here and send it via another app.'),
-              ]
-            : fine(
-                manualDelivery(s)
-                  ? 'Save a message here, then send it via another app.'
-                  : 'Write a message or a longer letter. You can switch as you type.',
-              ),
+          deliveryOffer(a) ??
+            (firstConnection
+              ? [
+                  fine(
+                    members.length > 2
+                      ? 'To chat now, everyone needs direct connections on and 302 open.'
+                      : 'To chat now, turn on direct connections on both devices.',
+                  ),
+                  btn(
+                    'Set up direct connections',
+                    () => a.show('live', { returnToChat: true }),
+                    'secondary',
+                    'Radio',
+                  ),
+                  fine('Or save a message here and send it via another app.'),
+                ]
+              : fine(
+                  manualDelivery(s)
+                    ? 'Save a message here, then send it via another app.'
+                    : mailEnabled(s)
+                      ? 'Messages wait for seven days. Everyone needs message delivery on.'
+                      : 'Write a message or a longer letter. You can switch as you type.',
+                )),
         ),
     m.conflict ? reviewPrompt(a, m) : composer(a, m, id, access),
   )

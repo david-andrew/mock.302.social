@@ -68,7 +68,7 @@
         </div>
         <div>
           <h3>Conversations</h3>
-          <a href="#messages" data-find="text send message group chat email letter unread history find draft">Messages and letters</a>
+          <a href="#messages" data-find="text send message delivery saved here pickup late missing retry group chat email letter unread history find draft">Messages and letters</a>
           <a href="#chat-media" data-find="send voice audio recording microphone attachment share picture image private chat message">Send a photo or voice note</a>
           <a href="#calls" data-find="group camera microphone audio call">Voice and video calls</a>
           <a href="#alerts" data-find="push notification mute phone">Chat alerts</a>
@@ -136,7 +136,8 @@
       <p>Choose <b>Messages → New group</b>, pick two to seven friends and send a message.</p>
       <p>Can’t see <b>New group</b>? You need at least two friends in your network. You can <a href="#links">meet each one separately</a>. Everyone in the chat needs to be able to message everyone else.</p>
       <p><b>All online together?</b> You can <a href="#links">link up in person</a> and use <a href="#live">direct connections</a> while the app is open. Nobody needs to run a server.</p>
-      <p><b>Want to pick up messages later?</b> Start with a <a href="#join">group invitation</a>. One volunteer keeps a computer online. Everyone else just needs a browser.</p>
+      <p><b>On different schedules?</b> Have each person turn on <a href="#messages">message delivery</a>. Open 302 within seven days to pick up messages. You can use the profiles you already have.</p>
+      <p><b>Want your own host and optional alerts?</b> Start with a <a href="#join">group invitation</a>. One volunteer keeps a computer online. Everyone else just needs a browser.</p>
       <div class="hostOptions">
         <a href="host.html">Host the group</a>
         <a href="host.html#volunteer">Ask a friend to host</a>
@@ -179,6 +180,7 @@
     </section>
     <section class="prose" id="status">
       <h2>If messages slow down</h2>
+      <p>On a browser profile, check <b>Settings → Chats and sharing → Message delivery</b> on both devices. Choose <b>Check now</b> while online. If a message says <b>Saved here</b>, the sender can <a href="#messages">send it from the original device</a>. A group with its own host uses the checks below.</p>
       <p>On an invitation-only service, tap <b>Details</b> in the notice or go to <b>Settings → Chats and sharing → Service status</b>. Older updates can take longer at first. During a bigger slowdown, try a short message and wait to send photos or voice notes. If sending pauses, keep your draft. Check the conversation before sending again.</p>
       <p>If the notice asks for help, check who’s listed. A note that they’ve seen it means there’s no need to remind them. You can message them if you’re connected, or copy a short explanation to use in the app where you got your invitation. Nothing is sent for you.</p>
       <p>The organizer can choose <b>Be the service contact</b> on their original device. Anyone admitted can then see their name and public profile key in the service details. You can stop at any time. Acknowledging a problem tells the group you’ve seen it for up to two hours. Check again if the problem changes or gets worse.</p>
@@ -355,8 +357,15 @@
     <section class="prose" id="messages">
       <h2>Send a message</h2>
       <p>Choose <b>Messages</b>, then a person or <a href="#group">New group</a>. Check the names above the conversation.</p>
-      <p><b>Both online?</b> Without a group service, choose <b>Set up direct connections</b> on both screens. Wait for <b>Connected to</b> and the other person’s name. In a chat, tap <b>Connected now</b> to manage the connection.</p>
-      <p><b>See “Save to chat”?</b> That saves the message here. Choose <a href="#delivery">Send via another app</a> to deliver it.</p>
+      <p>For browser profiles, turn on <b>Message delivery</b> on each device. Look on Home or under <b>Settings → Chats and sharing</b>. You can send messages, letters, photos and voice notes while friends are away. A group with its own host already uses that service instead.</p>
+      <ul>
+        <li><b>Sending…</b> Keep 302 open until the upload finishes. An interrupted send retries when you reopen and unlock this device.</li>
+        <li><b>Ready for pickup</b> means the encrypted update is waiting. Each friend needs to open and unlock 302 within seven days. A closed browser won’t ring or show an alert for this inbox.</li>
+        <li><b>Delivered</b> means at least one device for each recipient confirmed saving a copy. It doesn’t tell you who read it.</li>
+        <li><b>Saved here</b> or <b>Pickup expired</b>? On the device that wrote it, open the conversation, tap that status under the latest message and choose <b>Send saved messages</b>. The update includes earlier messages. Turning delivery on alone won’t upload old messages.</li>
+      </ul>
+      <p>Each send shares a network update with the recipients. This includes public posts, links, reports, blocks and message metadata through that send. The service sees internet addresses, timing and sizes. Turning off message delivery stops future checks and retries here. Copies already sent can still arrive.</p>
+      <p>When delivery is off, use <a href="#live">direct connections</a> on both screens or choose <b>Save to chat</b> and <a href="#delivery">Send via another app</a>.</p>
       <p>Message text, subjects and group names are encrypted. Anyone with the public history can see who messaged whom, when and the approximate size. Recipients can keep or share copies.</p>
       <p><a href="#chat-media">Send a photo or voice note</a> · <a href="#calls">Start a call</a></p>
       <details>
@@ -417,7 +426,7 @@
       <p>The connection service helps devices find one another. It sees a network address, room traffic and timing. If you use Google’s STUN service to help connect, it sees your address too. The other device can learn your address. No contact list or message text goes to either service. Some networks prevent direct connections.</p>
       <p>Want to connect only your own phone and computer? Leave direct connections off and use <a href="#device-sync">Sync my devices</a> instead.</p>
       <p><b>Copy confirmed</b> means a recipient’s device says it saved your message. Select it to see whose devices replied. No one can tell from a confirmation whether you opened a message. To send these private confirmations, turn on <b>Let senders know</b> in <b>Direct connections</b> on each device you choose. It starts off.</p>
-      <p><b>Saved here</b> means this device has a copy. The message may already have arrived. Only a direct transfer between two browser profiles can bring a confirmation. It can be missing after a file exchange, an update through another person or an interrupted connection. Confirmations disappear when you lock the profile or turn off direct connections.</p>
+      <p><b>Saved here</b> means this device has a copy. The message may already have arrived. Direct confirmations are separate from <a href="#messages">message delivery</a>. It can be missing after a file exchange, an update through another person or an interrupted connection. Confirmations disappear when you lock the profile or turn off direct connections.</p>
       <p>Use <b>Check now</b> to retry or <b>Exchange updates</b> for a manual exchange. Turn off direct connections to disconnect from other people. Device sync has its own switch. A closed browser can’t receive a live update.</p>
     </section>
     <section class="prose" id="calls">
@@ -564,14 +573,14 @@
       <p>Open <b>Settings</b> and look under <b>How 302 runs on this device</b>. Pick a name to see what would change. Nothing changes until you confirm.</p>
       <ul>
         <li><b>Automatic</b> is the default. Your devices keep each other up to date through our sync service. Google can help your devices connect across networks when you use a direct connection.</li>
-        <li><b>Private</b> turns off <a href="#device-sync">sync between your devices</a>, <a href="#live">direct connections</a> and Google’s help. This device contacts no helper service until you ask it to, for example when you link up with someone. 302 still loads and updates from this website.</li>
+        <li><b>Private</b> turns off <a href="#messages">message delivery</a>, <a href="#device-sync">sync between your devices</a>, <a href="#live">direct connections</a> and Google’s help. This device contacts no helper service until you ask it to, for example when you link up with someone. 302 still loads and updates from this website.</li>
         <li><b>Custom</b> means you’ve mixed settings yourself. Change them one at a time under <b>Devices</b> and <b>Chats and sharing</b>.</li>
       </ul>
       <p>With Private on, send changes to your other devices with <b>Devices → Send update</b>. A lock or removal from another device also waits until you sync. Encrypted updates already sent can still be picked up for up to seven days.</p>
       <details>
         <summary>What a choice here won’t do</summary>
         <p>It only changes the device you’re using. Choose again on each of your others. Your passphrase, quick unlock and <a href="#automatic-lock">automatic lock</a> stay as they are.</p>
-        <p>Automatic never turns on direct connections with other people. That shares more, so it has its own review.</p>
+        <p>Automatic leaves message delivery and direct connections with other people as you set them. That shares more, so it has its own review.</p>
         <p>If sync was turned off when you restored a backup or left a shared service, Automatic leaves it off. Check that the device is up to date, then turn it on under <b>Devices → Sync my devices</b>.</p>
         <p>On a profile that uses a shared service there’s nothing to choose. The service is contacted whenever 302 is open.</p>
       </details>

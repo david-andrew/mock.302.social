@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { mailEnabled } from './message-inbox.js'
 import { postPhoto, reference, largePhoto } from './public-photos.js'
 import { pausedFiles } from './service-status.js'
 import { previewShare } from '../protocol/sharing.js'
@@ -139,13 +140,15 @@ function firstConversation(a, people) {
       ? 'With ' + displayNames(s, one.others)
       : total
         ? 'Across ' + unread.length + ' conversations.'
-        : s.browser
-          ? s.prefs.live
-            ? 'Keep both screens open to catch up. Send a file if you miss each other.'
-            : syncEnabled(s.prefs) || automaticSync(s)
-              ? 'Your own devices can sync. To reach friends, exchange updates or turn on direct connections.'
-              : 'To deliver posts and messages, turn on direct connections or send an update through another app.'
-          : 'The group’s service keeps messages for friends who open the app later.',
+        : mailEnabled(s)
+          ? 'You can leave messages for friends to pick up when they open 302.'
+          : s.browser
+            ? s.prefs.live
+              ? 'Keep both screens open to catch up. Send a file if you miss each other.'
+              : syncEnabled(s.prefs) || automaticSync(s)
+                ? 'Your own devices can sync. To reach friends, exchange updates or turn on direct connections.'
+                : 'To deliver posts and messages, turn on direct connections or send an update through another app.'
+            : 'The group’s service keeps messages for friends who open the app later.',
     [
       btn(
         label,
@@ -162,6 +165,7 @@ function firstConversation(a, people) {
       ),
       s.browser &&
         !s.prefs.live &&
+        !mailEnabled(s) &&
         btn('Set up direct connections', () => a.show('live'), 'text', 'Radio'),
     ],
   )

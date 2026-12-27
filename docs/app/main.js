@@ -57,6 +57,8 @@ import {
   accessPaused,
 } from './service-status.js'
 import { Live } from './live.js'
+import { MessageInbox } from './message-inbox.js'
+import { deliverySettings, deliveryOffer } from './message-delivery.js'
 import { DeviceInbox } from './inbox.js'
 import { inboxLabel, inboxOffer } from './inbox-view.js'
 import { presetReview } from './presets.js'
@@ -183,6 +185,7 @@ const modalViews = {
   writerUpdates,
   call,
   placeCall,
+  deliverySettings,
   live: liveSettings,
   deviceSync,
   start,
@@ -287,6 +290,7 @@ class App {
   constructor(s) {
     this.s = s
     this.live = new Live(s)
+    this.messages = new MessageInbox(s)
     this.inbox = new DeviceInbox(s)
     this.audio = div('audioRack')
     this.dock = div('callDock')
@@ -435,6 +439,7 @@ class App {
     this.observeLive?.()
     this.live.close()
     this.observeInbox?.()
+    this.messages.close()
     this.inbox.close()
     this.unsubscribe?.()
   }
@@ -741,6 +746,10 @@ class App {
       !s.prefs.transport.has('inbox') &&
       this.page === 'Home'
     if (offer) notices.push(inboxOffer(this))
+    if (this.page === 'Home' && s.paths.size > 1) {
+      const prompt = deliveryOffer(this)
+      if (prompt) notices.push(prompt)
+    }
     if (automatic)
       notices.push(
         div(

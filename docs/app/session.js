@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { mailEnabled, configureMail, queueMail, pruneMail } from './message-inbox.js'
 import { trace, traced } from './diagnostics.js'
 import { identity, decrypt } from '../protocol/events.js'
 import { updateAuthor } from '../protocol/author.js'
@@ -366,6 +367,7 @@ export class Session {
     if (this.closed) throw Error('This tab is locked.')
     net = await this.#lapse(net)
     prefs = afterBlocks(net, this.me, prefs)
+    if (net !== this.net && mailEnabled(this)) prefs = pruneMail(net, this.me, prefs)
     if (prefs.photoFiles.size && net !== this.net) {
       const files = new Map()
       for (const [key, image] of prefs.photoFiles)
@@ -694,6 +696,7 @@ export class Session {
         prefs.live = false
         setDeviceSync(prefs, false)
         setAutomatic(prefs, false, { held: true })
+        configureMail(prefs, false)
         prefs.transport.delete('confirmSaves')
         prefs.transport.delete('joining')
         if (access) prefs.transport.set('authorizedOrigin', base)
@@ -1027,6 +1030,8 @@ export class Session {
       review?.()
       const pending = draft && { id: event.id, key: draft.key, revision: draftStamp(draft.base) }
       let saved = afterPublication(this.me, this.prefs, pending)
+      if (body.type === 'mail' && as === this.me && mailEnabled(this))
+        saved = queueMail(this, saved, event)
       if (built.photoFile) {
         if (!this.browser || !available(next, this.user, event.id))
           throw Error('Check the photo post.')
@@ -1487,7 +1492,7 @@ export class Session {
     await s.refreshContent()
     return s
   }
-  static async create(name, password, address = '') {
+  static async create(name, password, address = '', mail) {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const relay = relayOrigin(address)
     const me = await identity().catch((error) => {
@@ -1498,11 +1503,20 @@ export class Session {
     })
     const protectedKeys = await protect(me, password)
     const s = new Session(me, { ...protectedKeys, browser: !relay, relay })
+    if (!relay && mail !== undefined) configureMail(s.prefs, mail)
     s.fresh = true
     await s.send({ type: 'profile', kind: 'person', name, box: me.box, bio: '' })
     return s
   }
-  static async install(approval, password, address = '', signal, restricted = false, automatic) {
+  static async install(
+    approval,
+    password,
+    address = '',
+    signal,
+    restricted = false,
+    automatic,
+    mail,
+  ) {
     if (await stored()) throw Error('A profile is already saved here. Reload to unlock it.')
     const { me, net, applicationData } = approval
     const relay = relayOrigin(address)
@@ -1516,6 +1530,7 @@ export class Session {
     try {
       signal?.throwIfAborted()
       const { prefs } = await importPrivate(net, me, s.prefs, applicationData, approval.from, net)
+      if (!relay && mail !== undefined) configureMail(prefs, mail)
       if (!relay && automatic !== undefined && approval.automatic === true)
         setAutomatic(prefs, automatic)
       if (relay) {
@@ -1595,6 +1610,7 @@ export class Session {
         s.prefs.live = false
         setDeviceSync(s.prefs, false)
         setAutomatic(s.prefs, false, { held: true })
+        configureMail(s.prefs, false)
         s.prefs.transport.delete('confirmSaves')
         s.prefs.transport.delete('relayPosition')
         s.prefs.transport.delete('authorizedOrigin')
