@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // There is deliberately no free-text logging API. Validate on capture,
 // storage read, export and receipt. Never serialize an Error, DOM or session.
-export const release = 113
+export const release = 114
 const key = '302-diagnostic-tab-v1'
 const limit = 200
 export const lifetime = 30 * 60000
@@ -54,6 +54,10 @@ const labels = {
   contact: 'Direct connection established',
   service: 'Check shared service',
   deliverySettings: 'Message delivery',
+  mailUpload: 'Message upload',
+  mailCheck: 'Check for messages',
+  mailPickup: 'Saved incoming update',
+  mailReceipt: 'Delivery confirmed',
   publish: 'Sign and save update',
   link: 'Link up',
   compare: 'Compare words',
@@ -308,9 +312,25 @@ export function restoreRecording() {
 function time() {
   return Math.max(session.report.ms, Math.floor(Date.now() - session.start))
 }
+// Separate subscribers never start the lock-screen recorder or get its
+// history. Hand over only the same fixed event codes, never an Error object.
+const steps = new Set()
+export function onDiagnosticStep(listener) {
+  steps.add(listener)
+  return () => steps.delete(listener)
+}
+export function validStep(name, result) {
+  return typeof name === 'string' && Object.hasOwn(labels, name) && results.has(result)
+}
 export function trace(name, result = '') {
-  if (!tracing() || expire() || typeof name !== 'string' || !Object.hasOwn(labels, name)) return
   const safe = results.has(result) ? result : 'failed'
+  if (!validStep(name, safe)) return
+  for (const listener of steps) {
+    try {
+      listener(name, safe)
+    } catch {}
+  }
+  if (!tracing() || expire()) return
   const r = session.report
   r.ms = time()
   r.steps.push([r.ms, name, safe])

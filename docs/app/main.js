@@ -898,14 +898,15 @@ function captureMeeting() {
 let pendingHelp
 async function visitLink(text = captureMeeting()) {
   const request = ++requestNumber
-  if (text === null && location.hash.startsWith(helpPrefix)) {
-    const viewer = readHelpLink(location.hash)
+  if (text === null && (location.hash === '#debug' || location.hash.startsWith(helpPrefix))) {
+    const help = location.hash === '#debug' ? {} : { viewer: readHelpLink(location.hash) }
     history.replaceState(history.state, '', location.pathname + location.search)
-    if (!viewer) toast('This delivery help link is invalid or expired.', true)
-    else if (current && !current.s.closed) current.show('deliveryHelp', { viewer })
+    if ('viewer' in help && !help.viewer)
+      toast('This delivery help link is invalid or expired.', true)
+    else if (current && !current.s.closed) current.show('deliveryHelp', help)
     else if (document.querySelector('.gate form')) {
-      pendingHelp = viewer
-      toast('Unlock to review delivery sharing.')
+      pendingHelp = help
+      toast('Unlock to open diagnostics.')
     } else toast('Open this link in the browser with your profile.', true)
     return
   }
@@ -1055,7 +1056,7 @@ async function visitWriter(request) {
 }
 function open(s, fresh = false) {
   current?.destroy()
-  const viewer = pendingHelp
+  const help = pendingHelp
   pendingHelp = null
   const guest = pendingMeeting
   const invitation = pendingService
@@ -1073,7 +1074,7 @@ function open(s, fresh = false) {
   requestedWriter = null
   const offer = () => {
     if (s.closed || current?.s !== s) return
-    if (viewer && !fresh) current.show('deliveryHelp', { viewer })
+    if (help && !fresh) current.show('deliveryHelp', help)
     else if (guest) current.show('link', { guest })
     else if (page) current.show('writer', { page })
     else if (requestedInbox && !fresh && !s.frozen && !s.demo) current.go('Messages')

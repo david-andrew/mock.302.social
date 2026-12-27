@@ -6,6 +6,7 @@ import {
   receiveMailInbox,
   MissingBase,
 } from '../protocol/device-inbox.js'
+import { trace, traceFailure } from './diagnostics.js'
 import { TransferLimit } from '../protocol/codec.js'
 import { withReceipt } from './device-state.js'
 import { canOfferInbox, syncHeld, syncEnabled } from './device-sync.js'
@@ -353,12 +354,15 @@ export class MessageInbox {
           if (after?.saved && before?.saved !== after.saved) {
             this.health.lastReceipt = Date.now()
             this.health.receipts++
+            trace('mailReceipt', 'ok')
           }
           if (
             after?.pending?.uploaded &&
             (after.pending.tag !== before?.pending?.tag || !before.pending.uploaded)
-          )
+          ) {
             this.health.lastUpload = Date.now()
+            trace('mailUpload', 'ok')
+          }
           this.errors.delete(slot)
           this.due.set(slot, { key, time: Date.now() + 8000 })
         } else {
@@ -367,9 +371,11 @@ export class MessageInbox {
           if (result === 'pickup') {
             this.health.lastPickup = Date.now()
             this.health.pickups++
+            trace('mailPickup', 'ok')
           } else if (result === 'incomplete') {
             this.health.lastIssue = Date.now()
             this.health.problem = 'incomplete'
+            trace('mailPickup', 'interrupted')
           }
           this.missed.delete(slot)
         }
@@ -386,6 +392,8 @@ export class MessageInbox {
                 : error instanceof TypeError
                   ? 'unavailable'
                   : 'rejected'
+        if (!(send ? this.errors : this.missed).has(slot))
+          traceFailure(send ? 'mailUpload' : 'mailCheck', error)
         if (error.retry) this.until = Date.now() + error.retry
         if (send) {
           this.errors.set(slot, error instanceof TransferLimit ? 'size' : (error.state ?? 'retry'))

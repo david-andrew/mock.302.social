@@ -1,12 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { h, div, btn, title, stack, fine, p, check, form, submit, toast } from './dom.js'
+import {
+  h,
+  div,
+  btn,
+  input,
+  label,
+  title,
+  stack,
+  fine,
+  p,
+  check,
+  form,
+  submit,
+  toast,
+} from './dom.js'
+import { camera } from './qr.js'
 import { comparison } from './compare.js'
-import { release } from './diagnostics.js'
+import { release, onDiagnosticStep } from './diagnostics.js'
 import { automaticSync, canOfferInbox } from './device-sync.js'
 import { mailEnabled, deliveryState } from './message-inbox.js'
 import { inboxURL } from './inbox-service.js'
 import { exchange } from './inbox-transport.js'
-import { validViewer, helpCode, helpAddress, sealReport, reasons } from './delivery-report.js'
+import {
+  validViewer,
+  readHelpLink,
+  helpCode,
+  helpAddress,
+  sealReport,
+  reasons,
+  maxSteps,
+  validRow,
+  reportText,
+} from './delivery-report.js'
 
 const key = 'deliveryHelp'
 function active(s) {
@@ -27,6 +52,10 @@ const same = (a, b) => !!a && !!b && a.box === b.box && a.until === b.until
 function localMail(s, thread) {
   return thread.items.findLast((e) => e.body.type === 'mail' && (e.grant ?? e.author) === s.slot)
 }
+function recent(rows = []) {
+  const cutoff = Date.now() - 7 * 86400000
+  return rows.filter((row) => validRow(row) && row[0] > cutoff).slice(-maxSteps)
+}
 function snapshot(a) {
   const { s, messages } = a
   const counts = { inbound: 0, savedHere: 0, sending: 0, waiting: 0, confirmed: 0 }
@@ -41,6 +70,7 @@ function snapshot(a) {
     else counts.sending++
   }
   const health = messages.health
+  const saved = s.prefs.transport.get(key)
   return {
     release,
     at: Date.now(),
@@ -58,6 +88,7 @@ function snapshot(a) {
     failedChecks: messages.missed.size,
     failedSends: messages.errors.size,
     ...health,
+    ...(saved?.viewer.until === 0 ? { steps: recent(saved.steps) } : {}),
     problem: reasons.includes(health.problem) ? health.problem : 'rejected',
   }
 }
@@ -88,6 +119,11 @@ export class DeliveryHelp {
     this.badge.remove()
   }
   pause() {
+    this.unstep?.()
+    this.unstep = null
+    clearTimeout(this.saveTimer)
+    this.saveTimer = null
+    this.pending = []
     this.running?.abort()
     clearTimeout(this.timer)
     this.timer = null
@@ -96,6 +132,40 @@ export class DeliveryHelp {
     this.expiry = null
     this.viewer = null
     this.badge.hidden = true
+  }
+  // Batch short bursts. Keep the trail inside this browser's encrypted
+  // preferences so a failed upload survives going offline or reopening.
+  record(name, result) {
+    this.pending.push([Date.now(), release, name, result])
+    if (this.pending.length > maxSteps) this.pending.shift()
+    this.scheduleSave(350)
+  }
+  scheduleSave(delay) {
+    if (this.saveTimer || !this.pending.length) return
+    const viewer = this.viewer
+    this.saveTimer = setTimeout(async () => {
+      const rows = this.pending.splice(0)
+      const { s } = this.app
+      try {
+        await s.changePreferences(
+          (prefs) => {
+            const saved = prefs.transport.get(key)
+            if (viewer !== this.viewer || !same(viewer, active(s)) || !same(viewer, saved?.viewer))
+              throw Error('Sharing ended.')
+            prefs.transport.set(key, { ...saved, steps: recent([...(saved.steps ?? []), ...rows]) })
+          },
+          { inboxOnly: true },
+        )
+      } catch {
+        if (viewer !== this.viewer) return
+        this.pending = [...rows, ...this.pending].slice(-maxSteps)
+        delay = 15000
+      }
+      if (viewer !== this.viewer) return
+      this.saveTimer = null
+      this.scheduleSave(delay)
+      this.changed()
+    }, delay)
   }
   status(text) {
     this.badge.firstElementChild.textContent = text
@@ -131,7 +201,10 @@ export class DeliveryHelp {
         if (!validViewer(viewer)) return this.pause()
         this.expiry = setTimeout(expire, Math.min(86400000, viewer.until - Date.now()))
       }
-      expire()
+      if (viewer.until) expire()
+      else {
+        this.unstep = onDiagnosticStep((name, result) => this.record(name, result))
+      }
     }
     if (document.hidden || navigator.onLine === false || this.running || this.timer) return
     // Changes go out promptly, with a five-second minimum between
@@ -191,10 +264,76 @@ export class DeliveryHelp {
   }
 }
 
+function localChecks(a, m, signal) {
+  const report = snapshot(a)
+  const preview = h(
+    'details',
+    {},
+    h('summary', {}, 'View local report'),
+    h('pre', { class: 'debugReport' }, reportText(report)),
+  )
+  const read = (text) => {
+    if (signal.aborted) return
+    const value = text.trim()
+    const viewer =
+      value.startsWith(location.origin + '/#') &&
+      readHelpLink(value.slice(location.origin.length + 1))
+    if (!viewer) throw Error('Use a current 302.social diagnostics invitation.')
+    m.viewer = viewer
+    a.renderModal()
+  }
+  const scan = div(
+    '',
+    btn(
+      'Scan invitation',
+      () =>
+        scan.replaceChildren(
+          camera(signal, read, () => fine('Camera unavailable. Paste your invitation instead.')),
+        ),
+      'primary',
+      'QrCode',
+    ),
+  )
+  return stack(
+    title('Diagnostics'),
+    p('Version ' + release + ' · Sharing is off'),
+    p(
+      !report.delivery
+        ? 'Automatic delivery is off.'
+        : report.failedChecks || report.failedSends
+          ? 'Some messages need another delivery attempt.'
+          : report.lastCheck
+            ? 'Last checked for messages at ' +
+              new Date(report.lastCheck).toLocaleTimeString() +
+              '.'
+            : 'Waiting for the first message check.',
+    ),
+    preview,
+    canOfferInbox(a.s) && [
+      p('To share checks with a helper, scan or paste their invitation. You’ll review it first.'),
+      scan,
+      form(
+        (d) => read(d.get('invitation')),
+        label(
+          'Invitation link',
+          input('invitation', 'https://302.social/…', {
+            required: true,
+            autocomplete: 'off',
+            spellcheck: 'false',
+            autocapitalize: 'none',
+          }),
+        ),
+        submit('Review invitation', null, 'secondary'),
+      ),
+    ],
+  )
+}
+
 export function deliveryHelp(a, m, signal) {
   const { s } = a
   const current = active(s)
   const viewer = m.viewer ?? current
+  if (!viewer) return localChecks(a, m, signal)
   if (!canOfferInbox(s) || !validViewer(viewer))
     return stack(
       title('Delivery checks unavailable'),
@@ -225,14 +364,26 @@ export function deliveryHelp(a, m, signal) {
     p(
       'Your helper can see this device’s app version, delivery and sync settings, counts of links, devices and messages, and when you opened 302, sent or picked up messages, or had a delivery problem.',
     ),
+    !viewer.until &&
+      p(
+        'Until you stop sharing, your helper also sees the last 128 app actions and errors from the past week, including which screens you opened and when. Sharing resumes each time you unlock this browser.',
+      ),
+    sharing &&
+      h(
+        'details',
+        {},
+        h('summary', {}, 'What’s in my report?'),
+        h('pre', { class: 'debugReport' }, reportText(snapshot(a))),
+      ),
     fine(
       'No names, message contents, contact list or sign-in access. The service sees your internet address and holds the latest encrypted report for up to seven days. Your helper can keep a copy.',
     ),
-    fine(
-      'Sharing resumes when you unlock this browser. You can stop at any time. Ends ' +
-        new Date(viewer.until).toLocaleString() +
-        '.',
-    ),
+    !!viewer.until &&
+      fine(
+        'Sharing resumes when you unlock this browser. You can stop at any time. Ends ' +
+          new Date(viewer.until).toLocaleString() +
+          '.',
+      ),
     current
       ? [
           !sharing && p('Stop the current session before sharing with another helper.'),
@@ -255,7 +406,7 @@ export function deliveryHelp(a, m, signal) {
             if (a.modal === m) a.back()
           },
           check('agree', 'The words match and I trust this helper.', { required: true }),
-          submit('Share delivery checks'),
+          submit(viewer.until ? 'Share delivery checks' : 'Share until I stop'),
         ),
     !sharing && btn('Cancel', () => a.back(), 'text'),
   )
