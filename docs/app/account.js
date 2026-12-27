@@ -77,7 +77,7 @@ function onlineControl(s) {
   return stack(
     label('Who can see when I’m online?', select),
     fine(
-      '“People I know” includes in-person links and accepted friends. This setting applies only to this device.',
+      '“People I know” includes anyone you linked with in person or exchanged confirmations with. This setting applies only to this device.',
     ),
   )
 }
@@ -416,7 +416,7 @@ export function start(a, m, signal = a.signal) {
 }
 // Search the choices available to this profile only. Never index a display
 // name, public key, address or other account data. The query lives in this dialog.
-function settingsMenu(m, common, ...groups) {
+function settingsMenu(m, updates, common, ...groups) {
   const search = input('findSetting', 'Find a setting', {
     type: 'search',
     'aria-label': 'Find a setting',
@@ -479,7 +479,10 @@ function settingsMenu(m, common, ...groups) {
       block.hidden = !content.querySelector('.settingRow:not([hidden])')
       if (heading) block.open = filtering || opened.has(heading)
     }
-    empty.hidden = rows.some((item) => !item.row.hidden)
+    const matchesUpdate =
+      updates &&
+      terms.every((t) => 'app version check for updates refresh reload upgrade'.includes(t))
+    empty.hidden = matchesUpdate || rows.some((item) => !item.row.hidden)
   }
   search.addEventListener('input', filter)
   filter()
@@ -494,8 +497,8 @@ export function settings(a, m, signal) {
   const host = s.restricted && s.primary && !s.offline && s.access?.canInvite
   return stack(
     title('Settings'),
+    updates,
     presetControl(a),
-    updates && updates.notice,
     s.demo && a.startButton(),
     real &&
       s.restoring &&
@@ -507,6 +510,7 @@ export function settings(a, m, signal) {
       ),
     settingsMenu(
       m,
+      updates,
       [
         [
           'name bio about photo picture avatar image',
@@ -559,7 +563,10 @@ export function settings(a, m, signal) {
           s.canJoinInvitation &&
             btn('I have a group invitation', () => a.show('openInvitation'), '', 'Link2'),
         ],
-        ['online status presence visible active open friends people I know', active && onlineControl(s)],
+        [
+          'online status presence visible active open friends people I know',
+          active && onlineControl(s),
+        ],
         [
           'chat media photos pictures voice notes automatic show tap',
           active &&
@@ -677,7 +684,6 @@ export function settings(a, m, signal) {
       ],
       [
         'Help and updates',
-        ['refresh version reload', updates && updates.check[0], updates && updates.check[1]],
         [
           'debug diagnostic record issue report',
           real && btn('Troubleshooting', () => openDiagnostics(), '', 'CircleHelp'),

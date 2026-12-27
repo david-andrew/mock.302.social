@@ -2457,6 +2457,16 @@ main:has(.network) .mobile:has(.networkCard) { margin-top: 20px; }
   font: 1rem/1.5 'DM Sans Variable', sans-serif;
 }
 .updateHint button { min-height: 44px; font: inherit; }
+.appUpdates { margin-top: -10px; }
+.versionRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 8px;
+}
+.versionRow .text { min-height: 44px; font-size: 14px; }
+.appUpdates > small { display: block; }
 .releaseReady:not([hidden]) {
   display: grid;
   gap: 8px;

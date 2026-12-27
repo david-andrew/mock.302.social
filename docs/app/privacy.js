@@ -181,7 +181,8 @@ export function picker(
         if (hint) summary.append(fine(hint))
       } else {
         expected = previewReaders(s, current)
-        if (current === 'known') summary.append(fine('Your in-person links and accepted friends.'))
+        if (current === 'known')
+          summary.append(fine('People you linked with in person or exchanged confirmations with.'))
         const others = expected.members.filter((id) => id !== s.user)
         if (limit && others.some((id) => !limit.includes(id)))
           throw Error('Choose people who can already see this profile card.')

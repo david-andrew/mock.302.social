@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { h, stack, p, fine, title, sub, note, warn, strong, btn, icon } from './dom.js'
+import { release } from './diagnostics.js'
+import { h, div, stack, p, fine, title, sub, note, warn, strong, btn, icon } from './dom.js'
 
 let setup,
   install,
-  outdated = false
+  outdated = false,
+  readyVersion
 const script = new URL('../sw.js', import.meta.url).href
 const events = new EventTarget()
 const update = () => events.dispatchEvent(new Event('change'))
@@ -51,9 +53,16 @@ async function readRelease(worker = navigator.serviceWorker?.controller) {
   }
   if (worker.state !== 'activated') return
   const result = await ask(worker, '302.release')
-  if (worker !== navigator.serviceWorker.controller || typeof result?.outdated !== 'boolean') return
-  if (result.outdated && !outdated) {
-    outdated = true
+  const controller = navigator.serviceWorker.controller
+  if ((controller && worker !== controller) || typeof result?.outdated !== 'boolean') return
+  // A hard refresh can leave this tab uncontrolled. Compare its own build
+  // with the fully activated release, even without a window assignment.
+  const number = Number(/^302-shell-(\d+)$/.exec(result.version)?.[1])
+  const next = Number.isSafeInteger(number) ? number : undefined
+  const available = next ? next > release : result.outdated
+  if (outdated !== available || readyVersion !== next) {
+    outdated = available
+    readyVersion = next
     update()
   }
   return result
@@ -153,8 +162,9 @@ function waitForInstall(worker, signal) {
 }
 
 export function appUpdates(a, signal) {
+  const heading = strong('A new version is ready.')
   const notice = note(
-    strong('A new version is ready.'),
+    heading,
     p(
       a.s.vault.loginId
         ? 'Your other windows can stay open. Your sign-in stays on its usual timer.'
@@ -176,19 +186,24 @@ export function appUpdates(a, signal) {
   notice.setAttribute('role', 'status')
   const result = h('small', { role: 'status', hidden: true })
   const button = btn(
-    'Check for app updates',
+    'Check for updates',
     async () => {
       result.hidden = false
       result.textContent = 'Checking for updates…'
       try {
-        if (navigator.onLine === false) throw Error('Offline')
-        const reg = await register()
+        if (navigator.onLine === false) {
+          result.textContent = 'You’re offline. Connect to check for updates.'
+          return
+        }
+        const reg = await registrationForUpdate()
         if (signal.aborted) return
         if (!reg) {
           result.textContent = 'This browser can’t check here. Reload this tab while online.'
           return
         }
-        if (!reg.installing && !reg.waiting) await reg.update()
+        // Explicitly check the script over the network, bypassing the
+        // browser cache (updateViaCache: 'none'). Never clear local data.
+        if (!saving(reg)) await reg.update()
         if (signal.aborted) return
         const next = reg.installing || reg.waiting || reg.active
         if (next && next.state !== 'activated') {
@@ -196,9 +211,10 @@ export function appUpdates(a, signal) {
           await waitForInstall(next, signal)
         }
         if (signal.aborted) return
-        const status = await readRelease()
+        const status = await readRelease(reg.active)
         if (signal.aborted) return
         if (outdated) {
+          result.hidden = true
           notice.scrollIntoView({ block: 'nearest' })
           notice.querySelector('button').focus({ preventScroll: true })
         } else {
@@ -212,17 +228,19 @@ export function appUpdates(a, signal) {
             'Couldn’t finish checking. Keep using this version and try again when you’re online.'
       }
     },
-    '',
+    'text',
     'RefreshCw',
   )
   const draw = () => {
     notice.hidden = !outdated
-    button.hidden = outdated
+    heading.textContent = readyVersion
+      ? 'Version ' + readyVersion + ' is ready.'
+      : 'A new version is ready.'
     if (outdated) result.hidden = true
   }
   events.addEventListener('change', draw, { signal })
   draw()
-  return { notice, check: [button, result] }
+  return div('appUpdates', div('versionRow', fine('Version ' + release), button), result, notice)
 }
 
 // Only enable notifications after checking that the active worker supports them.
@@ -274,15 +292,20 @@ async function inspect(signal) {
 }
 const saving = (reg) =>
   [reg.installing, reg.waiting].some((worker) => worker && worker.state !== 'redundant')
-async function repair(signal) {
-  let reg = await register()
+async function registrationForUpdate() {
+  const reg = await register()
   // When a first download fails, the browser discards its registration. The
   // object left in this tab can't update, so register again.
   if (reg && !reg.active && !saving(reg)) {
     setup = null
-    reg = await register()
-  } else if (reg) await reg.update()
+    return register()
+  }
+  return reg
+}
+async function repair(signal) {
+  const reg = await registrationForUpdate()
   if (!reg) return 'unavailable'
+  if (!saving(reg)) await reg.update()
   const next = reg.installing || reg.waiting
   if (next) await waitForInstall(next, signal)
   return reg.active ? askWorker(reg.active, '302.repair', signal) : 'missing'

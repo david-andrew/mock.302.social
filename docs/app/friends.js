@@ -18,13 +18,13 @@ export function friendNotice(a) {
   const id = ids[0]
   return btn(
     [
-      strong('Friend request from ' + s.person(id).name),
+      strong('Do you know ' + s.person(id).name + '?'),
       ids.length === 1 ? 'Review ↗' : 'Review · ' + ids.length + ' requests',
     ],
     () => a.show('friend', { id }),
     'syncLink',
     'UserPlus',
-    { 'aria-label': 'Review friend request' },
+    { 'aria-label': 'Review request from ' + s.person(id).name },
   )
 }
 
@@ -34,12 +34,12 @@ export function friendButton(a, id) {
   const state = s.shared.friends.get(id)
   if (!state && s.net.edges.get(s.user)?.has(id)) return
   const caption = state?.accepted
-    ? 'Friends'
+    ? 'You know each other'
     : pending(state)
-      ? 'Review friend request'
+      ? 'Review request'
       : state
         ? 'Request sent'
-        : 'Add friend'
+        : 'We know each other'
   return btn(
     caption,
     () => a.show('friend', { id }),
@@ -91,11 +91,11 @@ export function friend(a, m) {
         manualDelivery(s)
           ? 'Saved here. Exchange updates to deliver the change.'
           : action === 'ask'
-            ? 'Friend request saved for delivery.'
+            ? 'Request saved for delivery.'
             : action === 'accept'
-              ? 'You’re friends.'
+              ? 'You’re now in each other’s “People I know” lists.'
               : state.accepted
-                ? 'Friend removed.'
+                ? 'Confirmation removed.'
                 : pending(state)
                   ? 'Request declined.'
                   : 'Request canceled.',
@@ -108,41 +108,41 @@ export function friend(a, m) {
   return stack(
     title(
       state?.accepted
-        ? 'Friends'
+        ? 'You know each other'
         : incoming
-          ? 'Friend request'
+          ? 'Do you know ' + name + '?'
           : state
             ? 'Request sent'
-            : 'Add friend?',
+            : 'We know each other',
     ),
     person(a, id),
     state?.accepted
       ? p(
           linked
-            ? 'You also linked in person. Removing this friendship keeps your in-person link.'
-            : 'Removing this friend takes them out of People I know. They can still message you through your network and keep anything you already shared.',
+            ? 'You also linked in person. Removing this confirmation keeps that link and leaves you both in “People I know”.'
+            : 'Removing this confirmation takes you off each other’s “People I know” lists. You can still message each other and keep past posts.',
         )
       : linked
-        ? p('You already linked in person and count each other in People I know.')
+        ? p('You already linked in person and count each other in “People I know”.')
         : p(
             incoming
-              ? 'Do you know ' + name + '? Only accept if you’re sure it’s them.'
+              ? 'Only confirm if you’re sure this is the person you know.'
               : state
-                ? 'Waiting for ' + name + ' to accept.'
-                : 'Do you know ' + name + '? They’ll need to confirm too.',
+                ? 'Waiting for ' + name + ' to confirm.'
+                : 'Ask ' + name + ' to confirm that you know each other.',
           ),
     !state?.accepted &&
       !linked &&
       fine(
-        'You’ll join each other’s “People I know” list and share online status by default. Your in-person links and past posts stay as they are.',
+        'Once you both confirm, you’ll be in each other’s “People I know” lists and share online status by default. In-person links and past posts stay as they are.',
       ),
     !state?.accepted &&
       fine('Only you two can read the request. Others can see that you exchanged a message.'),
-    !state && !linked && btn('Send friend request', () => change('ask'), 'primary', 'UserPlus'),
-    incoming && btn('Accept', () => change('accept'), 'primary', 'Check'),
+    !state && !linked && btn('Send request', () => change('ask'), 'primary', 'UserPlus'),
+    incoming && btn('Yes, we know each other', () => change('accept'), 'primary', 'Check'),
     state &&
       btn(
-        state.accepted ? 'Remove friend' : incoming ? 'Decline' : 'Cancel request',
+        state.accepted ? 'Remove confirmation' : incoming ? 'Decline' : 'Cancel request',
         () => change('end'),
         state.accepted ? 'danger' : 'secondary',
       ),

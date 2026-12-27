@@ -225,9 +225,9 @@ export function network(a) {
         direct && due(a, id)
           ? 'Direct link · Check in again'
           : state?.accepted
-            ? 'Friend · ' + v.distance(id)
+            ? 'You know each other · ' + v.distance(id)
             : state?.incoming.length
-              ? 'Friend request'
+              ? 'Waiting for you to confirm'
               : state
                 ? 'Request sent'
                 : v.distance(id)
