@@ -85,17 +85,19 @@ export function polls(a, m) {
     limit = m.limit ?? 5
   return stack(
     title('Network polls'),
-    fine('An optional LLAP extension. Questions and choices are public.'),
-    btn(
-      'New poll',
-      () => {
-        m.adding = true
-        a.renderModal()
-      },
-      'secondary',
-      'Plus',
-    ),
-    !pages.length && empty('ChartNoAxesColumn', 'No polls yet', 'Ask your network a question.'),
+    fine('Questions and votes are public. Each person’s latest choice counts.'),
+    !s.frozen &&
+      btn(
+        'New poll',
+        () => {
+          m.adding = true
+          a.renderModal()
+        },
+        'secondary',
+        'Plus',
+      ),
+    !pages.length &&
+      empty('ChartNoAxesColumn', 'No polls yet', s.frozen ? '' : 'Ask your network a question.'),
     pages.slice(0, limit).map((e) =>
       div(
         'panel stack',
@@ -109,7 +111,7 @@ export function polls(a, m) {
             null,
             {
               'aria-pressed': String(e.votes.get(me) === i),
-              disabled: e.author !== me && !s.canTalk(e.author),
+              disabled: s.frozen || (e.author !== me && !s.canTalk(e.author)),
             },
           ),
         ),

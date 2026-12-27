@@ -332,8 +332,18 @@ export function liveSettings(a, m, signal) {
           toast('Couldn’t save that choice.', true)
         })
     }
+  // With automatic calling, the extra exchange of public history is optional.
+  const sharingSetup = (...controls) =>
+    live.automatic
+      ? h(
+          'details',
+          { class: 'localSetup sharingSetup' },
+          h('summary', null, 'Share updates directly'),
+          stack(controls),
+        )
+      : controls
   return stack(
-    title('Direct connections'),
+    title('Calls and direct connections'),
     !s.prefs.live &&
       live.automatic && [
         label('Who can call this device?', calls),
@@ -341,7 +351,6 @@ export function liveSettings(a, m, signal) {
           'Calls work while 302 is open and unlocked. The connection service and other participants can see your IP address.',
         ),
         ice,
-        sub('Share updates directly'),
       ],
     s.prefs.live && panel,
     m.contact && s.prefs.live && afterMeeting(a, m.contact, signal),
@@ -388,7 +397,7 @@ export function liveSettings(a, m, signal) {
           (automaticSync(s) || settings.get('deviceSync')) &&
             fine('Turning off direct connections leaves device sync on.'),
         ]
-      : [
+      : sharingSetup(
           p(
             s.browser
               ? 'Exchange messages and public posts while you both have 302 open.'
@@ -447,7 +456,7 @@ export function liveSettings(a, m, signal) {
                 ),
               ),
           ),
-        ],
+        ),
     s.prefs.live &&
       h(
         'details',

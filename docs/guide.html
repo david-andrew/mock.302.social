@@ -130,25 +130,26 @@
     <section class="prose" id="invite">
       <h2>Invite a friend</h2>
       <p>Choose <b>My network → Invite someone</b>. Send your friend the link to 302.social. They can make a profile right away. When you meet, <a href="#links">link up in person</a>.</p>
-      <p>If a volunteer keeps your group’s messages while people are away, ask the organizer for a <a href="#join">group invitation</a> first. Only the group invitation gives access to that service.</p>
+      <p>You don’t need an invitation to start a group chat. If you want to join a particular server, ask its organizer for a <a href="#join">group invitation</a> before linking up.</p>
     </section>
     <section class="prose" id="group">
       <h2>Start a group chat</h2>
       <p>Choose <b>Messages → New group</b>, pick two to seven friends and send a message.</p>
       <p>Can’t see <b>New group</b>? You need at least two friends in your network. You can <a href="#links">meet each one separately</a>. Everyone in the chat needs to be able to message everyone else.</p>
-      <p><b>All online together?</b> You can <a href="#links">link up in person</a> and use <a href="#live">direct connections</a> while the app is open. Nobody needs to run a server.</p>
-      <p><b>On different schedules?</b> <a href="#messages">Messages</a> wait for you for seven days. Open 302 to pick them up.</p>
-      <p><b>Want your own host and optional alerts?</b> Start with a <a href="#join">group invitation</a>. One volunteer keeps a computer online. Everyone else just needs a browser.</p>
-      <div class="hostOptions">
-        <a href="host.html">Host the group</a>
-        <a href="host.html#volunteer">Ask a friend to host</a>
-      </div>
-      <ol>
-        <li>Open the first invitation from the host. Create a personal profile, check the service address, choose <b>Join this group</b> and save a backup.</li>
-        <li>Choose <b>Settings → Invite a friend</b>. Make a separate invitation for each friend and send it privately.</li>
-      </ol>
-      <p>Each invitation works once and lasts 24 hours. Whoever uses it can download public history, including links, posts, reports, blocks and who messaged whom. Message contents stay encrypted.</p>
-
+      <p>On 302.social, <a href="#messages">message delivery</a> is on by default. Messages wait up to seven days for people to open the app. Nobody in the chat needs to run a server.</p>
+      <details>
+        <summary>Optional · Host your own group</summary>
+        <p>For a group with its own server and optional alerts, start with a <a href="#join">group invitation</a>. One volunteer keeps a computer online. Everyone else just needs a browser.</p>
+        <div class="hostOptions">
+          <a href="host.html">Host the group</a>
+          <a href="host.html#volunteer">Ask a friend to host</a>
+        </div>
+        <ol>
+          <li>Open the first invitation from the host. Create a personal profile, check the service address, choose <b>Join this group</b> and save a backup.</li>
+          <li>Choose <b>Settings → Invite a friend</b>. Make a separate invitation for each friend and send it privately.</li>
+        </ol>
+        <p>Each invitation works once and lasts 24 hours. Whoever uses it can download public history, including links, posts, reports, blocks and who messaged whom. Message contents stay encrypted.</p>
+      </details>
     </section>
     <section class="prose" id="join">
       <h2>Join your friends</h2>
@@ -181,7 +182,7 @@
     </section>
     <section class="prose" id="status">
       <h2>If messages slow down</h2>
-      <p>On a browser profile, check <b>Settings → Chats and sharing → Message delivery</b> on both devices. Choose <b>Check now</b> while online. If a message says <b>Saved here</b>, the sender can <a href="#messages">send it from the original device</a>. A group with its own host uses the checks below.</p>
+      <p>On a browser profile, check <b>Settings → Chats and sharing → Message delivery</b> on both devices. Choose <b>Check now</b> while online. If a message says <b>Saved here</b>, the sender can <a href="#messages">try again on the device they wrote it on</a>. A group with its own host uses the checks below.</p>
       <p>On an invitation-only service, tap <b>Details</b> in the notice or go to <b>Settings → Sync and servers → Service status</b>. Older updates can take longer at first. During a bigger slowdown, try a short message and wait to send photos or voice notes. If sending pauses, keep your draft. Check the conversation before sending again.</p>
       <p>If the notice asks for help, check who’s listed. A note that they’ve seen it means there’s no need to remind them. You can message them if you’re connected, or copy a short explanation to use in the app where you got your invitation. Nothing is sent for you.</p>
       <p>The organizer can choose <b>Be the service contact</b> on their original device. Anyone admitted can then see their name and public profile key in the service details. You can stop at any time. Acknowledging a problem tells the group you’ve seen it for up to two hours. Check again if the problem changes or gets worse.</p>
@@ -420,7 +421,7 @@
       <p>Using a browser-only profile? Send your message, letter, photo or voice note first. Choose <b>Send via another app</b> in the conversation. With automatic delivery on, look under <b>Chat details</b>. Check the names, then choose <b>Prepare encrypted update</b>. Unsent drafts stay on your device.</p>
       <p>After exchanging updates you may see <b>Prepare just the changes</b>. It skips records that every receiving device previously sent you. Everyone still needs to know the public history. If an older app or restored device can’t open the changes, choose <b>Make a full file instead</b>.</p>
       <p>Send the file to each person using your usual email or messaging app. You can save the attachment if your browser has no share menu. You can also copy the whole block of text. An ordinary SMS may cut it short or cost money. Use a file for long updates.</p>
-      <p>On the receiving device choose <b>Messages → Open encrypted update</b>. Open the attachment or paste the text. You need current paths between everyone in the conversation. If a new group member is missing, exchange a normal network update with someone you know first.</p>
+      <p>On the receiving device choose <b>Messages → Open a message file or code</b>. Open the attachment or paste the text. You need current paths between everyone in the conversation. If a new group member is missing, exchange a normal network update with someone you know first.</p>
       <p>The file is encrypted for the other people in the conversation. <b>They receive your full public history</b>, including links, posts, blocks, reports and who messaged whom. Other people’s message text stays encrypted. The service carrying the file can see recipient identifiers, timing and size. Only the recipient can confirm they got your message.</p>
     </section>
     <section class="prose" id="alerts">
@@ -434,11 +435,11 @@
     <section class="prose" id="live">
       <h2>Catch up while you’re both online</h2>
       <p>Direct connections let two browsers trade messages and posts as soon as both people are online. You can also call each other. Your screen stays private. A closed phone or laptop needs another way to catch up later.</p>
-      <p>Once you’ve linked up, choose <b>Settings → Chats and sharing → Direct connections</b> on each device. Keep 302.social open and unlocked. It looks for your other devices and direct links first. Open a conversation to try someone farther away. Return to <b>Direct connections</b> to see which devices are connected.</p>
+      <p>Once you’ve linked up, choose <b>Settings → Chats and sharing → Calls and direct connections</b> on each device. If you see <b>Share updates directly</b>, open it. Review what’s shared before turning on direct connections. Keep 302.social open and unlocked. It looks for your other devices and direct links first. Open a conversation to try someone farther away. Return to <b>Calls and direct connections</b> to see which devices are connected.</p>
       <p>Direct connections start off. When you enable them, anyone with a current path both ways can connect. Two browser-only networks exchange missing public history, including profiles, posts, reports, links, blocks and who messaged whom. If you chose an LLAP relay, it continues to handle your public updates.</p>
       <p>The connection service helps devices find one another. It sees a network address, room traffic and timing. If you use Google’s STUN service to help connect, it sees your address too. The other device can learn your address. No contact list or message text goes to either service. Some networks prevent direct connections.</p>
       <p>Want to connect only your own phone and computer? Leave direct connections off and use <a href="#device-sync">Sync my devices</a> instead.</p>
-      <p><b>Delivered</b> means a recipient’s device says it saved your message. To send these confirmations over a direct connection, turn on <b>Confirm delivery</b> in <b>Direct connections</b>. This starts off. When you use only direct connections, read receipts also start off.</p>
+      <p><b>Delivered</b> means a recipient’s device says it saved your message. To send these confirmations over a direct connection, turn on <b>Confirm delivery</b> in <b>Calls and direct connections</b>. This starts off. When you use only direct connections, read receipts also start off.</p>
       <p><b>Saved here</b> means this device has a copy. The message may already have arrived. Direct confirmations are separate from <a href="#messages">message delivery</a>. It can be missing after a file exchange, an update through another person or an interrupted connection. Confirmations disappear when you lock the profile or turn off direct connections.</p>
       <p>Use <b>Check now</b> to retry or <b>Exchange updates</b> for a manual exchange. Turning off direct connections stops public updates. Calls and device sync have their own settings. A closed browser can’t receive a live update.</p>
     </section>
@@ -447,7 +448,7 @@
       <p>Open a conversation and tap <b>Voice</b> or <b>Video</b>. Everyone needs 302 open and unlocked. Your browser may ask to use your microphone or camera. If someone is away, leave a message for later.</p>
       <p>When you start a call, your microphone and any requested camera turn on locally while you wait. Only people who answer receive audio or video. If your browser declines access, tap <b>Ask again</b> or <b>Use voice instead</b>. If you see no prompt, check the site’s camera and microphone permissions and your browser’s permissions in device settings.</p>
       <p>On 302.social, automatic message delivery lets you receive calls without sharing posts or network history. The connection service helps your devices find each other. It and other participants can see your IP address. By default Google helps devices on different networks connect and sees your address too. If a direct route fails, the call service can forward encrypted audio and video. It can see how much data passes through and when. Some networks still block calls. On a separately hosted network or with automatic delivery off, turn on <a href="#live">direct connections</a> to receive calls.</p>
-      <p>When someone calls you, choose <b>View call</b> to see who’s invited. You can answer a video call by voice alone or decline it. No microphone or camera is needed to see who’s calling. In <b>Settings → Chats and sharing → Direct connections</b>, choose who can call this device. Choose anyone in your network, <b>People I know</b>, in-person links only or nobody.</p>
+      <p>When someone calls you, choose <b>View call</b> to see who’s invited. You can answer a video call by voice alone or decline it. No microphone or camera is needed to see who’s calling. In <b>Settings → Chats and sharing → Calls and direct connections</b>, choose who can call this device. Choose anyone in your network, <b>People I know</b>, in-person links only or nobody.</p>
       <p>Use <b>Mute</b> to silence your microphone or <b>Camera off</b> to stop your video. <b>Message during call</b> opens the conversation. The call continues if you close its panel. A bar shows whether your microphone and camera are on. Choose <b>End call</b> to stop sharing. If the person who started a group call leaves, the call ends for everyone.</p>
       <p>Only participating devices can play the encrypted audio and video. Each participant can record what they hear or see. Group calls use one connection per pair, so a large group may work better with cameras off. If a connection fails, you may lose audio or video from one person. End the call and try again or send an update by hand.</p>
     </section>
@@ -549,7 +550,7 @@
       </details>
       <details>
         <summary>What happens after approval?</summary>
-        <p>Keep the original device for profile changes, blocks, removing links and managing devices. If a service address appears, check it on both screens. You can choose whether to connect the new device. You don’t need another invitation.</p>
+        <p>Keep the original device for changes to your name and bio, blocks, removing links and managing devices. If a service address appears, check it on both screens. You can choose whether to connect the new device. You don’t need another invitation.</p>
         <p>Share the update with your friends so they know where to send messages. If you use a shared service, it takes care of that.</p>
       </details>
       <details>

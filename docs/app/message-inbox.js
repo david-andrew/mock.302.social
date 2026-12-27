@@ -323,7 +323,22 @@ export class MessageInbox {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.run(), Math.max(delay, (this.until ?? 0) - Date.now()))
   }
-  async run() {
+  // Check one normal batch. Only a successful read clears that device's
+  // warning, even if a manual check skips the local retry delay.
+  async checkNow() {
+    if (!this.active()) return 'offline'
+    if (this.until > Date.now()) return 'busy'
+    if (this.running) return 'checking'
+    clearTimeout(this.timer)
+    const previous = this.health.lastCheck
+    const result = await this.run(true)
+    if (!this.active()) return 'offline'
+    if (this.until > Date.now()) return 'busy'
+    if (result === 'tab') return 'tab'
+    if (result === 'failed' || this.missed.size) return 'failed'
+    return this.health.lastCheck !== previous ? 'checked' : 'checking'
+  }
+  async run(manual = false) {
     if (this.running || !this.active() || (!this.dirty && document.hidden)) return
     const controller = (this.running = new AbortController())
     const { signal } = controller
@@ -331,22 +346,25 @@ export class MessageInbox {
     let delay = 10000
     try {
       const pass = async () => {
-        delay = await this.poll(signal)
+        delay = await this.poll(signal, manual)
       }
       if (navigator.locks)
-        await navigator.locks.request('302-messages', { ifAvailable: true }, (lock) =>
-          lock ? pass() : (delay = 1500),
-        )
-      else await pass()
+        return await navigator.locks.request('302-messages', { ifAvailable: true }, (lock) => {
+          if (lock) return pass()
+          delay = 1500
+          return 'tab'
+        })
+      await pass()
     } catch {
       delay = 5000
+      return 'failed'
     } finally {
       this.running = null
       this.update()
       if (this.active() && (this.dirty || !document.hidden)) this.schedule(this.dirty ? 50 : delay)
     }
   }
-  async poll(signal) {
+  async poll(signal, manual) {
     const s = this.s
     await s.serialize(() => s.readDevice())
     check(s, signal)
@@ -370,7 +388,7 @@ export class MessageInbox {
     const attempt = async ({ slot, owner }, send) => {
       if (!s.canTalk(owner)) return
       const key = get(s, slot)?.key
-      if (!send && this.missed.get(slot) > Date.now()) return
+      if (!send && !manual && this.missed.get(slot) > Date.now()) return
       try {
         check(s, signal)
         if (!this.routes.has(slot)) {
@@ -412,7 +430,8 @@ export class MessageInbox {
             this.health.problem = 'incomplete'
             trace('mailPickup', 'interrupted')
           }
-          this.missed.delete(slot)
+          if (result === 'incomplete') this.missed.set(slot, Date.now())
+          else this.missed.delete(slot)
         }
       } catch (error) {
         if (signal.aborted) throw error

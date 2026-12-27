@@ -144,7 +144,7 @@ export function delivery(a, m, signal) {
     ),
     note(
       strong(prepared.compact ? 'Changes only. ' : 'Full file. '),
-      'Send the same file to each person. They can open it in Messages → Open encrypted update.',
+      'Send the same file to each person. They can open it in Messages → Open a message file or code.',
     ),
     div(
       'row wrapRow',
@@ -233,7 +233,7 @@ export function inboxFile(a, m, signal) {
     }
   }
   return stack(
-    title('Open encrypted update'),
+    title('Open a message file or code'),
     p(
       'Open the attachment or text you received. We’ll check the signatures and your links before opening the conversation.',
     ),

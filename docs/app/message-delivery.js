@@ -71,10 +71,10 @@ export function deliverySettings(a, m, signal) {
     title('Message delivery'),
     pickupNotice(a, signal),
     p(
-      'You can write at different times. The service holds encrypted updates for seven days. Each person needs delivery on and must open and unlock 302 to pick them up.',
+      'With delivery on, messages wait up to seven days for each person to open and unlock 302.',
     ),
     (enabled || s.prefs.live) && readReceiptControl(s),
-    fine(detail),
+    enabled ? h('details', {}, h('summary', {}, 'What gets shared?'), fine(detail)) : fine(detail),
     enabled &&
       h(
         'details',
@@ -85,7 +85,27 @@ export function deliverySettings(a, m, signal) {
         ),
       ),
     enabled &&
-      fine('Turning this off stops pickup and retries here. Copies already sent can still arrive.'),
+      s.paths.size > 1 &&
+      btn(
+        'Check now',
+        async () => {
+          const result = await a.messages.checkNow()
+          if (signal.aborted || a.modal !== m) return
+          toast(
+            {
+              offline: 'Reconnect to check your messages.',
+              busy: 'The service is busy. We’ll try again automatically.',
+              checking: 'Already checking for messages.',
+              tab: 'Another tab is checking messages.',
+              failed: 'Couldn’t finish checking. We’ll try again automatically.',
+              checked: 'Checked just now. Delivery is on.',
+            }[result],
+          )
+        },
+        'secondary',
+        'RefreshCw',
+        { 'data-progress': 'Checking…' },
+      ),
     btn(
       enabled ? 'Turn off message delivery' : 'Turn on message delivery',
       async () => {
@@ -97,19 +117,10 @@ export function deliverySettings(a, m, signal) {
             : 'Message delivery is on. Checking now…',
         )
       },
-      'primary',
+      enabled ? 'text danger' : 'primary',
     ),
     enabled &&
-      btn(
-        'Check now',
-        () => {
-          a.messages.missed.clear()
-          a.messages.wake()
-          a.back()
-        },
-        'secondary',
-        'RefreshCw',
-      ),
+      fine('Turning this off stops pickup and retries here. Copies already sent can still arrive.'),
   )
 }
 // A mailbox upload is a promise of pickup. Only count a saved copy or

@@ -157,7 +157,7 @@ export function inbox(a) {
   const limit = a.messageLimit ?? 20
   const contacts = div('stack contactList')
   const renderContacts = () => {
-    const query = (a.peopleQuery ?? '').toLocaleLowerCase().trim()
+    const query = (a.contactQuery ?? '').toLocaleLowerCase().trim()
     const list = people.filter((id) => s.person(id).name.toLocaleLowerCase().includes(query))
     const take = a.contactLimit ?? 15
     contacts.replaceChildren(
@@ -184,10 +184,10 @@ export function inbox(a) {
   }
   const search = input('findPerson', 'Find someone to message', {
     type: 'search',
-    value: a.peopleQuery ?? '',
+    value: a.contactQuery ?? '',
     'aria-label': 'Find someone to message',
     oninput: (e) => {
-      a.peopleQuery = e.target.value
+      a.contactQuery = e.target.value
       a.contactLimit = 15
       renderContacts()
     },
@@ -202,6 +202,7 @@ export function inbox(a) {
     ),
     pickupNotice(a, a.pageLifetime.signal),
     people.length === 1 &&
+      !threads.length &&
       fine('You can start a group chat once you’re connected to at least two other people.'),
     !s.frozen && messageGroups(a),
     !people.length &&
@@ -228,11 +229,16 @@ export function inbox(a) {
         'secondary',
       ),
     !!people.length &&
-      div('panel stack', sub('Start a conversation'), people.length > 5 && search, contacts),
+      div(
+        'panel stack',
+        sub('Start a conversation'),
+        (people.length > 5 || !!search.value) && search,
+        contacts,
+      ),
     s.browser &&
       !s.demo &&
       !s.frozen &&
-      btn('Open encrypted update', () => a.show('inboxFile'), 'text', 'FileUp'),
+      btn('Open a message file or code', () => a.show('inboxFile'), 'text', 'FileUp'),
   )
 }
 export function newGroup(a, m) {

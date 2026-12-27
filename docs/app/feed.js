@@ -317,10 +317,7 @@ export function feed(a) {
     result.append(
       btn(
         'Look outside your network',
-        () => {
-          a.peopleQuery = q
-          a.go('My network', 'Discover')
-        },
+        () => a.go('My network', 'Discover', q),
         'text extraSearch',
         'Search',
       ),
@@ -381,7 +378,8 @@ export function feed(a) {
             : 'Follow someone in your network or read an outside writer’s public posts.',
         !saved &&
           !q &&
-          btn('Find people', () => a.go('My network', 'Discover'), 'primary', 'Search'),
+          a.v.paths.size > 1 &&
+          btn('Browse my network', () => a.go('My network'), 'primary', 'UsersRound'),
       ),
     )
     return result

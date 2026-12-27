@@ -106,7 +106,7 @@ export function inviteSomeone(a) {
       { class: 'localSetup' },
       h('summary', null, 'What’s a group invitation?'),
       p(
-        'It lets a shared computer hold messages while you’re away. You still need to meet to link up.',
+        'It’s for people who want to use the same server. You don’t need one to start a group chat.',
       ),
       s.restricted
         ? p(
@@ -117,7 +117,7 @@ export function inviteSomeone(a) {
               'A volunteer sets up the group and sends the first invitation. Use yours before linking up or adding a device.',
             )
           : p(
-              'A group invitation can’t move an existing network or linked devices. Keep this profile. You can still chat when you’re both here.',
+              'This profile can’t use a group invitation. To start a group chat, choose Messages → New group once you’re connected to two people.',
             ),
       !s.restricted &&
         !s.canJoinInvitation &&
@@ -297,7 +297,7 @@ function invitationForm(accept) {
       p('For a regular meetup, just send them this note. When you meet, choose Link up together.'),
       shareSite(),
       p(
-        'Group invitations are for a service that keeps messages while you’re away. The host sends the first one. The organizer can make more in Settings → Invite a friend.',
+        'Only groups with their own server need invitations. The host sends the first one. The organizer can make more in Settings → Invite a friend.',
       ),
       info(),
     ),

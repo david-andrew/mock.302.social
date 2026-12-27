@@ -213,7 +213,17 @@ export function network(a) {
                 : tab === 'Following'
                   ? 'Choose Follow on someone’s profile.'
                   : 'Meet a friend in person to connect your networks. You’ll see who connects you to each person here.',
-          !q && tab === 'Network' && btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
+          tab === 'Discover' && all.length
+            ? btn(
+                q ? 'Search my network' : 'Browse my network',
+                () => a.go('My network', 'Network', keyword.value),
+                'secondary',
+                'UsersRound',
+              )
+            : !q &&
+                tab === 'Network' &&
+                !s.frozen &&
+                btn('Link up', () => a.show('link'), 'primary', 'QrCode'),
         ),
       )
       return
@@ -270,28 +280,12 @@ export function network(a) {
   draw()
   return div(
     'network',
-    div(
-      'feedHead',
-      h('h1', null, 'My network'),
-      tab === 'Network' && !s.demo && !s.frozen
-        ? inviteButton(a, 'text')
-        : (all.length > 0 || tab !== 'Network') &&
-            btn('Link in person', () => a.show('link'), 'text', 'QrCode'),
-    ),
+    div('feedHead', h('h1', null, 'My network'), tab === 'Network' && inviteButton(a, 'text')),
     tab === 'Network' && pendingButton(a, a.pageLifetime.signal, { main: true }),
     tab === 'Network' && (friends.length > 0 || v.pending.size > 0) && reviewLink(a, friends),
     div(
       'tabs peopleTabs',
-      choices.map((t) =>
-        btn(
-          t,
-          () => {
-            a.peopleQuery = ''
-            a.go('My network', t)
-          },
-          t === tab ? 'selected' : '',
-        ),
-      ),
+      choices.map((t) => btn(t, () => a.go('My network', t), t === tab ? 'selected' : '')),
     ),
     (all.length > 0 || tab !== 'Network' || !!keyword.value) &&
       div('search networkSearch', icon('Search'), keyword),

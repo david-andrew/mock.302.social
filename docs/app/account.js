@@ -416,7 +416,7 @@ export function start(a, m, signal = a.signal) {
 }
 // Search the choices available to this profile only. Never index a display
 // name, public key, address or other account data. The query lives in this dialog.
-function settingsMenu(m, ...groups) {
+function settingsMenu(m, signal, ...groups) {
   const search = input('findSetting', 'Find a setting', {
     type: 'search',
     'aria-label': 'Find a setting',
@@ -477,13 +477,16 @@ function settingsMenu(m, ...groups) {
     groups.map(section),
     empty,
   )
+  // A toggle event may still be queued when the user opens a setting
+  // or starts a search. Capture the sections before replacing the menu.
+  const remember = () => {
+    if (m.find?.trim()) return
+    opened.clear()
+    for (const { block, heading } of blocks) if (heading && block.open) opened.add(heading)
+  }
+  signal.addEventListener('abort', remember, { once: true })
   const filter = () => {
-    // A details toggle event can arrive after the first search input.
-    // Remember the visible sections before search expands them all.
-    if (!m.find?.trim() && search.value.trim()) {
-      opened.clear()
-      for (const { block, heading } of blocks) if (heading && block.open) opened.add(heading)
-    }
+    if (search.value.trim()) remember()
     m.find = search.value
     const terms = m.find.trim().toLowerCase().split(/\s+/)
     const filtering = !!terms[0]
@@ -522,6 +525,7 @@ export function settings(a, m, signal) {
       ),
     settingsMenu(
       m,
+      signal,
       [
         '',
         null,
@@ -568,7 +572,6 @@ export function settings(a, m, signal) {
       [
         'Chats and sharing',
         'MessagesSquare',
-        ['friend invite invitation meet', !host && inviteButton(a)],
         [
           'join host private link',
           s.canJoinInvitation &&
@@ -617,12 +620,14 @@ export function settings(a, m, signal) {
         ],
         [
           'live online call video voice chat who can call me',
-          active && btn('Direct connections', () => a.show('live'), '', 'Radio'),
+          active && btn('Calls and direct connections', () => a.show('live'), '', 'Radio'),
           active &&
             fine(
               s.prefs.live
                 ? 'Sharing network updates while 302 is open.'
-                : 'Choose who can call you and how to connect.',
+                : a.live.automatic
+                  ? 'Calls work without turning on direct sharing.'
+                  : 'Choose who can call you and how to connect.',
             ),
         ],
       ],
@@ -692,28 +697,19 @@ export function settings(a, m, signal) {
           btn('Check-ins and reports', () => a.show('reviews'), '', 'ShieldCheck'),
         ],
         [
-          'explore debate',
-          btn('Consensus', () => a.go('Explore', 'Consensus'), '', 'MessagesSquare'),
-        ],
-        [
-          'explore languages',
-          btn('Translations', () => a.go('Explore', 'Translations'), '', 'Globe'),
-        ],
-        ['vote survey', btn('Network polls', () => a.show('polls'), '', 'ChartNoAxesColumn')],
-        [
           'proof',
           real &&
             s.primary &&
             btn('Verify for another app', () => a.show('verify'), '', 'ShieldCheck'),
         ],
-        ['public key', btn('Copy public profile key', () => copyText(s.user), '', 'Copy')],
         [
-          'public key',
+          'copy public key',
           h(
             'details',
             null,
             h('summary', null, 'View public profile key'),
             h('code', { class: 'selectable' }, s.user),
+            btn('Copy public profile key', () => copyText(s.user), 'text', 'Copy'),
           ),
         ],
       ],

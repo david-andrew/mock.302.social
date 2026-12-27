@@ -473,12 +473,15 @@ class App {
     this.dismiss()
     this.s.close()
   }
-  go(page, tab = 'Network') {
+  go(page, tab = 'Network', peopleQuery = '') {
     trace(page)
     this.dismiss()
     this.reading = null
     this.waitingPosts = 0
     this.page = page
+    this.peopleQuery = peopleQuery
+    this.contactQuery = ''
+    this.contactLimit = 15
     this.exploreQuery = ''
     this.exploreLimit = 6
     this.tab = tab
@@ -693,7 +696,6 @@ class App {
     this.left.append(
       div(
         'foot',
-        btn('Network polls', () => this.show('polls'), '', 'ChartNoAxesColumn'),
         h('a', { href: 'guide.html#about' }, icon('CircleHelp'), 'Why 302?'),
         btn('Settings', () => this.show('settings'), '', 'Settings2'),
         h('a', { href: 'source.html' }, icon('FileText'), 'Source & licenses'),
