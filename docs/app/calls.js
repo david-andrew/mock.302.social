@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { trace } from './diagnostics.js'
+import { trace, traceFailure } from './diagnostics.js'
 import {
   invite,
   participants,
@@ -7,10 +7,22 @@ import {
   allowedControl,
   readControl,
 } from '../protocol/call.js'
-const stopMedia = (stream) => stream?.getTracks().forEach((t) => t.stop())
+export const stopMedia = (stream) => stream?.getTracks().forEach((t) => t.stop())
 const localVideo = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 20 } }
 const track = (stream, kind) =>
   stream?.getTracks().find((t) => t.kind === kind && t.readyState === 'live')
+// Invoke directly from a tap, before dialing, signing or waiting on a peer.
+export async function requestCallMedia(video) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: video ? localVideo : false,
+  })
+  if (!track(stream, 'audio') || (video && !track(stream, 'video'))) {
+    stopMedia(stream)
+    throw new DOMException('Missing media input.', 'NotFoundError')
+  }
+  return stream
+}
 const transceiver = (peer, kind) =>
   peer.pc.getTransceivers().find((t) => t.receiver.track.kind === kind)
 const ringMs = 45000
@@ -78,7 +90,7 @@ export class Calls {
     this.changed()
     return c
   }
-  async start(members, video, signal, created) {
+  async start(members, video, signal, stream, created) {
     if (this.current || this.starting) throw Error('Finish the current call first.')
     if (!this.live.online || !this.s.canChat(members))
       throw Error('Can’t reach this conversation right now.')
@@ -95,9 +107,11 @@ export class Calls {
       signal?.throwIfAborted()
       if (this.current || !this.live.online || peers.some((p) => !p.valid()))
         throw Error('Someone went offline. Please try again.')
+      if (!track(stream, 'audio') || (video && !track(stream, 'video')))
+        throw Error('The microphone or camera disconnected. Try again.')
       const c = this.create(data, 'preparing')
-      created?.(c)
-      await this.capture(c, video)
+      created(c)
+      this.attach(c, stream)
     } finally {
       this.starting = false
     }
@@ -106,37 +120,33 @@ export class Calls {
     const c = this.current
     if (!this.incoming) return
     c.phase = 'preparing'
+    c.issue = null
     this.changed()
-    await this.capture(c, video)
-  }
-  async capture(c, video) {
     try {
-      if (!navigator.mediaDevices?.getUserMedia)
-        throw Error('A microphone and a secure connection are required.')
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: video ? localVideo : false,
-      })
-      if (this.current !== c) {
-        stopMedia(stream)
-        return
-      }
-      c.stream = stream
-      if (!track(stream, 'audio')) throw Error('No microphone available.')
-      for (const t of stream.getTracks()) this.watchTrack(c, t)
-      c.phase = 'waiting'
-      // Each pair needs one dial. The host is connected already.
-      if (!c.primary)
-        this.live.request(
-          c.others.filter((slot) => slot !== c.data.host && this.s.slot < slot),
-          true,
-        )
-      this.check()
-      this.changed()
+      const stream = await requestCallMedia(video)
+      if (this.current !== c) return stopMedia(stream)
+      this.attach(c, stream)
     } catch (error) {
-      if (this.current === c) this.stop('Couldn’t start the microphone or camera.')
-      throw error
+      if (this.current !== c) return
+      traceFailure('call', error)
+      c.phase = 'incoming'
+      c.issue = { name: error.name, video }
+      this.changed()
     }
+  }
+  attach(c, stream) {
+    if (this.current !== c) return stopMedia(stream)
+    c.stream = stream
+    for (const t of stream.getTracks()) this.watchTrack(c, t)
+    c.phase = 'waiting'
+    // Each pair needs one dial. The host is connected already.
+    if (!c.primary)
+      this.live.request(
+        c.others.filter((slot) => slot !== c.data.host && this.s.slot < slot),
+        true,
+      )
+    this.check()
+    this.changed()
   }
   watchTrack(c, t) {
     t.addEventListener(
@@ -270,6 +280,7 @@ export class Calls {
       c.stream.removeTrack(current)
     } else {
       c.requesting = true
+      c.cameraError = null
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: localVideo,
@@ -283,6 +294,10 @@ export class Calls {
         if (!camera) throw Error('No camera available.')
         this.watchTrack(c, camera)
         c.stream.addTrack(camera)
+      } catch (error) {
+        if (this.current !== c) return
+        traceFailure('call', error)
+        c.cameraError = error.name
       } finally {
         c.requesting = false
       }

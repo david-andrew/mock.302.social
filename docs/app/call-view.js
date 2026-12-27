@@ -1,10 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { h, div, stack, btn, fine, p, title, note, warn, strong, face } from './dom.js'
 import { trace, traceFailure } from './diagnostics.js'
+import { requestCallMedia, stopMedia } from './calls.js'
 import { displayNames } from './conversations.js'
 import { endpoint } from '../protocol/live.js'
 import { checkAudience } from '../protocol/audience.js'
 
+function permissionHelp(name, video, cameraOnly = false) {
+  const inputs = cameraOnly ? 'camera' : video ? 'microphone and camera' : 'microphone'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError')
+    return warn('Couldn’t find your ' + inputs + '. Check your device and try again.')
+  if (name === 'NotReadableError' || name === 'AbortError')
+    return warn('Another app may be using your ' + inputs + '. Close it and try again.')
+  if (!['NotAllowedError', 'SecurityError'].includes(name))
+    return warn('Couldn’t start your ' + inputs + '. Check your device and try again.')
+  return stack(
+    p('Allow access to your ' + inputs + ' to continue.'),
+    fine(
+      'No prompt? Open the site controls next to the web address and clear any block for 302.social.',
+    ),
+    /Android/.test(navigator.userAgent) &&
+      fine(
+        'Also check Android Settings → Apps → ' +
+          (/Firefox/.test(navigator.userAgent) ? 'Firefox' : 'your browser') +
+          ' → Permissions.',
+      ),
+  )
+}
 function end(a) {
   return btn(
     a.calls.incoming ? 'Decline' : 'End call',
@@ -39,7 +61,7 @@ export function callActions(a, m, access) {
   const open = (video) => {
     if (a.calls.current) return a.show('call', { id: a.calls.current.data.id })
     if (access.changed) return access.review()
-    a.show('placeCall', { members: m.members, video, expected: access.slots })
+    a.show('placeCall', { members: m.members, video, expected: access.slots, request: true })
   }
   return div(
     'row callActions',
@@ -83,13 +105,21 @@ export function placeCall(a, m, signal) {
     !navigator.mediaDevices?.getUserMedia
   )
     return stack(title(heading), warn('This browser can’t make calls. Try another device.'))
-  const state = h('p', { role: 'status' }, 'Connecting…')
+  const state = h('div', { role: 'status' }, 'Connecting…')
   const controls = div('row')
-  let busy = false
+  const localStatus = fine()
+  localStatus.hidden = true
+  let busy = false,
+    local
   const progress = new Map()
   let timer, deadline, unsubscribe
-  const alive = () => !signal.aborted && a.modal === m && m.kind === 'placeCall'
+  let cancelled = false
+  const alive = () =>
+    !cancelled && !s.closed && !signal.aborted && a.modal === m && m.kind === 'placeCall'
   const stop = () => {
+    localStatus.hidden = true
+    stopMedia(local)
+    local = null
     clearTimeout(deadline)
     clearInterval(timer)
     unsubscribe?.()
@@ -100,13 +130,26 @@ export function placeCall(a, m, signal) {
     }
   }
   signal.addEventListener('abort', stop, { once: true })
+  window.addEventListener(
+    'pagehide',
+    () => {
+      cancelled = true
+      stop()
+    },
+    { signal, once: true },
+  )
+  const retry = (video) => {
+    m.request = true
+    m.video = video
+    a.renderModal()
+  }
   const failed = (message) => {
     stop()
     if (!alive()) return
     trace('call', 'failed')
     state.textContent = message
     controls.replaceChildren(
-      btn('Try again', () => a.renderModal(), 'primary'),
+      btn('Try again', () => retry(m.video), 'primary'),
       btn('Back to chat', () => a.back(), 'text'),
     )
   }
@@ -137,8 +180,8 @@ export function placeCall(a, m, signal) {
     state.textContent = 'Starting call…'
     try {
       checkAudience(s.net, m.members, m.expected)
-      await calls.start(m.members, m.video, signal, (c) => {
-        if (!alive()) return
+      await calls.start(m.members, m.video, signal, local, (c) => {
+        local = null
         m.kind = 'call'
         m.id = c.data.id
         a.renderModal()
@@ -150,9 +193,37 @@ export function placeCall(a, m, signal) {
   }
   m.keep = () => true
   controls.append(btn('Cancel', () => a.back(), 'secondary'))
-  queueMicrotask(() => {
-    if (!alive()) return
+  const prepare = async () => {
+    if (navigator.onLine === false || live.state === 'offline')
+      return failed('You’re offline. Reconnect and try again.')
+    if (live.state === 'tab')
+      return failed('Another tab is handling calls. Use that tab or close it and try again.')
     trace('call', 'begin')
+    state.textContent = m.video
+      ? 'Allow microphone and camera access to start video.'
+      : 'Allow microphone access to start the call.'
+    try {
+      const stream = await requestCallMedia(m.video)
+      if (!alive()) return stopMedia(stream)
+      local = stream
+      localStatus.hidden = false
+      localStatus.textContent = m.video
+        ? 'Your microphone and camera are on. No one can see or hear you until they answer.'
+        : 'Your microphone is on. No one can hear you until they answer.'
+    } catch (error) {
+      if (!alive()) return
+      traceFailure('call', error)
+      state.replaceChildren(permissionHelp(error.name, m.video))
+      controls.className = 'stack'
+      controls.replaceChildren(
+        btn('Ask again', () => retry(m.video), 'primary'),
+        ...(m.video ? [btn('Use voice instead', () => retry(false), 'secondary', 'Phone')] : []),
+        btn('Cancel', () => a.back(), 'text'),
+      )
+      return
+    }
+    if (calls.current) return failed('You have another call. Answer or decline it first.')
+    state.textContent = 'Connecting…'
     live.dialing = m.members
     live.dialProgress = (owner, result) => {
       if (!alive() || busy || owner === s.user || !m.members.includes(owner)) return
@@ -182,8 +253,13 @@ export function placeCall(a, m, signal) {
     timer = setInterval(connect, 3000)
     unsubscribe = live.subscribe(connect)
     void connect()
-  })
-  return stack(title(heading + ' · ' + names), state, controls)
+  }
+  // Rendering an old panel again must never reopen the camera.
+  if (m.request) {
+    m.request = false
+    void prepare()
+  } else failed('Call paused.')
+  return stack(title(heading + ' · ' + names), state, localStatus, controls)
 }
 
 function tile(a, c, slot, signal) {
@@ -234,6 +310,14 @@ export function call(a, m, signal) {
     )
   }
   const names = c.others.map((slot) => c.names.get(slot)).join(', ')
+  if (calls.incoming && c.issue)
+    return stack(
+      title('Answer ' + c.names.get(c.data.host)),
+      permissionHelp(c.issue.name, c.issue.video),
+      btn('Ask again', () => calls.accept(c.issue.video), 'primary'),
+      c.issue.video && btn('Use voice instead', () => calls.accept(false), 'secondary', 'Phone'),
+      end(a),
+    )
   if (calls.incoming)
     return stack(
       title('Incoming ' + (c.data.video ? 'video' : 'voice') + ' call'),
@@ -255,6 +339,7 @@ export function call(a, m, signal) {
       'callGrid',
       [a.s.slot, ...c.others].map((slot) => tile(a, c, slot, signal)),
     ),
+    c.cameraError && permissionHelp(c.cameraError, true, true),
     !!c.blockedAudio.size && btn('Play call audio', () => calls.play(), 'secondary', 'Volume2'),
     div(
       'row wrapRow callButtons',
@@ -265,7 +350,7 @@ export function call(a, m, signal) {
         calls.mic ? 'Mic' : 'MicOff',
       ),
       btn(
-        calls.video ? 'Camera off' : 'Camera on',
+        calls.video ? 'Camera off' : c.cameraError ? 'Ask again' : 'Camera on',
         () => calls.camera(),
         'secondary compact',
         calls.video ? 'VideoOff' : 'Video',
