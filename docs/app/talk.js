@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { reactionChips } from './reactions.js'
 import { known } from './known.js'
 import { friendButton } from './friends.js'
 import { pickupNotice, previewStatus, copyStatus } from './message-delivery.js'
@@ -34,14 +35,7 @@ import {
   age,
   download,
 } from './dom.js'
-import {
-  conversationId,
-  roster,
-  maxMembers,
-  maxLetter,
-  reactionChoices,
-  reactionTarget,
-} from '../protocol/mail.js'
+import { conversationId, roster, maxMembers, maxLetter } from '../protocol/mail.js'
 import { conversationStatus } from './live-view.js'
 import { callActions } from './call-view.js'
 import { draftRows, draftStamp, draftChoices } from './drafts.js'
@@ -644,19 +638,6 @@ function replyTo(a, m, e, data) {
   a.renderModal(true)
   a.dialog.querySelector('[name=text]')?.focus()
 }
-function reactions(s, target) {
-  const groups = new Map()
-  for (const [author, { emoji }] of s.shared.reactions.get(target) ?? []) {
-    if (!emoji) continue
-    const members = groups.get(emoji) ?? []
-    members.push(author)
-    groups.set(emoji, members)
-  }
-  return groups
-}
-const reactionNames = (s, group) =>
-  group.map((id) => (id === s.user ? 'You' : s.person(id).name)).join(', ')
-
 function reactionAction(open) {
   const mark = svg('svg', {
     viewBox: '0 0 24 24',
@@ -671,51 +652,6 @@ function reactionAction(open) {
     title: 'React to message',
     'aria-label': 'React to message',
   })
-}
-
-export function reactTo(a, m, signal) {
-  const { s } = a
-  const { members, target, expected } = m
-  if (
-    !s.canChat(members) ||
-    !reactionTarget(s.net, members, target) ||
-    s.shared.mailControls.get(target)
-  )
-    return stack(
-      title('Message unavailable'),
-      btn('Back to chat', () => a.back(), 'secondary'),
-    )
-  const groups = reactions(s, target)
-  const mine = s.shared.reactions.get(target)?.get(s.user)?.emoji
-  const choose = async (emoji) => {
-    if (signal.aborted || m.busy) return
-    m.busy = true
-    try {
-      await s.mail(
-        members,
-        { mode: 'reaction', target, emoji: emoji === mine ? null : emoji },
-        expected,
-      )
-      if (a.modal === m) a.back()
-      if (manualDelivery(s)) toast('Reaction saved. Choose “Send via another app” to deliver it.')
-    } finally {
-      m.busy = false
-    }
-  }
-  return stack(
-    title('React to message'),
-    [...groups].map(([emoji, group]) => div('reactionNames', emoji, ' ', reactionNames(s, group))),
-    div(
-      'emojiPicker',
-      reactionChoices.map((emoji) =>
-        btn(emoji, () => choose(emoji), '', null, {
-          'aria-pressed': String(emoji === mine),
-          'aria-label': (emoji === mine ? 'Remove ' : 'React with ') + emoji,
-        }),
-      ),
-    ),
-    mine && btn('Remove my reaction', () => choose(mine), 'text'),
-  )
 }
 
 function bubble(a, m, signal, body, e, read, access) {
@@ -802,21 +738,7 @@ function bubble(a, m, signal, body, e, read, access) {
         if (access.changed) return access.review()
         a.show('reactTo', { members: m.members, target: e.id, expected: access.slots })
       }
-      const groups = reactions(s, e.id)
-      const chips = [...groups].map(([emoji, group]) => {
-        const label = emoji + ' · ' + reactionNames(s, group)
-        return btn(
-          emoji + (group.length > 1 ? ' ' + group.length : ''),
-          open,
-          'reactionChip',
-          null,
-          {
-            title: label,
-            'aria-label': label,
-            'aria-pressed': String(group.includes(s.user)),
-          },
-        )
-      })
+      const chips = reactionChips(a, m, e.id, access, signal)
       const saved = mine && copyStatus(a, e, signal, e === m.last)
       line.replaceChildren(
         div('messageHead', fine(name + ' · ' + stamp(e)), reactionAction(open), action),

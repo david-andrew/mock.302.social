@@ -25,6 +25,7 @@ import {
 } from '../protocol/fields.js'
 import {
   friendships,
+  messageReactions,
   possibleMailControl,
   conversationTarget,
   seenTargets,
@@ -162,6 +163,7 @@ export function emptyVisibility() {
     friends: new Map(),
     mailControls: new Map(),
     reactions: new Map(),
+    palettes: new Map(),
     readers: new Map(),
     agreements: new Map(),
     profiles: new Map(),
@@ -202,11 +204,6 @@ async function indexMailControl(net, me, prefs, before, data, e) {
     }
   }
   data.mailControls.set(e.id, choice)
-  if (choice?.mode !== 'reaction' || !conversationTarget(net, e.body.members, choice.target)) return
-  const entries = data.reactions.get(choice.target) ?? new Map()
-  if (later(e, entries.get(e.author)))
-    entries.set(e.author, { time: e.time, id: e.id, emoji: choice.emoji })
-  data.reactions.set(choice.target, entries)
 }
 
 export async function readVisibility(net, me, prefs, before) {
@@ -228,6 +225,7 @@ export async function readVisibility(net, me, prefs, before) {
       data.photoPosts.set(event.author, list)
     }
   }
+  Object.assign(data, messageReactions(net, me.id, data.mailControls))
   data.friends = friendships(net, me.id, data.mailControls)
   // Resolve after indexing, including when a receipt arrived before its target.
   for (const [key, control] of data.mailControls) {

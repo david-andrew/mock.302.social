@@ -4275,7 +4275,7 @@ dialog:has(.debugBadge:not([hidden])) { scroll-padding-top: 68px; }
 .otherDelivery summary { font-size: 14px; font-weight: 600; cursor: pointer; color: var(--teal); padding-block: 6px; }
 .copyStatus .text { min-height: 38px; }
 
-/* The smile opens the same picker as the counts under the message. */
+/* Counts toggle the current profile. The smile opens all choices and names. */
 .messageHead .reactAction { min-width: 32px; min-height: 34px; justify-content: center; }
 .messageHead .reactAction svg { width: 19px; height: 19px; }
 .reactionChips { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -4286,8 +4286,25 @@ dialog:has(.debugBadge:not([hidden])) { scroll-padding-top: 68px; }
   font-size: 15px;
   border: 1px solid var(--line);
   border-radius: 20px;
+  gap: 5px;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
 }
-.reactionNames { overflow-wrap: anywhere; }
+.reactionChip bdi, .reactionNames { min-width: 0; overflow-wrap: anywhere; }
+.reactionNames, .stickerPreview, .addReaction { display: flex; align-items: center; gap: 10px; }
+.stickerPreview:empty, .customReaction .file[hidden] { display: none; }
+.chatPalette { display: flex; gap: 6px; flex-wrap: wrap; max-height: 148px; overflow-y: auto; }
+.chatPalette .reactionChip { min-height: 42px; }
+.reactionList { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.reactionNames > bdi { min-width: 32px; max-width: 50%; text-align: center; }
+.reactionNames > span { font-size: 14px; }
+.customReaction summary { font-weight: 600; color: var(--teal); padding-block: 10px; cursor: pointer; }
+.customReaction form { padding-block: 6px; }
+.addReaction input { flex: 1; min-width: 0; }
+.sticker { display: block; width: 32px; height: 32px; overflow: hidden; flex: none; }
+.sticker canvas { display: block; width: 100%; height: auto; }
+.stickerPreview .sticker { width: 64px; height: 64px; }
+.sticker.unavailable { width: auto; height: auto; overflow-wrap: anywhere; flex: 1; }
 .emojiPicker {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

@@ -582,12 +582,12 @@ export function settings(a, m, signal) {
           active && onlineControl(s),
         ],
         [
-          'chat media photos pictures voice notes automatic show tap',
+          'chat media photos pictures stickers gif reactions voice notes automatic show tap',
           active &&
             deviceCheck(
               s,
               'chatMedia',
-              'Show photos and voice controls automatically in chat.',
+              'Show photos, stickers and voice controls automatically in chat.',
               s.prefs.transport.get('chatMedia') !== false,
             ),
         ],

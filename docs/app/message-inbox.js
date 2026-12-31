@@ -218,6 +218,7 @@ export class MessageInbox {
   listeners = new Set()
   errors = new Map()
   missed = new Map()
+  lastPull = new Map()
   due = new Map()
   routes = new Map()
   // Coarse milestones for the current unlocked session only. No addresses,
@@ -303,6 +304,7 @@ export class MessageInbox {
     this.due.clear()
     this.errors.clear()
     this.missed.clear()
+    this.lastPull.clear()
     this.tip = null
     this.update()
   }
@@ -379,16 +381,27 @@ export class MessageInbox {
         if (d.state === 'active' && owners.has(d.owner))
           this.slots.push({ owner: d.owner, slot: d.grant })
       const active = new Set(this.slots.map((d) => d.slot))
-      for (const map of [this.routes, this.due, this.errors, this.missed])
+      for (const map of [this.routes, this.due, this.errors, this.missed, this.lastPull])
         for (const slot of map.keys()) if (!active.has(slot)) map.delete(slot)
     }
     const slots = this.slots
     if (!slots.length) return 30000
     this.checked = Date.now()
+    // A burst of taps, receipts and incoming changes can wake the inbox
+    // repeatedly. Push immediately, but don't read a just-checked slot again
+    // on every wake. A manual check always runs, even during this interval.
+    let nextRead = Infinity
     const attempt = async ({ slot, owner }, send) => {
       if (!s.canTalk(owner)) return
       const key = get(s, slot)?.key
-      if (!send && !manual && this.missed.get(slot) > Date.now()) return
+      if (!send && !manual) {
+        if (this.missed.get(slot) > Date.now()) return
+        const wait = (this.lastPull.get(slot) ?? 0) + 1500 - Date.now()
+        if (wait > 0) {
+          nextRead = Math.min(nextRead, wait)
+          return
+        }
+      }
       try {
         check(s, signal)
         if (!this.routes.has(slot)) {
@@ -419,7 +432,9 @@ export class MessageInbox {
           const soon = uploaded && this.focus.includes(owner) && !s.shared.mailControls.get(key)
           this.due.set(slot, { key, time: Date.now() + (soon ? 1800 : 8000) })
         } else {
+          const started = Date.now()
           const result = await pull(s, slot, pair, signal, this.presence)
+          this.lastPull.set(slot, started)
           this.health.lastCheck = Date.now()
           if (result === 'pickup') {
             this.health.lastPickup = Date.now()
@@ -483,7 +498,7 @@ export class MessageInbox {
       await attempt(device, false)
     }
     // A conversation may have opened while the home screen check was in flight.
-    return this.focus.length ? 2000 : 6500
+    return Math.min(nextRead, this.focus.length ? 2000 : 6500)
   }
 }
 
